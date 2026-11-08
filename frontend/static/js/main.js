@@ -106,7 +106,12 @@ function renderNav(route) {
   }
   const link = (k, r, cls) => h("a", { href: "#/" + k, class: cls || null, "aria-current": k === route ? "page" : null }, icon(r.icon), r.label);
   const entries = Object.entries(ROUTES).filter(([, r]) => r.label);
-  const main_ = entries.filter(([, r]) => !r.foot).map(([k, r]) => link(k, r));
+  const GROUPS = [["Money", ["dashboard", "monthly", "statements", "planning", "reports"]],
+    ["Analysis", ["health", "portfolio", "stocks", "credit", "chat"]],
+    ["Previews", ["household", "protection", "reminders"]]];
+  const byKey = Object.fromEntries(entries);
+  const main_ = GROUPS.flatMap(([title, keys]) => [h("div", { class: "side-label", text: title }),
+    ...keys.filter((k) => byKey[k]).map((k) => link(k, byKey[k]))]);
   const foot = entries.filter(([, r]) => r.foot).map(([k, r]) => link(k, r, "item"));
   const out = h("button", { type: "button", text: "Log out" });
   out.addEventListener("click", logout);
