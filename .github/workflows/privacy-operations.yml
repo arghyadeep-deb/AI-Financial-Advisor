@@ -1,0 +1,26 @@
+name: privacy-operations
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      APP_ENV: test
+      LANGCHAIN_TRACING_V2: 'false'
+      LANGSMITH_TRACING: 'false'
+      MAIL_PROVIDER: fake
+      MAIL_LIVE_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Backend release evidence (providers faked by conftest)
+        run: python -m pytest tests --ignore=tests/web -q -p no:warnings -p no:cacheprovider
+      - name: Local capacity observations
+        run: python -m pytest tests/load -q -p no:warnings -p no:cacheprovider

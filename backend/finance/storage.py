@@ -16,6 +16,7 @@ class PrivateStorage(Protocol):
     def put(self, owner: int, key: str, content: bytes): ...
     def get(self, owner: int, key: str) -> bytes: ...
     def delete(self, owner: int, key: str): ...
+    def purge_owner(self, owner: int): ...
 
 
 class LocalEncryptedStorage:
@@ -75,6 +76,25 @@ class LocalEncryptedStorage:
 
     def delete(self, owner, key):
         self.path(owner, key).unlink(missing_ok=True)
+
+    def purge_owner(self, owner):
+        """Remove even uncommitted upload/export objects after access is blocked.
+
+        Refuse links or unexpected directories; never follow them out of storage.
+        Repeating this hook after a partial failure is safe.
+        """
+        if type(owner) is not int or owner <= 0:
+            raise ValueError('Invalid private object owner')
+        directory = self.root / str(owner)
+        if directory.is_symlink():
+            raise ValueError('Unsafe owner storage directory')
+        if not directory.exists():
+            return
+        for path in directory.iterdir():
+            if path.is_symlink() or not path.is_file():
+                raise ValueError('Unsafe private object')
+            path.unlink(missing_ok=True)
+        directory.rmdir()
 
 
 def configured_storage():

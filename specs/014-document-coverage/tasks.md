@@ -6,9 +6,9 @@
   - Done when: Supported versus unsupported/scanned/protected states are explicit.
   - Evidence: implementation revision, automated results and applicable browser/operational record; currently pending.
 
-- [ ] **T1402** Implement isolated parser/scanner runtime. Location: `backend/workers/ and deployment/`. Requirements: F014-FR02.
+- [x] **T1402** Implement isolated parser/scanner runtime. Location: `backend/workers/ and deployment/`. Requirements: F014-FR02.
   - Done when: Oversize, malicious, timeout and unavailable-scanner cases cannot reach publication.
-  - Evidence: implementation revision, automated results and applicable browser/operational record; currently pending.
+  - Evidence: 2026-11-14; `tests/test_priv_ops_parser.py::test_real_child_denies_network_processes_and_enforces_limits`, all six `test_rejected_runtime_cannot_stage_or_publish` cases, `test_child_still_parses_exact_fixture` (B: 14 passed including privacy tests); existing `tests/test_stage_c_security.py::test_bounded_parser_rejection`, `test_parser_row_byte_timeout_and_scanner_caps` (A: 157 passed). Fake scanner and bounded synthetic process only; reviewed OS isolation/real scanner remain real-data release gates. Policy: `../../deployment/parser-policy.json`; evidence: `../progress-priv-ops.md`.
 
 - [x] **T1403** Implement manual cash and split API. Location: `backend/finance/ledger.py and backend/controllers/`. Requirements: F014-FR05.
   - Done when: Paise conserved; later bank import match and cash withdrawal do not double count.

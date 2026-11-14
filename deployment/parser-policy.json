@@ -1,0 +1,17 @@
+{
+  "scope": "synthetic CSV/text only; not a production malware scanner",
+  "entrypoint": "backend/workers/parser_process.py",
+  "python_isolated_mode": true,
+  "inherited_environment": ["SYSTEMROOT", "WINDIR", "TEMP", "TMP"],
+  "maximum_memory_bytes": 268435456,
+  "maximum_cpu_seconds": 5,
+  "maximum_wall_seconds_config": "STATEMENT_TIMEOUT_SECONDS",
+  "maximum_input_bytes_config": "STATEMENT_MAX_BYTES",
+  "maximum_rows_config": "STATEMENT_MAX_ROWS",
+  "archives": "reject without decompression",
+  "network": "Python socket denial and audit hook; OS egress isolation requires release review",
+  "children": "audit denial; Windows Job Object active-process limit 1",
+  "temporary_source_files": "none; stdin/stdout pipes only",
+  "scanner": "fake marker/control-byte checks; unavailable fails closed",
+  "release_blockers": ["reviewed OS isolation", "approved real scanner", "approved bank fixture and limits"]
+}
