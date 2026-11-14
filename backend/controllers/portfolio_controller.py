@@ -28,8 +28,15 @@ def preview(payload: CSVPreview, user: User = Depends(get_current_user)):
 
 @router.get('/portfolio/valuation')
 def valuation(as_of: date | None = None, revision: int | None = Query(None, ge=1),
+              details: bool = False,
               user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return portfolio.valuation(db, user.id, as_of, revision)
+    result = portfolio.valuation(db, user.id, as_of, revision, details=details)
+    if not details:
+        # Preserve the established default response. Rich position/source
+        # drill-down is opt-in for consumers adopting the extended contract.
+        for key in ('holdings_snapshot_id', 'superseded', 'position_valuations'):
+            result.pop(key, None)
+    return result
 
 
 @router.post('/portfolio/scenarios')

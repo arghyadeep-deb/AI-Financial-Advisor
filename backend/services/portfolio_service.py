@@ -91,8 +91,10 @@ def valuation_data(data, as_of):
         dated = {**dated, 'total_value_paise': 0}
     # User confirmation is a declaration, never independent price/ownership verification.
     return {**result, 'dated_total_value_paise': dated['total_value_paise'],
-        'total_value_paise': None if stale else result['total_value_paise'],
-        'status': 'partial' if stale else result['status'],
+        'total_value_paise': None if stale or not book.inventory_complete else result['total_value_paise'],
+        'status': 'partial' if stale or (not book.inventory_complete and result['status'] != 'unavailable') else result['status'],
+        'absolute_gain_paise': None if stale or not book.inventory_complete else result['absolute_gain_paise'],
+        'issuer_hhi': None if stale or not book.inventory_complete else result['issuer_hhi'],
         'observation_date': book.as_of.isoformat(), 'stale': stale,
         'verification': 'owner_confirmed_unverified', 'inventory_complete_declared': book.inventory_complete,
         'coverage': ['owner_confirmed_unverified'] + (['stale_observations'] if stale else []) +
@@ -102,7 +104,7 @@ def valuation_data(data, as_of):
         'observations': data['observations']}
 
 
-def valuation(db, owner, as_of=None, revision=None):
+def valuation(db, owner, as_of=None, revision=None, *, details=False):
     day = as_of or today()
     if day > today():
         raise HTTPException(422, 'Future valuation date unsupported.')
@@ -116,7 +118,41 @@ def valuation(db, owner, as_of=None, revision=None):
                 'observations': [], 'total_value_paise': None}
     if date.fromisoformat(row.data['as_of']) > day:
         raise HTTPException(422, 'Observation postdates requested valuation.')
-    return {'holdings_revision': row.revision, **valuation_data(row.data, day)}
+    result = {'holdings_revision': row.revision, **valuation_data(row.data, day)}
+    if details:
+        current = get(db, owner, 'holdings')
+        result.update(holdings_snapshot_id=row.id, superseded=row.revision != current.revision)
+    return result
+
+
+def consumer_snapshot(db, owner, *, consumer, as_of=None):
+    """Owned 007/011 handoff, observed only; never an additive balance.
+
+    Consumers retain this token and recheck it before publishing. Immutable
+    holdings revisions include quote corrections, so no separate quote store
+    or second invalidation mechanism is required.
+    """
+    if consumer not in {'007', '011'}:
+        raise ValueError('Unsupported portfolio consumer')
+    view = valuation(db, owner, as_of)
+    return {'schema_version': 'portfolio-consumer.v1', 'consumer': consumer,
+        'owner_id': owner, 'status': view['status'], 'as_of': view.get('as_of'),
+        'observation_date': view.get('observation_date'), 'coverage': view.get('coverage', ['holdings_missing']),
+        'source_revision_vector': {'holdings_revision': view.get('holdings_revision'),
+            'quotes': view.get('source_revision_vector', {})},
+        'value_paise': view['total_value_paise'], 'observations': view['observations'],
+        'verification': 'owner_confirmed_unverified', 'projected': False,
+        'returns_method': 'unavailable_without_dated_performance_evidence',
+        'merge_policy': 'reconcile_account_instrument_identity_before_inclusion',
+        'verified_net_worth_eligible': False, 'public_eligible': False}
+
+
+def consumer_stale(db, owner, snapshot):
+    if snapshot['owner_id'] != owner:
+        raise HTTPException(404, 'Portfolio resource not found.')
+    current = consumer_snapshot(db, owner, consumer=snapshot['consumer'])
+    return (current['source_revision_vector'] != snapshot['source_revision_vector']
+            or current['as_of'] != snapshot['as_of'] or current['status'] != snapshot['status'])
 
 
 def scenario(db, owner, payload):

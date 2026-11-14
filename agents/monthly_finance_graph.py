@@ -19,6 +19,26 @@ class MonthlyState(TypedDict, total=False):
     error_code: str | None
 
 
+def category_suggestions(db, owner):
+    """Owned, review-only suggestions from confirmed merchant history.
+
+    Suggestions never change a bank fact or classification without the normal
+    revision-checked split/correction action. No model or network is required.
+    """
+    from backend.services.planning_service import category_suggestions as suggest
+    return suggest(db, owner)
+
+
+def explain_report(db, owner, report_id, *, selector=None):
+    """Authorize before even constructing the minimal optional model context."""
+    from backend.services.monthly_report_service import read
+    from agents.monthly_finance_explanation import explain
+    report = read(db, owner, report_id)
+    if report['stale']:
+        return {'narrative_status': 'unavailable', 'reason': 'stale_sources'}
+    return explain(report['snapshot'], selector=selector)
+
+
 def run_claimed(db, work_id, fence, *, scanner_available=True):
     def validate(state):
         work = db.get(WorkItem, state['work_id'])

@@ -53,6 +53,26 @@ def _conserved_groups(groups, unknown):
     return {k: v for k, v in rounded.items() if k is not None}, rounded[None]
 
 
+def quote_issues(position, as_of):
+    """Explicit abstention reasons for the position drill-down."""
+    issues = []
+    if position.currency != RULES.currency:
+        issues.append('unsupported_currency')
+    if position.price_paise is None:
+        issues.append('missing_price')
+    if position.price_date is None:
+        issues.append('missing_price_date')
+    elif position.price_date > as_of:
+        issues.append('future_price')
+    if not position.source_id or position.source_version is None:
+        issues.append('missing_versioned_source')
+    if position.expires is None:
+        issues.append('missing_expiry')
+    elif position.expires <= as_of:
+        issues.append('expired_price')
+    return issues
+
+
 def metrics(positions: tuple[Position, ...], *, as_of: date) -> dict:
     if len({p.observation_id for p in positions}) != len(positions) or len({(p.account_ref, p.instrument_id) for p in positions}) != len(positions):
         raise ValueError("overlapping observations require review before aggregation")
@@ -62,10 +82,16 @@ def metrics(positions: tuple[Position, ...], *, as_of: date) -> dict:
     actions_supported = True
     unknown_issuer = Fraction(0)
     unknown_class = Fraction(0)
+    drilldown = []
     for p in positions:
-        if (p.currency != RULES.currency or p.price_paise is None or p.price_date is None
-            or not p.source_id or p.source_version is None or p.expires is None
-            or p.price_date > as_of or not p.price_date <= as_of < p.expires):
+        issues = quote_issues(p, as_of)
+        exact = None if issues else Fraction(p.units) * p.price_paise
+        drilldown.append({'observation_id': p.observation_id, 'account_ref': p.account_ref,
+            'instrument_id': p.instrument_id, 'status': 'unavailable' if issues else 'valued',
+            'missing_inputs': issues, 'value_paise': None if exact is None else _rounded(exact),
+            'exact_value_fraction_paise': None if exact is None else str(exact),
+            'rounding': 'position display half-even; portfolio sums exact fractions before rounding'})
+        if issues:
             missing.append(p.observation_id)
             continue
         value = Fraction(p.units) * p.price_paise
@@ -91,6 +117,7 @@ def metrics(positions: tuple[Position, ...], *, as_of: date) -> dict:
     return {"rule_version": RULES.version, "status": "complete" if complete else "partial" if values else "unavailable",
             "as_of": as_of.isoformat(), "currency": "INR", "priced_positions": len(values),
             "total_positions": len(positions), "missing_price_observations": missing,
+            "position_valuations": drilldown,
             "known_subtotal_paise": _rounded(total), "total_value_paise": _rounded(total) if complete else None,
             "asset_class_paise": rounded_classes,
             "issuer_paise": rounded_issuers,

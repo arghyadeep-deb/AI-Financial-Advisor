@@ -353,8 +353,8 @@ def test_pdf_export_supported_import_unsupported_and_gate_stays_off(client, monk
     acct = account(client, headers)
     view = report(client, headers, [acct['id']])
     formats = client.get('/statement-formats', headers=headers).json()
-    assert formats['synthetic_only'] is True and formats['report_exports']['supported'] == ['csv']
-    assert formats['report_exports']['pdf'] == 'unavailable'
+    assert formats['synthetic_only'] is True and formats['report_exports']['supported'] == ['csv', 'pdf']
+    assert formats['report_exports']['pdf'] == 'current_finalized_snapshot_only'
     for suffix in ('/export.pdf', '/export?format=pdf'):
         response = client.get(f"/monthly-reports/{view['id']}{suffix}", headers=headers)
         # Owner-approved renderer replaces the previous honest 415 export stub.
