@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import { api } from "../lib";
 import { fetchBlob } from "../legacy/api.js";
 import { formatDate } from "../format";
-import { Banner, Button, Checkbox, EmptyState, Field, Icon, Ledger, LinkButton, PageHeader, Select, SkeletonRows, TextInput } from "../ui";
+import { Banner, Button, Checkbox, EmptyState, Field, Icon, Ledger, LinkButton, PageHeader, Select, SkeletonRows, Table, TextInput } from "../ui";
 import { Section, SectionCard, exact, useIsMounted } from "./money/common";
 import "./money/money.css";
 
@@ -106,6 +106,27 @@ function Exports({ report }: { report: any }) {
   </div><div aria-live="polite">{message ? <Banner kind="warn">{message}</Banner> : null}</div></div>;
 }
 
+/** Planned against actual spending, from the budget frozen into this report. A budget is not investment capacity. */
+function BudgetVsActual({ snap }: { snap: any }) {
+  const b = snap.budget;
+  if (!b || b.status !== "available" || !b.lines) {
+    return <p className="mn-note">No budget was saved for this month, so there is nothing to compare spending with.</p>;
+  }
+  const rows = Object.entries<any>(b.lines).map(([category, v]) => ({ category, ...v }));
+  const over = rows.reduce((n, r) => n + (r.overspend_paise || 0), 0);
+  return (
+    <div className="mn-stack">
+      <Table caption={"Planned and actual spending for " + (b.budget?.data?.month ?? "this month")} minWidth={420} rows={rows} getKey={(r: any) => r.category} columns={[
+        { key: "category", header: "Category", rowHeader: true },
+        { key: "allocated_paise", header: "Planned", align: "right", render: (r: any) => exact(r.allocated_paise) },
+        { key: "actual_paise", header: "Actual", align: "right", render: (r: any) => exact(r.actual_paise) },
+        { key: "overspend_paise", header: "Over plan", align: "right", render: (r: any) => (r.overspend_paise ? <span className="mn-neg">{exact(r.overspend_paise)}</span> : "None") },
+      ]} />
+      <p className="mn-note">{over ? "Spending went over plan in some categories." : "Spending stayed within plan."} These figures are frozen at the time this report was made. Card statements are not read yet, so card spending appears only if you entered it.</p>
+    </div>
+  );
+}
+
 function ReportBody({ report }: { report: any }) {
   const snap = report.snapshot, m = snap.metrics;
   const surplus = m.recognized_surplus_paise;
@@ -124,8 +145,10 @@ function ReportBody({ report }: { report: any }) {
         {snap.comparison && snap.comparison.status === "available"
           ? <p className="mn-note-2">Compared with last month: money in {exact(snap.comparison.changes_paise.income_paise)}, money out {exact(snap.comparison.changes_paise.spending_paise)}.</p>
           : <p className="mn-note">No month-on-month comparison: it needs checked reports for both months.</p>}
+        {snap.narrative ? <p className="mn-note-2">{snap.narrative}{snap.narrative_status && snap.narrative_status !== "deterministic" ? "" : " Written by fixed rules, not by an AI."}</p> : null}
         {snap.net_worth && snap.net_worth.status === "unavailable" ? <p className="mn-note">Net worth is not shown: it needs dated holdings and debt balances.</p> : null}
       </Section>
+      <Section id="mr-budget" title="Budget against actual" hint="Planned spending for this month next to what was spent." stack><BudgetVsActual snap={snap} /></Section>
       <Section id="mr-entries" title="Entries behind these numbers" hint="Open a row to see where it came from." stack><Entries key={report.id} report={report} /><Exports key={report.id} report={report} /></Section>
     </>
   );
