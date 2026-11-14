@@ -77,15 +77,36 @@ def signup(page, live_url):
     return email
 
 
-def save_profile(page, income="100000", expenses="40000"):
+def advance_profile_to_credit(page, income="100000", expenses="40000"):
     page.fill("#monthly_income", income)
     page.fill("#monthly_expenses", expenses)
+    page.fill("#monthly_debt_payment", "0")
+    page.get_by_role("button", name="Save and continue").click()
     page.fill("#existing_savings", "240000")
     page.fill("#existing_investments", "0")
     page.fill("#existing_debts", "0")
-    page.fill("#monthly_debt_payment", "0")
-    page.fill("#monthly_credit_spend", "10000")
-    page.click("button[type=submit]")
+    page.get_by_role("button", name="Save and continue").click()
+    page.fill("#age", "30")
+    page.select_option("#employment_type", "salaried")
+    page.get_by_role("button", name="Save and continue").click()
+    expect(page.get_by_role("heading", name="Credit", exact=True)).to_be_visible()
+
+
+def finish_profile(page, risk="moderate", credit_spend="10000", credit_score=None):
+    if credit_spend is not None:
+        page.fill("#monthly_credit_spend", credit_spend)
+    if credit_score is not None:
+        page.fill("#credit_score", credit_score)
+    page.get_by_role("button", name="Save and continue").click()
+    page.get_by_role("button", name="Skip this section").click()
+    page.select_option("#risk_tolerance", risk)
+    page.select_option("#investment_horizon", "long")
+    page.get_by_role("button", name="Create profile").click()
+
+
+def save_profile(page, income="100000", expenses="40000", risk="moderate"):
+    advance_profile_to_credit(page, income, expenses)
+    finish_profile(page, risk)
     expect(page.get_by_role("heading", name="Dashboard")).to_be_visible()
 
 
@@ -96,11 +117,11 @@ def run_analysis(page):
 
 def test_signup_profile_analysis_shows_degraded_banner_and_charts(page, live_url, tracker):
     signup(page, live_url)
-    save_profile(page)
+    save_profile(page, risk="high")
     run_analysis(page)
-    expect(page.get_by_text("Partly automatic")).to_be_visible()          # providers are off: labelled, not "success"
-    expect(page.get_by_text("Suggested allocation")).to_be_visible()
-    assert page.locator("svg.chart circle.stk").count() >= 2             # donut drawn with strokes (not filled blobs)
+    expect(page.get_by_text("AI explanation unavailable or incomplete.", exact=True)).to_be_visible()          # providers are off: labelled, not "success"
+    expect(page.get_by_text("Suggested split")).to_be_visible()
+    assert page.locator(".ch-legend li").count() >= 2                    # the split as a stacked bar with a legend list
     assert tracker["errors"] == []
 
 
@@ -109,18 +130,20 @@ def test_deficit_dashboard_shows_no_plan_projection_or_card(page, live_url, trac
     save_profile(page, income="30000", expenses="40000")
     run_analysis(page)
     expect(page.get_by_text("Nothing to invest each month right now")).to_be_visible()
-    assert page.get_by_text("Suggested allocation").count() == 0
-    assert page.get_by_text("Wealth projection").count() == 0
+    assert page.get_by_text("Suggested split").count() == 0
+    assert page.get_by_text("With this plan").count() == 0
+    page.get_by_text("More areas", exact=True).click()
     page.get_by_role("link", name="Credit").click()
+    page.get_by_role("tab", name="Card comparison").click()
     expect(page.get_by_text("No card recommendations")).to_be_visible()
 
 
 def test_unknown_credit_score_stays_unknown_in_what_if(page, live_url, tracker):
     signup(page, live_url)
-    page.fill("#credit_score", "780") if not page.locator("#credit_score").is_disabled() else None
-    page.uncheck("#credit_unknown")
-    page.fill("#credit_score", "780")
-    save_profile(page)
+    advance_profile_to_credit(page)
+    finish_profile(page, credit_score="780")
+    expect(page.get_by_role("heading", name="Dashboard")).to_be_visible()
+    page.get_by_text("More areas", exact=True).click()
     page.get_by_role("link", name="Health").click()
     page.check("#w_unknown")
     page.get_by_role("button", name="Try this what-if").click()
@@ -147,7 +170,9 @@ def test_logout_revokes_the_token_on_the_server(page, live_url, tracker):
 def test_revoked_session_sends_user_to_login_on_next_request(page, live_url, tracker):
     signup(page, live_url)
     save_profile(page)
+    page.wait_for_load_state("networkidle")
     page.request.post(f"{live_url}/auth/logout", headers={"Authorization": f"Bearer {tracker['token']}"})
+    page.get_by_text("More areas", exact=True).click()
     page.get_by_role("link", name="Health").click()
     expect(page.get_by_role("heading", name="Welcome back")).to_be_visible()
 
@@ -180,6 +205,7 @@ def test_model_text_is_rendered_as_text_never_markup(page, live_url, tracker):
         route.fulfill(status=200, content_type="text/event-stream", body=frames)
 
     page.route("**/chat/stream", fulfill)
+    page.get_by_text("More areas", exact=True).click()
     page.get_by_role("link", name="Ask the advisor").click()
     page.fill("#chat_in", "hello")
     page.get_by_role("button", name="Send").click()
@@ -229,6 +255,7 @@ def test_pages_have_no_inline_style_or_script_attributes(page, live_url, tracker
 def test_what_if_cannot_silently_keep_a_cleared_debt_payment(page, live_url, tracker):
     signup(page, live_url)
     save_profile(page)                                                     # saves a declared payment of 0
+    page.get_by_text("More areas", exact=True).click()
     page.get_by_role("link", name="Health").click()
     page.fill("#w_payment", "")
     page.get_by_role("button", name="Try this what-if").click()
@@ -241,10 +268,11 @@ def test_chat_thread_buttons_are_disabled_while_a_reply_streams(page, live_url, 
     save_profile(page)
     held = {}
     page.route("**/chat/stream", lambda route: held.update(route=route))      # hold the request open
+    page.get_by_text("More areas", exact=True).click()
     page.get_by_role("link", name="Ask the advisor").click()
     page.fill("#chat_in", "hello")
     page.get_by_role("button", name="Send").click()
-    expect(page.get_by_role("button", name="+ New chat")).to_be_disabled()
+    expect(page.get_by_role("button", name="New conversation")).to_be_disabled()
     for _ in range(50):
         if "route" in held:
             break
@@ -253,7 +281,7 @@ def test_chat_thread_buttons_are_disabled_while_a_reply_streams(page, live_url, 
             f"data: {json.dumps({'thread_id': 1, 'done': True, 'full_reply': 'ok', 'status': 'ok'})}\n\n")
     held["route"].fulfill(status=200, content_type="text/event-stream", body=body)
     expect(page.locator(".msg.assistant").first).to_contain_text("ok", timeout=10000)
-    expect(page.get_by_role("button", name="+ New chat")).to_be_enabled()
+    expect(page.get_by_role("button", name="New conversation")).to_be_enabled()
 
 
 def test_settings_sessions_password_consent_and_preferences(page, live_url, tracker):
@@ -307,7 +335,7 @@ def test_statement_upload_review_and_confirm(page, live_url, tracker, db_engine,
     page.get_by_role("button", name="Refresh status").click()
     expect(page.get_by_text("Needs your review")).to_be_visible()
     expect(page.get_by_text("Synthetic salary")).to_be_visible()
-    expect(page.get_by_role("cell", name="₹45,000.00")).to_be_visible()
+    expect(page.get_by_role("region", name="Rows to review").get_by_role("cell", name="₹45,000.00")).to_be_visible()   # the same amount also appears once in the summary ledger
     expect(page.get_by_text("Balance check")).to_be_visible()
     page.get_by_role("button", name="Confirm import").click()
     expect(page.get_by_text("Imported", exact=True)).to_be_visible()
@@ -336,28 +364,40 @@ def test_theme_toggle_switches_persists_and_changes_colours(page, live_url, trac
     assert not tracker["errors"], tracker["errors"]
 
 
-def _metrics(page):
-    return page.evaluate("[...document.querySelectorAll('.metric .value')].map(e => e.textContent)")
+def _figures(page):
+    return page.evaluate("[document.querySelector('.dash-fig').textContent, document.querySelector('.dash-score-n').textContent]")
 
 
-def test_numbers_animate_then_settle_on_the_exact_values(page, live_url, tracker):
+def _split_widths(page):
+    return page.evaluate("[...document.querySelectorAll('.ch-stackbar .ch-seg')].map(e => e.getAttribute('width'))")
+
+
+def test_figures_render_exact_final_values_immediately_with_no_count_up(page, live_url, tracker):
+    # The design deliberately has no count-up: a figure is never shown at an in-between, wrong value.
     signup(page, live_url)
-    save_profile(page)
+    save_profile(page, risk="high")
     run_analysis(page)
-    page.wait_for_timeout(2500)                                           # animation is about 1.1 s
-    settled = _metrics(page)
-    assert settled[0] == "87" and settled[3] == "₹60,000", settled        # exact, not an in-between frame
-    dash = page.evaluate("[...document.querySelectorAll('.donut-wrap circle')].map(c => c.getAttribute('stroke-dasharray').split(' ')[0])")
-    assert len(dash) >= 2 and all(float(x) > 0 for x in dash), dash
+    seen = {tuple(_figures(page))}                                         # first frame after the results appear
+    for _ in range(12):                                                    # keep sampling across the 600 ms chart draw and beyond
+        page.wait_for_timeout(100)
+        seen.add(tuple(_figures(page)))
+    assert seen == {("₹54,000", "87")}, seen                               # one value only, and it is the exact one
+    assert _split_widths(page) == ["70%", "20%", "10%"]               # bars/charts end at their final sizes
+    assert page.locator(".ranked li, .an-steps li, .dash-wins").count() >= 1
+    assert page.evaluate("document.querySelectorAll('[style]').length") == 0
     assert not tracker["errors"], tracker["errors"]
 
 
-def test_reduced_motion_shows_final_numbers_immediately(page, live_url, tracker):
+def test_reduced_motion_shows_final_numbers_and_nothing_animates(page, live_url, tracker):
     page.emulate_media(reduced_motion="reduce")
     signup(page, live_url)
-    save_profile(page)
+    save_profile(page, risk="high")
     run_analysis(page)
-    assert _metrics(page)[0] == "87"                                      # no counting up when the user asks for less motion
+    assert _figures(page) == ["₹54,000", "87"]                             # final values on the first frame
+    assert _split_widths(page) == ["70%", "20%", "10%"]
+    page.wait_for_timeout(200)
+    running = page.evaluate("document.getAnimations().filter(a => a.playState === 'running').map(a => a.effect && a.effect.target && a.effect.target.className)")
+    assert running == [], running                                          # reduced motion: no animation is running anywhere
     assert not tracker["errors"], tracker["errors"]
 
 
@@ -484,10 +524,10 @@ def test_demo_is_labelled_sample_makes_no_requests_and_is_reachable_signed_out(p
     requests = []
     page.on("request", lambda r: requests.append(r.url) if "/app/" not in r.url else None)
     page.goto(f"{live_url}/app/#/")
-    page.get_by_role("link", name="See a sample").click()
+    page.goto(f"{live_url}/app/#/demo")  # Landing now opens its connected fictional month in-page.
     expect(page.get_by_role("heading", name="Sample report")).to_be_visible()
     expect(page.get_by_text("Sample data, not yours.")).to_be_visible()
-    expect(page.get_by_text("Sample salary")).to_be_visible()
+    expect(page.get_by_text("Salary", exact=True).first).to_be_visible()
     assert requests == [], requests                                   # cannot mix with a real account: no API calls at all
     assert not tracker["errors"], tracker["errors"]
 
@@ -582,3 +622,40 @@ def test_no_horizontal_scroll_at_phone_width(browser, live_url):
             wide.append((route, sw))
     ctx.close()
     assert wide == [], wide
+
+
+def test_long_name_does_not_break_the_shell(page, live_url, tracker):
+    long_name = "Venkataraghavan Subramaniam-Iyer"            # 33 characters, one unbroken word per part
+    email = f"u{uuid.uuid4().hex[:8]}@example.com"
+    page.goto(f"{live_url}/app/#/signup")
+    page.fill("#full_name", long_name)
+    page.fill("#email", email)
+    page.fill("#password", PASSWORD)
+    page.click("button[type=submit]")
+    expect(page.get_by_role("heading", name="Your profile")).to_be_visible()
+    over = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+    assert over <= 0, over                                    # no sideways scroll
+    box = page.evaluate("(() => { const n = document.querySelector('.who-name'); return [n.scrollWidth, n.clientWidth]; })()")
+    assert box[1] > 0 and box[1] <= 248, box                 # clipped inside the sidebar, not pushing it wider
+
+
+def test_dashboard_says_what_to_do_when_the_network_fails(page, live_url, tracker):
+    signup(page, live_url)
+    save_profile(page)
+    page.route("**/analysis", lambda route: route.abort())
+    page.get_by_role("button", name="Run full analysis").click()
+    expect(page.get_by_role("alert")).to_be_visible(timeout=15000)
+    assert page.get_by_role("button", name="Run full analysis").is_enabled()          # can try again
+    tracker["errors"].clear()                                                          # the aborted request is the point
+
+
+PLAN_TABS = {'budget': 'Budgets', 'obligation': 'Obligations', 'goal': 'Goals', 'debt': 'Debts'}
+
+
+def plan_add(page, singular):
+    """Open the Plan tab for this kind and reveal its create form (the lead form when empty, otherwise the add disclosure)."""
+    import re as _re
+    page.get_by_role('tab', name=_re.compile('^' + PLAN_TABS[singular])).click()
+    more = page.get_by_text('Add another ' + singular, exact=True)
+    if more.count():
+        more.click()

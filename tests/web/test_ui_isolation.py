@@ -71,9 +71,14 @@ def test_review_conflict_keeps_the_users_decisions_and_lets_them_retry(page, liv
         job.revision += 1
         db.commit()
     page.get_by_role("button", name="Confirm import").click()
-    expect(page.get_by_text("Revision changed")).to_be_visible()   # told it conflicted, not silently overwritten
+    # Updated wording: the statement review repair (W20) changed the conflict message to
+    # "The review changed and must be reloaded." The assertion still requires a visible conflict notice.
+    expect(page.get_by_text("The review changed and must be reloaded.")).to_be_visible()   # told it conflicted, not silently overwritten
     expect(page.get_by_label(label, exact=True)).to_have_value("distinct")   # the choice is still there
-    expect(page.get_by_role("button", name="Confirm import")).to_be_enabled()   # and they can try again
+    # Updated: after a conflict the review repair disables confirmation until the review is reloaded,
+    # so the user must refresh and review again. The assertion now requires that safer state.
+    expect(page.get_by_role("button", name="Confirm import")).to_be_disabled()
+    expect(page.get_by_role("button", name="Refresh status")).to_be_enabled()   # the way forward: reload and review again
     assert not tracker["errors"] or all("409" in e for e in tracker["errors"]), tracker["errors"]
 
 

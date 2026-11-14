@@ -1,0 +1,9 @@
+.stk-empty { display: flex; align-items: center; justify-content: center; min-height: 480px; padding: var(--s-7) 0; }
+@media (max-width: 959px) { .stk-empty { min-height: 400px; padding: var(--s-6) 0; } }
+.stk-empty .ui-empty { width: 100%; }
+.stk-next { margin-top: var(--s-5); color: var(--ink-2); }
+.stk-links { list-style: none; display: flex; flex-direction: column; align-items: center; }
+.stk-links a { display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--target); }
+.stk-note { margin-top: var(--s-5); }
+.stk-disclaimer { margin-top: var(--s-5); font-size: var(--fs-small); line-height: var(--lh-small); color: var(--muted); max-width: 62ch; }
+.stk-why { max-width: 56ch; }

@@ -1,0 +1,14 @@
+.lp-story { position: relative; }
+.lp-story-stage-wrap { position: absolute; visibility: hidden; pointer-events: none; width: min(100%, 1160px); }
+.lp-story-stage { display: grid; }
+.lp-story-layer { grid-area: 1 / 1; }
+.lp-story[data-enhanced="true"] .lp-story-stage-wrap { position: sticky; top: var(--lp-stage-top, 24px); height: 0; margin-inline: auto; padding-inline: 48px; visibility: visible; z-index: 1; }
+.lp-story[data-enhanced="true"] .lp-story-stage { width: calc((100% - 8%) * 6 / 11); margin-left: auto; }
+.lp-story[data-enhanced="true"] .lp-chapter { min-height: 100svh; }
+.lp-story[data-enhanced="true"] .lp-story-semantic { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.lp-story-layer { transition: opacity 180ms ease; }
+.lp-story-report { opacity: 0; }
+.lp-story[data-phase="transition"] .lp-story-layer { opacity: .5; }
+.lp-story[data-phase="report"] .lp-story-transactions { opacity: 0; }
+.lp-story[data-phase="report"] .lp-story-report { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .lp-story-layer { transition: none; } }

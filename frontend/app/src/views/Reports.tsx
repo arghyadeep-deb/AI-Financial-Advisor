@@ -1,0 +1,164 @@
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { contributionState } from "../lib";
+import { Card, EmptyState, Ledger, LinkButton, PageHeader } from "../ui";
+import { formatDate, formatINR } from "../format";
+import {
+  Disclaimer, HealthResults, InvestmentResults, LoadingBody, NothingToInvest, ProfileMissing, ProjectionBlock, ProjectionUnavailable, RunBanners, TextList, partlyLine, safeAmount, textOf, tidy, useSaved,
+} from "./analysisShared";
+import "./reports.css";
+
+const TABS = ["Summary", "Health", "Investment", "Optimizer", "Projection"] as const;
+type Tab = (typeof TABS)[number];
+const TAB_LABEL: Record<Tab, string> = { Summary: "Summary", Health: "Financial health", Investment: "Investment plan", Optimizer: "Ways to improve", Projection: "Growth outlook" };
+
+const none = (what: string) => <EmptyState title={`No ${what} yet`} framed><p>This part was not part of your last saved analysis. Run a full analysis from the dashboard to fill it in.</p></EmptyState>;
+
+export function Reports() {
+  const { data } = useSaved();
+  const [tab, setTab] = useState<Tab>("Summary");
+  const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const sub = "Your latest saved results, grouped by topic.";
+  if (!data) return <><PageHeader title="Reports" /><LoadingBody /></>;
+  const { profile, last } = data;
+  if (!profile) return <><PageHeader title="Reports" subtitle={sub} /><ProfileMissing /></>;
+  if (!last.found) {
+    return (
+      <>
+        <PageHeader title="Reports" subtitle={sub} />
+        <EmptyState title="No saved analysis yet" illustration="ledger" actions={<LinkButton variant="primary" href="#/dashboard">Run one from the dashboard</LinkButton>}>
+          <p>Reports show the results of your last saved analysis, one tab per area. There is nothing to show until you run one.</p>
+        </EmptyState>
+      </>
+    );
+  }
+
+  const res = last.results || {};
+  const snap = last.snapshot || {};
+  const nothing = contributionState(snap) !== "available";
+  const ranOn = last.completed_at ? formatDate(last.completed_at) : "";
+
+  function onKey(e: KeyboardEvent<HTMLButtonElement>, i: number) {
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      const t = e.key === "Home" ? TABS[0] : TABS[TABS.length - 1];
+      setTab(t); refs.current[t]?.focus();
+    } else if (d) {
+      e.preventDefault();
+      const t = TABS[(i + d + TABS.length) % TABS.length];
+      setTab(t); refs.current[t]?.focus();
+    }
+  }
+
+  let panel: ReactNode;
+  if (tab === "Summary") panel = <SummaryTab s={res.summary} snap={snap} nothing={nothing} />;
+  else if (tab === "Health") panel = res.health ? <div className="an-stack"><HealthResults hl={res.health} dateText={ranOn || undefined} suppressAdvice={nothing} /></div> : none("health result");
+  else if (tab === "Investment") panel = res.investment ? <div className="an-stack"><InvestmentResults inv={res.investment} snap={snap} sim={res.simulation} start={Number(profile.existing_investments) || 0} /></div> : none("investment result");
+  else if (tab === "Optimizer") panel = nothing ? <NothingToInvest snap={snap} /> : <OptimizerTab o={res.optimizer} />;
+  else panel = <ProjectionTab sim={res.simulation} snap={snap} nothing={nothing} start={Number(profile.existing_investments) || 0} />;
+
+  return (
+    <>
+      <PageHeader title="Reports" subtitle={ranOn ? `${sub} Last run ${ranOn}.` : sub} status={partlyLine(last)} />
+      <div className="an-stack">
+        <RunBanners resp={last} />
+        <ReportDetails last={last} profile={profile} snap={snap} />
+        <div className="rp-tabs" role="tablist" aria-label="Report sections">
+          {TABS.map((t, i) => (
+            <button key={t} ref={(el) => { refs.current[t] = el; }} type="button" role="tab" id={"tab-" + t} aria-selected={tab === t} aria-controls="report-panel"
+              tabIndex={tab === t ? 0 : -1} className="rp-tab" onClick={() => setTab(t)} onKeyDown={(e) => onKey(e, i)}>{TAB_LABEL[t]}</button>
+          ))}
+        </div>
+        <div id="report-panel" role="tabpanel" aria-labelledby={"tab-" + tab} className="rp-panel">{panel}</div>
+        <Disclaimer />
+      </div>
+    </>
+  );
+}
+
+const MISSING_LABEL: Record<string, string> = {
+  credit_score: "Credit score", monthly_debt_payment: "Monthly debt payment", monthly_credit_spend: "Monthly card spend",
+  existing_savings: "Savings", existing_investments: "Existing investments", existing_debts: "Total debt",
+};
+const STATUS_TEXT: Record<string, string> = { complete: "Complete", degraded: "Partly rules-only", partial: "Partial", failed: "Failed" };
+
+/** Report row, sources and assumptions, and export state. Only the latest saved analysis exists in this build. */
+function ReportDetails({ last, profile, snap }: { last: any; profile: any; snap: any }) {
+  const ran = last.completed_at ? formatDate(last.completed_at) : "unknown date";
+  const captured = snap.created_at ? formatDate(snap.created_at) : "not recorded";
+  const missing = (snap.missing_inputs || []).map((k: string) => MISSING_LABEL[k] || k.replace(/_/g, " "));
+  const status = STATUS_TEXT[last.status] || "Saved";
+  const rows = [
+    { label: "Report", value: "Latest saved analysis sections · latest run " + ran },
+    { label: "Status", value: last.stale ? status + " · out of date, run it again" : status },
+    { label: "Based on", value: snap.profile_revision !== undefined && snap.profile_revision !== null ? "Profile revision " + snap.profile_revision + ", snapshot captured " + captured : "Input revision not recorded" },
+    { label: "Current profile", value: profile?.revision !== undefined ? "Revision " + profile.revision + (profile.updated_at ? ", saved " + formatDate(profile.updated_at) : "") : "Revision not recorded" },
+    { label: "Calculation rules", value: snap.rule_version || "not recorded" },
+  ];
+  return (
+    <Card title="About this report"><details className="rp-report-context"><summary>Sources, input versions and limits</summary>
+      <Ledger className="an-ledger-plain" caption="Report details" rows={rows} />
+      {Object.entries(last.section_status?._meta || {}).length ? <details className="rp-section-sources"><summary>Dates and input versions by section</summary><ul className="an-list">{Object.entries(last.section_status._meta).map(([name, value]) => { const m = value as any; return <li key={name}>{name}: {m.completed_at ? formatDate(m.completed_at) : "date not recorded"} · profile revision {m.profile_revision ?? "unknown"}{m.stale ? " · out of date" : ""}</li>; })}</ul></details> : null}
+      <div className="rp-sources">
+        <h3 className="rp-h3">Sources and assumptions</h3>
+        <ul className="an-list">
+          <li>Source coverage: {snap.coverage?.startsWith("observed_ledger") ? "observed account entries; review their coverage and verification status" : "declared profile figures, not verified against bank records"}.</li>
+          <li>Emergency fund target: 6 months of declared expenses (fixed rule).</li>
+          <li>Buffer: 10% of the amount left after expenses, debt payments and the reserve top-up is kept back (fixed rule).</li>
+          <li>{missing.length ? "Missing from the saved inputs: " + missing.join(", ") + "." : "No missing inputs were recorded in this snapshot."}</li>
+        </ul>
+      </div>
+      <p className="an-muted">This screen combines the latest saved result for each section; sections may come from different runs. A browsable run history is not available here. Export: not available for analysis reports yet.</p></details>
+    </Card>
+  );
+}
+
+function SummaryTab({ s, snap, nothing }: { s: any; snap: any; nothing: boolean }) {
+  if (!s) return none("summary");
+  const k = s.key_numbers || {};
+  const safe = safeAmount(snap);
+  const rows = [
+    { label: "Monthly surplus", value: formatINR(k.monthly_surplus) },
+    { label: "Monthly shortfall", value: formatINR(k.monthly_shortfall) },
+    { label: "Safe to invest each month", value: safe !== null ? formatINR(safe) : "Not available" },
+    { label: "Emergency fund gap", value: formatINR(k.emergency_fund_gap) },
+    { label: "Annual tax saving", value: k.annual_tax_saving === null || k.annual_tax_saving === undefined ? "Not available" : formatINR(k.annual_tax_saving) },
+  ].filter(Boolean) as { label: string; value: string }[];
+  return (
+    <div className="an-stack">
+      {!nothing && s.executive_summary ? <Card title="Summary"><p className="rp-lead">{tidy(s.executive_summary)}</p></Card> : null}
+      {nothing ? <NothingToInvest snap={snap} /> : null}
+      <Card title="Key numbers"><Ledger className="an-ledger-plain" caption="Key numbers from your last analysis" rows={rows} /></Card>
+      {!nothing && (s.quick_wins || []).length ? <Card title="Quick wins"><TextList items={s.quick_wins} /></Card> : null}
+      {!nothing && (s.top_priorities || []).length ? <Card title="Top priorities"><TextList items={s.top_priorities.map(textOf)} /></Card> : null}
+      {!nothing && s.personalized_message ? <Card><p>{tidy(s.personalized_message)}</p></Card> : null}
+    </div>
+  );
+}
+
+function OptimizerTab({ o }: { o: any }) {
+  if (!o) return none("optimizer result");
+  const ops = (o.optimization_opportunities || []).map(textOf).filter(Boolean);
+  return (
+    <div className="an-stack">
+      <Card title="Opportunities found">{ops.length ? <TextList items={ops} /> : <p className="an-muted">None found.</p>}</Card>
+      <Card title="Tax"><p className="an-muted">{o.tax_status === "unavailable" ? "Tax suggestions are not available yet. We don't guess a saving." : "See suggestions above."}</p></Card>
+    </div>
+  );
+}
+
+function ProjectionTab({ sim, snap, nothing, start }: { sim: any; snap: any; nothing: boolean; start: number }) {
+  if (nothing) return <NothingToInvest snap={snap} />;
+  if (!sim) return none("projection");
+  if (sim.projection?.status === "unavailable") return <Card title="Projection"><ProjectionUnavailable sim={sim} /></Card>;
+  return (
+    <div className="an-stack">
+      <Card title="Projection">
+        <ProjectionBlock sim={sim} start={start} />
+      </Card>
+      {sim.key_insight ? <Card><p>{tidy(sim.key_insight)}</p></Card> : null}
+    </div>
+  );
+}
+

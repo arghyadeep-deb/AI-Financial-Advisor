@@ -1,0 +1,223 @@
+// Synthetic source-runtime probes. No bundle, browser, providers or database.
+// Run: node --test tests/frontend/nothing_to_invest.test.mjs
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const src = path.join(root, 'frontend/app/src');
+const require = createRequire(path.join(root, 'frontend/app/package.json'));
+const ts = require('typescript');
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const h = React.createElement;
+const cache = new Map();
+let fixture, hookNames = [], hookIndex = 0, hookValues = {};
+const state = {};
+const ui = new Proxy({}, { get: (_, name) => {
+  if (name === 'useStepProgress') return () => ({});
+  return (p) => h('div', null, p.title, p.subtitle, p.lead, p.children, p.action, p.actions,
+    name === 'Ledger' ? p.rows?.map((r, i) => h('p', { key: i }, r.label, ': ', r.value)) : null,
+    name === 'Table' ? [p.rows?.map((r, i) => h('div', { key: i }, p.columns?.map((c) => h('span', { key: c.key }, c.render ? c.render(r) : r[c.key])))), p.total ? h('div', { key: 'total' }, p.total.instrument, ': ', p.total.amount) : null] : null);
+} });
+const hooks = { ...React, useEffect() {}, useCallback: (fn) => fn, useRef: (v) => ({ current: v }),
+  useState(initial) {
+    const name = hookNames[hookIndex++];
+    return [Object.hasOwn(hookValues, name) ? hookValues[name] : typeof initial === 'function' ? initial() : initial, () => {}];
+  },
+};
+
+function load(file) {
+  if (cache.has(file)) return cache.get(file);
+  const exports = {};
+  cache.set(file, exports);
+  const source = readFileSync(file, 'utf8');
+  const code = ts.transpileModule(source, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022,
+  }, fileName: file }).outputText;
+  const localRequire = (id) => {
+    if (id === 'react') return hooks;
+    if (id === 'react/jsx-runtime') return require(id);
+    if (id.endsWith('.css')) return {};
+    if (id.endsWith('/ui')) return ui;
+    if (id.endsWith('/charts')) return new Proxy({}, { get: (_, name) => () => h('div', null, `CHART:${String(name)}`) });
+    if (id.endsWith('/money/common')) return new Proxy({ todayISO: () => '2026-11-09', useIsMounted: () => ({ current: true }) },
+      { get: (target, name) => target[name] || ui[name] });
+    if (id.includes('/legacy/')) return { state, api() {}, session: {}, loadProfile() {}, loadLast() {}, runAnalysis() {} };
+    const base = path.resolve(path.dirname(file), id);
+    let next;
+    for (const ext of ['.ts', '.tsx']) {
+      try { readFileSync(base + ext); next = base + ext; break; } catch (err) { if (err.code !== 'ENOENT') throw err; }
+    }
+    if (!next) throw new Error(`Unmocked dependency: ${id} from ${file}`);
+    const result = load(next);
+    return id.endsWith('/analysisShared') ? { ...result, useSaved: () => ({ data: fixture, refresh() {} }) } : result;
+  };
+  new Function('require', 'exports', code)(localRequire, exports);
+  return exports;
+}
+
+const lib = load(path.join(src, 'lib.ts'));
+const shared = load(path.join(src, 'views/analysisShared.tsx'));
+const reason = 'A debt balance is recorded but the monthly payment is not. Add your monthly debt payment.';
+const unknown = { available_contribution_paise: null, contribution_status: 'unavailable', shortfall_paise: 0, contribution_reason: reason };
+const missing = { contribution_status: 'unavailable', shortfall_paise: 0, contribution_reason: reason };
+const instruction = 'Start SIP immediately';
+const inv = { contribution: { available_monthly_paise: null, reason },
+  key_advice: instruction, monthly_sip_plan: [{ instrument: 'SIP_SENTINEL', amount: 100 }],
+  portfolio_allocation: { equity: 100 }, lumpsum_suggestions: ['LUMP_SENTINEL'],
+  named_products: { status: 'gated', reason: 'Pilot suitability approval is pending.' },
+  stock_recommendations: [{ name: 'STOCK_SENTINEL', amount: 100 }], stock_strategy_note: instruction };
+
+function setup(snap, investment = inv) {
+  fixture = { profile: { age: 30, existing_investments: 0, risk_tolerance: 'moderate', investment_horizon: 'long' },
+    last: { found: true, snapshot: snap, results: { investment,
+      credit: { recommendations: [{ card_name: 'CARD_SENTINEL' }], strategy_note: instruction },
+      summary: { executive_summary: 'SUMMARY_SENTINEL', quick_wins: ['STEPS_SENTINEL'], key_numbers: { recommended_sip: 1 } },
+      simulation: { key_insight: 'PROJECTION_SENTINEL', optimized_trajectory: { corpus_10yr: 100 } },
+    } } };
+  Object.assign(state, { last: fixture.last, profile: fixture.profile, user: { name: 'Fictional' } });
+}
+
+function renderView(name, values = {}) {
+  const file = path.join(src, `views/${name}.tsx`);
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  hookNames = [];
+  const visit = (n) => {
+    if (ts.isVariableDeclaration(n) && n.initializer && ts.isCallExpression(n.initializer)
+        && n.initializer.expression.getText(source) === 'useState') hookNames.push(n.name.elements[0].name.text);
+    ts.forEachChild(n, visit);
+  };
+  visit(source);
+  hookIndex = 0;
+  hookValues = { data: fixture, ready: true, p: fixture.profile, last: fixture.last, ...values };
+  return renderToStaticMarkup(h(load(file)[name]));
+}
+const render = (Component, props) => renderToStaticMarkup(h(Component, props));
+const noInstructions = (html) => {
+  for (const text of [instruction, 'SIP_SENTINEL', 'LUMP_SENTINEL', 'STOCK_SENTINEL', 'CARD_SENTINEL', 'PROJECTION_SENTINEL', 'CHART:ProjectionChart']) assert.ok(!html.includes(text), text);
+};
+const noZeroClaim = (html) => assert.doesNotMatch(html, /nothing spare|nothing to invest|no money to invest|close the gap/i);
+
+// RN-01's explicit status is separate from the legacy suppression predicate.
+for (const [label, snap, expected] of [
+  ['missing_contribution_is_unknown', missing, 'unknown'], ['null_contribution_is_unknown', unknown, 'unknown'],
+  ['explicit_zero', { available_contribution_paise: 0, shortfall_paise: 0 }, 'none'],
+  ['known_positive', { available_contribution_paise: 100, shortfall_paise: 0 }, 'available'],
+  ['known_shortfall', { ...unknown, shortfall_paise: 100 }, 'none'], ['empty_snapshot', {}, 'unknown'],
+]) test(`test_contribution_state_${label}`, () => assert.equal(lib.contributionState(snap), expected));
+
+for (const [label, value] of [['blank', ''], ['numeric_string', '100'], ['false', false], ['fractional', 0.5],
+  ['negative', -1], ['nan', NaN], ['infinite', Infinity], ['unsafe_integer', Number.MAX_SAFE_INTEGER + 1]]) {
+  test(`test_contribution_state_rejects_${label}`, () => assert.equal(lib.contributionState({ available_contribution_paise: value }), 'unknown'));
+  test(`test_safe_amount_rejects_${label}`, () => assert.equal(shared.safeAmount({ available_contribution_paise: value }, { contribution: { available_monthly_paise: 100 } }), null));
+}
+test('test_legacy_predicate_keeps_unknown_advice_suppressed_pending_caller_migration', () => {
+  for (const snap of [unknown, missing]) assert.equal(lib.nothingToInvest(snap), true);
+});
+test('test_unknown_banner_preserves_unknown_wording', () => assert.match(render(shared.NothingToInvest, { snap: unknown }), /safe amount yet/));
+test('test_unknown_banner_does_not_claim_zero', () => noZeroClaim(render(shared.NothingToInvest, { snap: unknown })));
+test('test_unknown_investment_hides_sip_and_instructions', () => noInstructions(render(shared.InvestmentResults, { inv, snap: unknown })));
+test('test_safe_amount_unknown_without_fallback', () => assert.equal(shared.safeAmount(unknown), null));
+test('test_safe_amount_authoritative_unknown_beats_stored_contribution', () => {
+  assert.equal(shared.safeAmount(unknown, { contribution: { available_monthly_paise: 100 } }), null);
+});
+test('test_safe_amount_missing_canonical_field_beats_stored_contribution', () => {
+  assert.equal(shared.safeAmount(missing, { contribution: { available_monthly: 1 } }), null);
+});
+test('test_safe_amount_absent_or_empty_snapshot_cannot_authorize_legacy_amount', () => {
+  for (const snap of [undefined, null, {}]) assert.equal(shared.safeAmount(snap, { contribution: { available_monthly_paise: 100 } }), null);
+});
+test('test_safe_amount_known_canonical_beats_fallback', () => {
+  for (const value of [0, 100, 1182465700]) assert.equal(shared.safeAmount({ available_contribution_paise: value }, { contribution: { available_monthly_paise: 999 } }), value / 100);
+});
+test('test_absent_and_invalid_snapshot_banner_never_claims_zero', () => {
+  for (const snap of [undefined, null, {}, { available_contribution_paise: '' }, { available_contribution_paise: -1 }]) {
+    const html = render(shared.InvestmentResults, { snap, inv }); noZeroClaim(html); noInstructions(html);
+  }
+});
+test('test_empty_snapshot_hides_credit_and_stock_recommendations', () => {
+  setup({});
+  for (const name of ['Credit', 'Stocks']) { const html = renderView(name, { tab: 'cards' }); noInstructions(html); noZeroClaim(html); assert.match(html, /unknown/i); }
+});
+test('test_absent_or_empty_snapshot_withholds_advice_across_analysis_views', () => {
+  for (const snap of [undefined, null, {}]) {
+    setup(snap);
+    for (const name of ['Dashboard', 'Portfolio']) {
+      const html = renderView(name, { tab: 'cards' }); noInstructions(html); noZeroClaim(html);
+      assert.doesNotMatch(html, /SUMMARY_SENTINEL|STEPS_SENTINEL/);
+    }
+    for (const tab of ['Investment', 'Projection']) {
+      const html = renderView('Reports', { tab }); noInstructions(html); noZeroClaim(html);
+    }
+  }
+});
+test('test_indian_grouping_survives_canonical_capacity_display', () => {
+  setup({ available_contribution_paise: 1182465700, shortfall_paise: 0 });
+  assert.match(renderView('Dashboard'), /₹1,18,24,657/);
+});
+
+for (const [label, snap] of [['null', unknown], ['missing', missing]]) {
+  for (const returned of [false, true]) test(`test_credit_${label}_${returned ? 'result' : 'saved'}_does_not_claim_nothing_spare`, () => {
+    setup(snap);
+    const html = renderView('Credit', returned ? { tab: 'cards', result: { ...fixture.last, is_scenario: true } } : { tab: 'cards' });
+    noZeroClaim(html); assert.match(html, /unknown/i); assert.ok(html.includes(reason)); noInstructions(html);
+  });
+  test(`test_stocks_${label}_does_not_claim_nothing_to_invest`, () => {
+    setup(snap); const html = renderView('Stocks');
+    noZeroClaim(html); assert.match(html, /unknown/i); assert.ok(html.includes(reason)); noInstructions(html);
+    assert.match(html, /switched off in the pilot/); assert.match(html, /Pilot suitability approval is pending/);
+  });
+  test(`test_dashboard_${label}_shows_not_worked_out_and_hides_summary_and_steps`, () => {
+    setup(snap, { ...inv, contribution: { available_monthly_paise: 100 } }); const html = renderView('Dashboard');
+    assert.match(html, /Not worked out yet/); assert.ok(html.includes(reason)); assert.ok(html.includes('—'));
+    assert.doesNotMatch(html, /SUMMARY_SENTINEL|STEPS_SENTINEL/); noInstructions(html); noZeroClaim(html);
+  });
+  test(`test_portfolio_${label}_shows_unknown_banner`, () => {
+    setup(snap); const html = renderView('Portfolio'); assert.ok(html.includes(reason)); noInstructions(html); noZeroClaim(html);
+  });
+  test(`test_reports_summary_${label}_omits_safe_row_pending_owner_copy_fix`, () => {
+    setup(snap); const html = renderView('Reports'); assert.match(html, /Safe to invest each month/);
+    assert.match(html, /Not available/); assert.ok(html.includes(reason));
+    assert.doesNotMatch(html, /SUMMARY_SENTINEL/); assert.doesNotMatch(html, /STEPS_SENTINEL/);
+  });
+  for (const tab of ['Investment', 'Projection']) test(`test_reports_${tab.toLowerCase()}_${label}_shows_unknown_banner`, () => {
+    setup(snap); const html = renderView('Reports', { tab }); assert.ok(html.includes(reason)); noInstructions(html); noZeroClaim(html);
+  });
+}
+
+for (const [label, snap] of [['zero', { available_contribution_paise: 0, shortfall_paise: 0 }], ['shortfall', { ...unknown, shortfall_paise: 100 }]]) {
+  test(`test_${label}_keeps_all_investment_instructions_suppressed`, () => {
+    setup(snap);
+    for (const name of ['Credit', 'Stocks', 'Dashboard', 'Portfolio']) noInstructions(renderView(name, { tab: 'cards' }));
+    for (const tab of ['Investment', 'Projection']) noInstructions(renderView('Reports', { tab }));
+  });
+}
+test('test_known_positive_does_not_receive_unknown_banner_and_keeps_pilot_gate', () => {
+  setup({ available_contribution_paise: 100, shortfall_paise: 0 }, { ...inv, stock_recommendations: [] });
+  for (const name of ['Credit', 'Stocks']) assert.doesNotMatch(renderView(name, { tab: 'cards' }), /capacity is unknown/i);
+  assert.match(renderView('Credit', { tab: 'cards' }), /CARD_SENTINEL/);
+  assert.match(renderView('Stocks'), /switched off in the pilot/);
+});
+test('test_unknown_without_reason_explains_missing_inputs', () => {
+  setup({ available_contribution_paise: null, missing_inputs: ['monthly_debt_payment'], shortfall_paise: 0 });
+  for (const name of ['Credit', 'Stocks']) assert.match(renderView(name, { tab: 'cards' }), /monthly debt payment/i);
+});
+
+test('test_unavailable_cached_projection_withholds_chart_and_insight', () => {
+  setup({ available_contribution_paise: 101, shortfall_paise: 0 });
+  fixture.last.results.simulation.projection = { status: 'unavailable', missing_inputs: ['retirement_age'], reason: 'Retirement age is required.' };
+  const html = renderView('Reports', { tab: 'Projection' });
+  assert.doesNotMatch(html, /CHART:ProjectionChart|PROJECTION_SENTINEL/);
+  assert.match(html, /retirement age/i); assert.match(html, /Retirement age is required/);
+});
+test('test_null_sip_total_is_unknown', () => {
+  const html = render(shared.SipTable, { inv: { monthly_sip_plan: [{ instrument: 'Partial', monthly_amount: null }] }, safe: null });
+  assert.doesNotMatch(html, /Total[^<]*₹0/);
+});
+test('test_split_apportions_whole_paise', () => {
+  assert.deepEqual(shared.splitItems({ equity: 70, debt: 20, gold: 10 }, 1.01).map(x => x.value), [0.71, 0.20, 0.10]);
+});

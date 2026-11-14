@@ -11,12 +11,13 @@ def households_enabled(monkeypatch):
 
 
 def section(page, title):
-    return page.locator('section.card').filter(has=page.get_by_role('heading', name=title, exact=True))
+    return page.locator('section.ui-card').filter(has=page.get_by_role('heading', name=title, exact=True))
 
 
 def initialize(page):
-    page.get_by_role('link', name='Household preview', exact=True).click()
-    page.get_by_role('button', name='Start synthetic personal inventory').click()
+    page.get_by_text('More areas', exact=True).click()
+    page.get_by_role('link', name='Household', exact=True).click()
+    page.get_by_role('button', name='Start a test inventory').click()
     expect(page.get_by_role('heading', name='Personal net worth — your observations only')).to_be_visible()
 
 
@@ -124,20 +125,34 @@ def test_household_disabled_notice(page, live_url, monkeypatch):
     from backend.core.config import config
     monkeypatch.setattr(config, 'SYNTHETIC_HOUSEHOLDS_ENABLED', False)
     signup(page, live_url)
-    page.get_by_role('link', name='Household preview', exact=True).click()
-    expect(page.get_by_text('Household is not available yet, or no personal inventory has been created.', exact=True)).to_be_visible()
-    page.get_by_role('button', name='Start synthetic personal inventory').click()
-    expect(page.get_by_text('Household is not available yet.', exact=True)).to_be_visible()
+    page.get_by_text('More areas', exact=True).click()
+    page.get_by_role('link', name='Household', exact=True).click()
+    # Disabled is its own state: no creation action and no start button, even though the page exists.
+    expect(page.get_by_role('heading', name='Household is not available in this build')).to_be_visible()
+    assert page.get_by_role('button', name='Start a test inventory', exact=True).count() == 0
     assert page.get_by_role('button', name='Create household', exact=True).count() == 0
 
-# Protection inventory uses existing shared auth/API and household policy store.
-@pytest.mark.parametrize('status', [404, 503])
-def test_protection_feature_off_notice(page, live_url, status):
+# Protection capability: disabled offers no creation; empty offers a test inventory; a failed write is an error.
+def test_protection_disabled_offers_no_creation(page, live_url):
     signup(page, live_url)
-    page.route('**/policies', lambda route: route.fulfill(status=status, json={'detail': 'Unavailable'}))
+    page.route('**/capabilities/protection', lambda route: route.fulfill(
+        status=200, json={'feature': 'protection', 'state': 'disabled'}))
     page.goto(f'{live_url}/app/#/protection')
-    expect(page.get_by_text('Protection inventory is not available yet, or no inventory has been created.', exact=True)).to_be_visible()
-    page.get_by_role('button', name='Start synthetic protection inventory').click()
+    expect(page.get_by_role('heading', name='Protection is not available in this build')).to_be_visible()
+    assert page.get_by_role('button', name='Start a test inventory', exact=True).count() == 0
+    assert page.get_by_role('button', name='Add policy', exact=True).count() == 0
+
+
+@pytest.mark.parametrize('status', [404, 503])
+def test_protection_write_failure_shows_message_and_no_policy_form(page, live_url, status):
+    signup(page, live_url)
+    page.route('**/capabilities/protection', lambda route: route.fulfill(
+        status=200, json={'feature': 'protection', 'state': 'empty'}))
+    page.route('**/policies', lambda route: route.fulfill(status=status, json={'detail': 'Unavailable'})
+               if route.request.method == 'POST' else route.fulfill(status=status, json={'detail': 'Unavailable'}))
+    page.goto(f'{live_url}/app/#/protection')
+    expect(page.get_by_text('No protection inventory has been created on this account.', exact=True)).to_be_visible()
+    page.get_by_role('button', name='Start a test inventory', exact=True).click()
     expect(page.get_by_text('This feature is not available yet, or the resource is missing or not shared with you.', exact=True)).to_be_visible()
     assert page.get_by_role('button', name='Add policy', exact=True).count() == 0
 
@@ -146,7 +161,7 @@ def test_policy_unknown_edit_checklists_reminder_opt_in_and_isolation(page, live
     from backend.models.models import WorkItem
     signup(page, live_url)
     page.goto(f'{live_url}/app/#/protection')
-    page.get_by_role('button', name='Start synthetic protection inventory').click()
+    page.get_by_role('button', name='Start a test inventory').click()
     expect(page.get_by_text('Protection revision 1', exact=True)).to_be_visible()
     page.get_by_text('Add insurance policy', exact=True).click()
     form = page.locator('main form').last
@@ -187,6 +202,17 @@ def test_policy_unknown_edit_checklists_reminder_opt_in_and_isolation(page, live
     expect(page.get_by_role('heading', name='Welcome back')).to_be_visible()
     signup(page, live_url)
     page.goto(f'{live_url}/app/#/protection')
-    expect(page.get_by_role('button', name='Start synthetic protection inventory')).to_be_visible()
+    expect(page.get_by_role('button', name='Start a test inventory')).to_be_visible()
     assert page.get_by_text('Policy synthetic-policy', exact=True).count() == 0
     assert page.request.get(live_url + '/policies?revision=3', headers={'Authorization': 'Bearer ' + tracker['token']}).status == 404
+
+
+def test_household_capability_error_offers_no_creation(page, live_url, households_enabled):
+    """A failed capability check is an error state: no creation action and no 'no inventory yet' claim."""
+    signup(page, live_url)
+    page.route('**/capabilities/household', lambda route: route.fulfill(status=500, json={'detail': 'Unavailable'}))
+    page.get_by_text('More areas', exact=True).click()
+    page.get_by_role('link', name='Household', exact=True).click()
+    expect(page.get_by_text('No household inventory yet', exact=True)).to_have_count(0)
+    assert page.get_by_role('button', name='Start a test inventory', exact=True).count() == 0
+    assert page.get_by_role('button', name='Create household', exact=True).count() == 0

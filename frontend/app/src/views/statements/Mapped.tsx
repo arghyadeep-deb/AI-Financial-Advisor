@@ -1,0 +1,166 @@
+// Import a bank CSV by telling us which column is which. Preview every row first; nothing is saved until you confirm.
+import { useState } from "react";
+import { api } from "../../lib";
+import { formatDate } from "../../format";
+import { Banner, Button, Checkbox, Field, Ledger, Select, Table, toast } from "../../ui";
+import { exact } from "../money/common";
+
+const PROBLEM: Record<string, string> = {
+  invalid_date: "The date does not match the date format you chose.",
+  future_date: "The date is in the future.",
+  invalid_amount: "The amount is not a valid number with at most 2 decimals (or it is zero, or both debit and credit are filled).",
+  invalid_description: "The description is empty or too long.",
+  duplicate_reference: "This reference number appears more than once.",
+  missing_columns: "This row has fewer columns than the mapping needs.",
+  empty_statement: "No data rows were found.",
+  possible_duplicate_of_line: "Looks the same as an earlier row (same date, amount and text). Check it is a real repeat.",
+  formula_like_text_neutralised: "Text starting with = + - or @ was made safe.",
+};
+const DATE_FORMATS = [["%d/%m/%Y", "31/12/2025 (day/month/year)"], ["%d-%m-%Y", "31-12-2025"], ["%Y-%m-%d", "2025-12-31"], ["%m/%d/%Y", "12/31/2025 (month/day/year)"]];
+const DELIMS = [[",", "Comma ( , )"], [";", "Semicolon ( ; )"], ["\t", "Tab"]];
+const MODES = [["signed", "One amount column (negative = money out)"], ["debit_credit", "Separate debit and credit columns"]];
+const opt = (l: string[][]) => l.map(([value, label]) => ({ value, label }));
+
+// Display-only split of the header line so the user can pick columns. The server does the real, strict parsing.
+function headerCells(text: string, delimiter: string): string[] {
+  const line = text.replace(/^﻿/, "").split(/\r?\n/)[0] || "";
+  const cells: string[] = []; let cur = "", quoted = false;
+  for (const ch of line) {
+    if (ch === '"') quoted = !quoted;
+    else if (ch === delimiter && !quoted) { cells.push(cur); cur = ""; }
+    else cur += ch;
+  }
+  cells.push(cur);
+  return cells.slice(0, 40);
+}
+
+type Problem = { line: number; code: string; other_line?: number };
+
+function Problems({ list, kind }: { list: Problem[]; kind: "bad" | "warn" }) {
+  if (!list.length) return null;
+  return (
+    <div className="mn-stack-sm">
+      <Banner kind={kind} lead={kind === "bad" ? "Fix these before importing." : "Please check."}>{kind === "bad" ? "The file cannot be imported as it is." : "These rows can still be imported."}</Banner>
+      <Table caption="Rows to look at" captionHidden minWidth={420} columns={[
+        { key: "line", header: "Line", rowHeader: true, render: (p: Problem) => String(p.line) },
+        { key: "problem", header: "Problem", render: (p: Problem) => (PROBLEM[p.code] || p.code) + (p.other_line ? " (line " + p.other_line + ")" : "") },
+      ]} rows={list.slice(0, 50)} getKey={(p, i) => p.line + ":" + p.code + ":" + i} />
+    </div>
+  );
+}
+
+export function Mapped({ accounts, onChange }: { accounts: { id: string; label: string }[]; onChange: () => void }) {
+  const [acct, setAcct] = useState(accounts[0]?.id ?? "");
+  const [text, setText] = useState("");
+  const [delim, setDelim] = useState(",");
+  const [header, setHeader] = useState(true);
+  const [fmt, setFmt] = useState(DATE_FORMATS[0][0]);
+  const [mode, setMode] = useState("signed");
+  const [cols, setCols] = useState<Record<string, string>>({ date: "0", desc: "1", ref: "", amount: "2", debit: "0", credit: "1" });
+  const [msg, setMsg] = useState<string | null>(null);
+  const [msgKind, setMsgKind] = useState<"bad" | "warn">("bad");
+  const [result, setResult] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+
+  const cells = text ? headerCells(text, delim) : [];
+  const colOpts = (withNone?: boolean) => [
+    ...(withNone ? [{ value: "", label: "None" }] : []),
+    ...cells.map((c, i) => ({ value: String(i), label: "Column " + (i + 1) + (header && c.trim() ? ": " + c.trim().slice(0, 30) : "") })),
+  ];
+  const clearResult = () => { setResult(null); setMsg(null); };
+
+  async function pickFile(f: File | undefined) {
+    clearResult(); setText("");
+    if (!f) return;
+    if (!/\.csv$/i.test(f.name) && f.type !== "text/csv") { setMsg("Scanned files, photos and PDFs are not supported yet. Export a CSV from your bank instead."); setMsgKind("bad"); return; }
+    if (f.size > 5 * 1024 * 1024) { setMsg("That file is too large."); setMsgKind("bad"); return; }
+    const t = await f.text();
+    const n = headerCells(t, delim).length;
+    setCols({ date: "0", desc: n > 1 ? "1" : "0", ref: "", amount: n > 2 ? "2" : "0", debit: "0", credit: n > 1 ? "1" : "0" });
+    setText(t);
+  }
+
+  const num = (k: string) => (cols[k] === "" ? null : Number(cols[k]));
+  const body = () => {
+    const m: Record<string, unknown> = { delimiter: delim, has_header: header, date_column: num("date"), date_format: fmt, description_column: num("desc"), reference_column: num("ref"), amount_mode: mode };
+    if (mode === "signed") m.amount_column = num("amount"); else { m.debit_column = num("debit"); m.credit_column = num("credit"); }
+    return { csv_text: text, mapping: m };
+  };
+  const url = (what: string) => `/statement-accounts/${acct}/${what}`;
+
+  async function preview() {
+    clearResult();
+    if (!text) { setMsg("Choose a CSV file first."); setMsgKind("bad"); return; }
+    setBusy(true);
+    const r = await api(url("mapped-preview"), { method: "POST", body: body() });
+    setBusy(false);
+    if (!r.ok) { setMsg(r.error); setMsgKind("bad"); return; }
+    setResult(r.data);
+  }
+
+  async function confirm() {
+    setBusy(true);
+    const u = await api(url("mapped-uploads"), { method: "POST", body: { ...body(), confirm: true, expected_rows: result.row_count } });
+    setBusy(false);
+    if (u.ok) { toast("Imported. Review the rows in the list below before anything counts."); setResult(null); onChange(); }
+    else { setMsg(u.error); setMsgKind("bad"); }
+  }
+
+  const col = (k: string, label: string, none?: boolean) => (
+    <Field label={label} id={"mp_" + k}><Select options={colOpts(none)} value={cols[k]} onChange={(e) => { setCols((c) => ({ ...c, [k]: e.target.value })); clearResult(); }} /></Field>
+  );
+
+  return (
+    <div className="mn-stack">
+      <p className="mn-note-2">Tell us which column is which. You see every row checked before anything is saved, then you review it again before it counts.</p>
+      <div className="mn-grid">
+        <Field label="Account" id="mp_acct"><Select options={accounts.map((a) => ({ value: a.id, label: a.label }))} value={acct} onChange={(e) => { setAcct(e.target.value); clearResult(); }} /></Field>
+        <Field label="CSV file" id="mp_file">
+          <input id="mp_file" className="ui-input mn-file" type="file" accept=".csv,text/csv" onChange={(e) => void pickFile(e.target.files?.[0])} />
+        </Field>
+      </div>
+      {text ? (
+        <div className="mn-stack">
+          <div className="mn-grid">
+            <Field label="Separator" id="mp_delim"><Select options={opt(DELIMS)} value={delim} onChange={(e) => { setDelim(e.target.value); clearResult(); }} /></Field>
+            <div><Checkbox id="mp_header" label="First row is a header" checked={header} onChange={(e) => { setHeader(e.target.checked); clearResult(); }} /></div>
+          </div>
+          <div className="mn-grid">
+            {col("date", "Date column")}
+            <Field label="Date format" id="mp_fmt"><Select options={opt(DATE_FORMATS)} value={fmt} onChange={(e) => { setFmt(e.target.value); clearResult(); }} /></Field>
+            {col("desc", "Description column")}
+            {col("ref", "Reference column (optional)", true)}
+          </div>
+          <div className="mn-grid">
+            <Field label="How amounts are shown" id="mp_mode"><Select options={opt(MODES)} value={mode} onChange={(e) => { setMode(e.target.value); clearResult(); }} /></Field>
+            {mode === "signed" ? col("amount", "Amount column") : <>{col("debit", "Debit column (money out)")}{col("credit", "Credit column (money in)")}</>}
+          </div>
+          <div className="mn-actions"><Button variant="secondary" loading={busy && !result} loadingLabel="Checking…" onClick={() => void preview()}>Preview</Button></div>
+        </div>
+      ) : null}
+      <div aria-live="polite">{msg ? <Banner kind={msgKind}>{msg}</Banner> : null}</div>
+      {result ? (
+        <div className="mn-stack">
+          <Problems list={result.errors || []} kind="bad" />
+          <Problems list={result.warnings || []} kind="warn" />
+          {result.ok ? (
+            <>
+              <Ledger caption="What the file contains" rows={[
+                { label: "Rows", value: String(result.row_count) },
+                { label: "From", value: formatDate(result.start_date) },
+                { label: "To", value: formatDate(result.end_date) },
+              ]} />
+              <Table caption="Rows as they will be imported" captionHidden minWidth={520} columns={[
+                { key: "d", header: "Date", render: (x: any) => formatDate(x.posting_date) },
+                { key: "t", header: "Description", render: (x: any) => x.description },
+                { key: "a", header: "Amount", align: "right", render: (x: any) => exact(x.amount_paise) },
+              ]} rows={result.rows} getKey={(_x, i) => i} />
+              {result.row_count > result.rows.length ? <p className="mn-note">Showing the first {result.rows.length} rows. Every row was checked.</p> : null}
+              <div className="mn-actions"><Button variant="primary" loading={busy} loadingLabel="Importing…" onClick={() => void confirm()}>{"Import " + result.row_count + " rows for review"}</Button></div>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

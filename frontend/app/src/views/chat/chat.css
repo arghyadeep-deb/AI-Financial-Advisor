@@ -1,0 +1,83 @@
+/* Ask the advisor: a conversation card that fills the height, a thread column, a pinned composer. */
+.chat { display: flex; height: calc(100vh - 252px); height: calc(100dvh - 252px); min-height: 520px; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.chat-side { flex: 0 0 248px; display: flex; flex-direction: column; gap: var(--s-3); min-height: 0; padding: var(--s-4) var(--s-2); border-right: 1px solid var(--border); overflow-y: auto; }
+.chat-side-top { padding: 0 var(--s-2); }
+.chat-threads { list-style: none; }
+.chat-thread { display: block; width: 100%; min-height: var(--target); padding: 10px var(--s-3); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink); font-size: 15px; line-height: 1.35; text-align: left; cursor: pointer; transition: background-color var(--dur-hover) var(--ease); }
+.chat-thread span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.chat-thread:hover:not(:disabled) { background: var(--raised); }
+.chat-thread[aria-current="true"] { background: var(--raised); font-weight: 500; }
+.chat-thread:disabled { color: var(--muted); cursor: not-allowed; }
+.chat-side-label { padding: 0 var(--s-3); font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 500; color: var(--muted); }
+.chat-side-empty { padding: 0 var(--s-3); font-size: var(--fs-small); line-height: var(--lh-small); color: var(--muted); }
+
+.chat-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.chat-bar { display: flex; align-items: center; gap: var(--s-3); min-height: 56px; padding: 0 var(--s-5); border-bottom: 1px solid var(--border); }
+.chat-bar h2 { flex: 1; min-width: 0; font-size: var(--fs-h3); line-height: var(--lh-h3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-bar-date { font-size: var(--fs-small); color: var(--muted); white-space: nowrap; }
+.chat-toggle { display: none; }
+
+.messages { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s-5); }
+.messages-inner { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; min-height: 100%; }
+.msg.user { align-self: flex-end; max-width: 85%; padding: 10px 14px; border-radius: var(--r-md); background: var(--raised); overflow-wrap: anywhere; }
+.msg.user.pending { opacity: .7; }
+.msg-text { white-space: pre-line; }
+.msg-text > p + p { margin-top: var(--s-3); }
+.msg.assistant { max-width: 68ch; overflow-wrap: anywhere; }
+.msg-who { margin-bottom: 6px; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
+.msg-note { margin-top: var(--s-2); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-3); font-size: var(--fs-label); line-height: 1.5; color: var(--ink-2); }
+.msg-note .ui-status { font-size: var(--fs-label); font-weight: 400; color: var(--ink-2); }
+.msg-typing { color: var(--muted); }
+.chat-empty { margin: 0; padding: var(--s-6) 0 var(--s-4); }
+
+.chat-compose { flex: none; padding: var(--s-4) var(--s-5) var(--s-5); border-top: 1px solid var(--border); background: var(--card); }
+.chat-compose-in { max-width: 720px; margin: 0 auto; }
+.chat-try-label { padding: 0 10px; font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 500; color: var(--muted); }
+.chat-try { list-style: none; margin-bottom: var(--s-3); }
+.chat-try button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink); font-size: 15px; line-height: 1.35; text-align: left; cursor: pointer; }
+.chat-try button:hover { background: var(--raised); }
+.chat-try svg { flex: none; color: var(--ink-2); }
+.chat-error { margin-bottom: var(--s-3); }
+.chat-error:empty { display: none; }
+.chat-input { min-height: 72px; }
+.chat-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4); margin-top: var(--s-2); }
+.chat-hint { flex: 1 1 220px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--ink-2); }
+.chat-buttons { display: flex; gap: var(--s-2); }
+
+@media (max-width: 959px) {
+  .chat { height: calc(100vh - 56px - 64px - 150px - env(safe-area-inset-bottom, 0px)); height: calc(100dvh - 56px - 64px - 150px - env(safe-area-inset-bottom, 0px)); min-height: 440px; }
+}
+@media (max-width: 759px) {
+  .chat { flex-direction: column; border-radius: var(--r-md); }
+  .chat-side { flex: none; max-height: 45%; border-right: 0; border-bottom: 1px solid var(--border); }
+  .chat-side[hidden] { display: none; }
+  .chat-toggle { display: flex; align-items: center; gap: var(--s-3); padding: 4px var(--s-3); min-height: 52px; border-bottom: 1px solid var(--border); }
+  .chat-toggle span { flex: 1; min-width: 0; font-size: var(--fs-small); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chat-bar { display: none; }
+  .messages { padding: var(--s-4); }
+  .chat-compose { padding: var(--s-3) var(--s-4) var(--s-4); }
+  .chat-buttons, .chat-buttons .ui-btn { width: 100%; }
+  .chat-buttons { flex-direction: column; }
+  .msg.user { max-width: 92%; }
+}
+@media (min-width: 760px) { .chat-side[hidden] { display: flex; } }
+.msg-figures { margin-top:var(--s-3); border-top:1px solid var(--border); padding-top:var(--s-2); }
+.msg-figures summary { cursor:pointer; min-height:44px; display:list-item; padding-block:10px; font-size:var(--fs-small); }
+.msg-figures ul { list-style:none; margin:0; padding:0; }
+.msg-figures li { padding-block:10px; border-top:1px solid var(--border); }
+.msg-figures li>div { display:flex; justify-content:space-between; gap:20px; font-size:var(--fs-small); }
+.msg-figures strong { font-weight:500; font-variant-numeric:tabular-nums; }
+.msg-figures small { display:block; color:var(--muted); font-size:var(--fs-label); line-height:1.6; margin-top:4px; }
+
+/* Halo pass: the reply reads as a quiet card, the person's message as a lilac pill, the composer stays compact on phones. */
+.msg.user { background: var(--accent-soft); border-radius: 18px 18px 4px 18px; }
+.msg.assistant { padding: var(--s-4) var(--s-5); border: 1px solid var(--border); border-radius: 4px 18px 18px 18px; background: var(--page); }
+.chat-input { border-radius: var(--r-md); }
+@media (max-width: 759px) {
+  .msg.assistant { padding: var(--s-3) var(--s-4); max-width: 100%; }
+  .chat-hint { display: none; }
+  .chat-input { min-height: 56px; }
+  .chat-compose { padding-bottom: calc(var(--s-3) + env(safe-area-inset-bottom, 0px)); }
+  .chat-buttons { flex-direction: row; }
+  .chat-buttons .ui-btn { flex: 1; width: auto; }
+}
