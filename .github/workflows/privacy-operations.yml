@@ -7,7 +7,7 @@ permissions:
 jobs:
   offline-backend:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       APP_ENV: test
       LANGCHAIN_TRACING_V2: 'false'

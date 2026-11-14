@@ -4,6 +4,8 @@
 
 - [ ] **T0801** Create data inventory and retention configuration. Location: `docs/privacy/ and backend/core/`. Requirements: F008-FR01, F008-FR06.
   - Done when: Every storage surface and processor mapped; no unresolved retention default before real-data release.
+  - [x] Local mechanism: versioned machine inventory, explicit owner/purpose/access/location/retention/purge hooks and strict unknown-surface refusal.
+  - Evidence: 2026-11-15, ops2 resumed focused run **143 passed**: `tests/integration/test_ops2_controls.py::test_inventory_requires_explicit_entry_for_every_new_model` checks migrated tables, ORM coverage and hypothetical unlisted model failure; `tests/privacy/test_owned_store_drill.py::test_every_real_store_exports_purges_and_preserves_other_owner` exercises existing hooks. `docs/privacy/data-inventory.json` separates sources, exports, buffers and transient context. Real-data retention/legal approval stays open; see `../progress-ops2.md`.
   - Evidence: 2026-11-14 partial: DB-reflected inventory and real-store drill (C: 17 passed). D03 retention/backup expiry and D12 privacy/age/notice applicability require approved decisions. See `../progress-priv-ops.md` Blocked and `../../docs/privacy/priv-ops-inventory.md`.
 
 - [x] **T0802** Implement sessions, recovery and reauthentication. Location: `backend/core/ and backend/services/auth_service.py`. Requirements: F008-FR04.
@@ -22,8 +24,9 @@
   - Done when: Injected failure resumes; all listed stores covered; backup restoration cannot reactivate deleted user.
   - Evidence: 2026-11-14; all seven real-store tests in `tests/privacy/test_owned_store_drill.py` plus affected export/restore APIs (C: 17 passed); `tests/test_stage_c_platform.py::test_deletion_failure_resumes_and_suppresses` (A: 157 passed). Covers orphan/temp objects, absent restored account, legacy messages and export/deletion race. Backup expiry remains explicitly unapproved. See `../progress-priv-ops.md`.
 
-- [ ] **T0806** Configure encryption, access and audit controls. Location: `deployment/ and backend/core/`. Requirements: F008-FR05.
+- [x] **T0806** Configure encryption, access and audit controls. Location: `deployment/ and backend/core/`. Requirements: F008-FR05.
   - Done when: Key rotation and least-privilege denial exercised; operator access recorded without payloads.
+  - Evidence: 2026-11-15, local code/config scope, ops2 resumed focused run **143 passed**: `tests/integration/test_ops2_controls.py::test_field_rotation_binding_tamper_missing_key_and_null`; `tests/test_stage_c_security.py::test_private_storage_rotation_tamper_and_owner`; `tests/test_stage_m_commercial.py::test_request_lookup_returns_metadata_only_and_is_audited`, `::test_raw_document_needs_owner_grant_and_every_attempt_is_visible_to_owner`, `::test_expired_and_revoked_grants_refuse_and_are_logged`, `::test_other_user_cannot_revoke_grant`; `tests/test_stage_k_mfa.py`. Uses locally supplied test keys and existing access/audit services. Real KMS, operator IAM/TLS, scheduled encrypted backup custody and sign-off remain release blockers in `../progress-ops2.md`; this checkbox does not approve them.
   - Evidence: 2026-11-14 partial: local rotation/tamper/owner, MFA and support grant/audit tests passed (A: 157 passed). Actual key custody, managed-key/IAM/TLS and encrypted scheduled backup recovery approval/drill remain pending. See `../progress-priv-ops.md` Blocked.
 
 - [x] **T0807** Verify lifecycle acceptance. Location: `tests/privacy/ and docs/privacy/`. Requirements: F008-FR03, F008-FR06.

@@ -7,18 +7,29 @@ import sys
 from backend.core.config import config
 
 
-def extract(content, *, scanner_available=True):
+def extract(content, *, scanner_available=True, scanner=None):
     if not scanner_available:
         return {'ok': False, 'error_code': 'scanner_unavailable'}
     if len(content) > config.STATEMENT_MAX_BYTES:
         return {'ok': False, 'error_code': 'file_too_large'}
+    from backend.finance.scanner import check, SyntheticScanner
+    from time import monotonic
+    started = monotonic()
+    error = check(content, scanner if scanner is not None else SyntheticScanner(),
+                  max_bytes=config.STATEMENT_MAX_BYTES,
+                  timeout_seconds=config.STATEMENT_TIMEOUT_SECONDS)
+    if error:
+        return {'ok': False, 'error_code': error}
+    remaining = config.STATEMENT_TIMEOUT_SECONDS - (monotonic() - started)
+    if remaining <= 0:
+        return {'ok': False, 'error_code': 'scanner_timeout'}
     # No inherited provider keys, PYTHONPATH, shell or user-controlled executable.
     env = {k: os.environ[k] for k in ('SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP') if k in os.environ}
     try:
         result = subprocess.run([sys.executable, '-I', str(Path(__file__).with_name('parser_process.py')),
             str(config.STATEMENT_MAX_BYTES), str(config.STATEMENT_MAX_ROWS)], input=content,
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
-            timeout=config.STATEMENT_TIMEOUT_SECONDS, check=True,
+            timeout=remaining, check=True,
             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         # Output is bounded by the input/row cap and this fixed parser's schema.
         if len(result.stdout) > config.STATEMENT_MAX_BYTES * 10:

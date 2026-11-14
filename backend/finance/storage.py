@@ -17,6 +17,7 @@ class PrivateStorage(Protocol):
     def get(self, owner: int, key: str) -> bytes: ...
     def delete(self, owner: int, key: str): ...
     def purge_owner(self, owner: int): ...
+    def exists(self, owner: int, key: str) -> bool: ...
 
 
 class LocalEncryptedStorage:
@@ -55,6 +56,9 @@ class LocalEncryptedStorage:
             return self.keys[version.decode()].decrypt(token)
         except (KeyError, InvalidToken, UnicodeError) as exc:
             raise ValueError('Storage key unavailable or object authentication failed') from exc
+
+    def exists(self, owner, key):
+        return self.path(owner, key).is_file()
 
     def rotate(self, owner, key):
         self.put(owner, key, self.get(owner, key))

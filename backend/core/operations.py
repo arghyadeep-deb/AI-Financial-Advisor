@@ -8,6 +8,12 @@ WORKERS = {'notifications', 'statements', 'retention'}
 
 
 def _row(db, key, period):
+    # Start with a write on SQLite. SELECT-then-INSERT inside nested savepoints
+    # lets two first-use reservations hold read locks and deadlock on upgrade.
+    if db.get_bind().dialect.name == 'sqlite':
+        from sqlalchemy.dialects.sqlite import insert
+        db.execute(insert(OperationalCounter).values(key=key, period=period, used=0).on_conflict_do_nothing())
+        return db.get(OperationalCounter, (key, period))
     row = db.get(OperationalCounter, (key, period))
     if row is None:
         try:

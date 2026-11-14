@@ -39,7 +39,7 @@ def explain_report(db, owner, report_id, *, selector=None):
     return explain(report['snapshot'], selector=selector)
 
 
-def run_claimed(db, work_id, fence, *, scanner_available=True):
+def run_claimed(db, work_id, fence, *, scanner_available=True, scanner=None):
     def validate(state):
         work = db.get(WorkItem, state['work_id'])
         if not work or work.kind != 'statement':
@@ -48,7 +48,10 @@ def run_claimed(db, work_id, fence, *, scanner_available=True):
         return {'import_id': job.id}
 
     def extract_and_stage(state):
-        process_claimed(db, state['work_id'], state['fence'], scanner_available=scanner_available)
+        options = {'scanner_available': scanner_available}
+        if scanner is not None:
+            options['scanner'] = scanner
+        process_claimed(db, state['work_id'], state['fence'], **options)
         return {}
 
     def review_checkpoint(state):

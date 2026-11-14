@@ -1,0 +1,861 @@
+{
+  "version": 1,
+  "scope": "synthetic-local-only",
+  "entries": [
+    {
+      "surface": "profile_onboarding_progress",
+      "kind": "table",
+      "owner": "profile_onboarding",
+      "purpose": "resumable profile UI progress and drafts; not consent or financial evidence",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:profile_onboarding",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "allocation_plans",
+      "kind": "table",
+      "owner": "allocation",
+      "purpose": "hypothetical allocation scenarios (feature 007, gated off)",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:allocation",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "analyses",
+      "kind": "table",
+      "owner": "finance",
+      "purpose": "deterministic advice",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:finance",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "auth_sessions",
+      "kind": "table",
+      "owner": "identity",
+      "purpose": "account security",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:identity",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "consent_records",
+      "kind": "table",
+      "owner": "consent",
+      "purpose": "processing choices",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:consent",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "delivery_attempts",
+      "kind": "table",
+      "owner": "notifications",
+      "purpose": "in-app notices",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:notifications",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "financial_profiles",
+      "kind": "table",
+      "owner": "finance",
+      "purpose": "deterministic advice",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:finance",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "financial_state",
+      "kind": "table",
+      "owner": "finance",
+      "purpose": "deterministic advice",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:finance",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "household_grants",
+      "kind": "table",
+      "owner": "household_sharing",
+      "purpose": "explicit read grants and expiring adult invitations",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:household_sharing",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "household_memberships",
+      "kind": "table",
+      "owner": "household_sharing",
+      "purpose": "explicit read grants and expiring adult invitations",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:household_sharing",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "household_revisions",
+      "kind": "table",
+      "owner": "household_books",
+      "purpose": "private declared net worth and protection books",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:household_books",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "households",
+      "kind": "table",
+      "owner": "household_sharing",
+      "purpose": "explicit read grants and expiring adult invitations",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:household_sharing",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "integration_consents",
+      "kind": "table",
+      "owner": "integrations",
+      "purpose": "consent records and external-operation state (test-only adapter; no live provider)",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:integrations",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "integration_events",
+      "kind": "table",
+      "owner": "integrations",
+      "purpose": "consent records and external-operation state (test-only adapter; no live provider)",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:integrations",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "integration_operations",
+      "kind": "table",
+      "owner": "integrations",
+      "purpose": "consent records and external-operation state (test-only adapter; no live provider)",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:integrations",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "ledger_corrections",
+      "kind": "table",
+      "owner": "statements",
+      "purpose": "synthetic statement evidence and observed monthly facts",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:statements",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "ledger_entries",
+      "kind": "table",
+      "owner": "statements",
+      "purpose": "synthetic statement evidence and observed monthly facts",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:statements",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "ledger_evidence",
+      "kind": "table",
+      "owner": "statements",
+      "purpose": "synthetic statement evidence and observed monthly facts",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:statements",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "ledger_links",
+      "kind": "table",
+      "owner": "statements",
+      "purpose": "synthetic statement evidence and observed monthly facts",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:statements",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "login_throttle",
+      "kind": "table",
+      "owner": "identity-security",
+      "purpose": "account lifecycle or digested abuse prevention",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "operator_review",
+        "seconds": null
+      },
+      "purge_hook": "backend.core.throttle.record_success; age-based purge policy requires operator review",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "mail_messages",
+      "kind": "table",
+      "owner": "mail",
+      "purpose": "transactional mail; encrypted tokens excluded from exports",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:mail",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "manual_credit_entries",
+      "kind": "table",
+      "owner": "manual_credit",
+      "purpose": "user-reported dated credit score (unverified)",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:manual_credit",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "messages",
+      "kind": "table",
+      "owner": "chat",
+      "purpose": "conversation history including legacy thread-owned messages",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:chat",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "mfa_challenges",
+      "kind": "table",
+      "owner": "mfa",
+      "purpose": "optional account MFA; authentication secrets/hashes never exported",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:mfa",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "mfa_credentials",
+      "kind": "table",
+      "owner": "mfa",
+      "purpose": "optional account MFA; authentication secrets/hashes never exported",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:mfa",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "mfa_recovery_codes",
+      "kind": "table",
+      "owner": "mfa",
+      "purpose": "optional account MFA; authentication secrets/hashes never exported",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:mfa",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "monthly_reports",
+      "kind": "table",
+      "owner": "statements",
+      "purpose": "synthetic statement evidence and observed monthly facts",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:statements",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "notification_preferences",
+      "kind": "table",
+      "owner": "notifications",
+      "purpose": "in-app notices",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:notifications",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "operational_counters",
+      "kind": "table",
+      "owner": "operations",
+      "purpose": "aggregate cost admission and worker liveness; no owner identifiers",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:operations",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "password_reset_tokens",
+      "kind": "table",
+      "owner": "identity",
+      "purpose": "account security",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:identity",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "planning_revisions",
+      "kind": "table",
+      "owner": "planning",
+      "purpose": "versioned offline budgets, obligations, goals and debt assumptions",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:planning",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "portfolio_revisions",
+      "kind": "table",
+      "owner": "portfolio",
+      "purpose": "confirmed dated holdings and suitability answers",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:portfolio",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "privacy_requests",
+      "kind": "table",
+      "owner": "privacy_requests",
+      "purpose": "short-lived private export delivery",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:privacy_requests",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "profile_revisions",
+      "kind": "table",
+      "owner": "finance",
+      "purpose": "deterministic advice",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:finance",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "quota_usage",
+      "kind": "table",
+      "owner": "quotas",
+      "purpose": "resource accounting",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:quotas",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "statement_accounts",
+      "kind": "table",
+      "owner": "statements",
+      "purpose": "synthetic statement evidence and observed monthly facts",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:statements",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "statement_documents",
+      "kind": "table",
+      "owner": "statements",
+      "purpose": "synthetic statement evidence and observed monthly facts",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:statements",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "statement_imports",
+      "kind": "table",
+      "owner": "statements",
+      "purpose": "synthetic statement evidence and observed monthly facts",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:statements",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "statement_rows",
+      "kind": "table",
+      "owner": "statements",
+      "purpose": "synthetic statement evidence and observed monthly facts",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:statements",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "support_access_log",
+      "kind": "table",
+      "owner": "support",
+      "purpose": "support access grants and the audit trail of support lookups",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:support",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "support_grants",
+      "kind": "table",
+      "owner": "support",
+      "purpose": "support access grants and the audit trail of support lookups",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:support",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "tax_revisions",
+      "kind": "table",
+      "owner": "tax",
+      "purpose": "immutable synthetic salary evidence reviews and draft estimates",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:tax",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "threads",
+      "kind": "table",
+      "owner": "chat",
+      "purpose": "conversation history including legacy thread-owned messages",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:chat",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "users",
+      "kind": "table",
+      "owner": "identity-security",
+      "purpose": "account lifecycle or digested abuse prevention",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "backend.services.privacy.lifecycle.resume_delete",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "work_items",
+      "kind": "table",
+      "owner": "queue",
+      "purpose": "bounded background work",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "account_deletion",
+        "seconds": null
+      },
+      "purge_hook": "owned_store:queue",
+      "processor": "local application",
+      "location": "business database",
+      "access": "authenticated owner through service checks; restricted internal lifecycle hooks"
+    },
+    {
+      "surface": "private_object_storage",
+      "kind": "store",
+      "owner": "statements",
+      "purpose": "encrypted statement sources; export copies use private_export_objects policy",
+      "purge_hook": "owned_store:private_objects",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "expiry",
+        "seconds": 2592000
+      },
+      "processor": "local only; external processors disabled",
+      "location": "PRIVATE_STORAGE_ROOT/<owner>/<opaque UUID>; source objects",
+      "access": "restricted local component; no public object access"
+    },
+    {
+      "surface": "suppression_journal",
+      "kind": "store",
+      "owner": "privacy",
+      "purpose": "prevent deleted account resurrection; receipt and hold records",
+      "purge_hook": "operator review: never purge before all restore sets expire",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "operator_review",
+        "seconds": null
+      },
+      "processor": "local only; external processors disabled",
+      "location": "SUPPRESSION_JOURNAL; independent SQLite journal outside restore sets",
+      "access": "restricted local component; no public object access"
+    },
+    {
+      "surface": "backups",
+      "kind": "store",
+      "owner": "operations",
+      "purpose": "offline recovery copies",
+      "purge_hook": "operator expiry and restore suppression replay",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "operator_review",
+        "seconds": 2592000
+      },
+      "processor": "local only; external processors disabled",
+      "location": "operator-selected local recovery path; not provisioned by this lane",
+      "access": "restricted local component; no public object access"
+    },
+    {
+      "surface": "runtime_logs",
+      "kind": "store",
+      "owner": "operations",
+      "purpose": "diagnostic metadata; legacy diagnostic review required",
+      "purge_hook": "operator log expiry",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "operator_review",
+        "seconds": null
+      },
+      "processor": "local only; external processors disabled",
+      "location": "local process stdout/stderr; operator-selected sink is unknown",
+      "access": "restricted local component; no public object access"
+    },
+    {
+      "surface": "metrics_buffers",
+      "kind": "store",
+      "owner": "operations",
+      "purpose": "bounded metadata metrics; no payloads",
+      "purge_hook": "process exit",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "process_exit",
+        "seconds": null
+      },
+      "processor": "local only; external processors disabled",
+      "location": "backend.core.telemetry.events; bounded process memory",
+      "access": "restricted local component; no public object access"
+    },
+    {
+      "surface": "analytics_buffer",
+      "kind": "store",
+      "owner": "operations",
+      "purpose": "offline allowlisted events; capture disabled",
+      "purge_hook": "process exit",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "process_exit",
+        "seconds": null
+      },
+      "processor": "local only; external processors disabled",
+      "location": "backend.observability.analytics.captured; bounded process memory",
+      "access": "restricted local component; no public object access"
+    },
+    {
+      "surface": "public_knowledge_cache",
+      "kind": "store",
+      "owner": "knowledge",
+      "purpose": "public sources only; private indexing prohibited",
+      "purge_hook": "operator cache rebuild",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "operator_review",
+        "seconds": null
+      },
+      "processor": "local only; external processors disabled",
+      "location": "Config.KB_DIR and Config.CACHE_DIR; public sources only",
+      "access": "restricted local component; no public object access"
+    },
+    {
+      "surface": "parser_memory",
+      "kind": "store",
+      "owner": "statements",
+      "purpose": "bounded transient synthetic parser input",
+      "purge_hook": "subprocess termination",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "process_exit",
+        "seconds": null
+      },
+      "processor": "local only; external processors disabled",
+      "location": "isolated parser subprocess stdin/memory/stdout; no retained source temporary file",
+      "access": "restricted local component; no public object access"
+    },
+    {
+      "surface": "model_tracing_processors",
+      "kind": "store",
+      "owner": "privacy",
+      "purpose": "disabled optional external inference and tracing",
+      "purge_hook": "disabled; provider contract required",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "operator_review",
+        "seconds": null
+      },
+      "processor": "disabled; actual external processor unknown pending approval",
+      "location": "disabled external inference/tracing; provider and location unknown",
+      "access": "restricted local component; no public object access"
+    },
+    {
+      "surface": "private_export_objects",
+      "kind": "store",
+      "owner": "privacy",
+      "purpose": "encrypted short-lived privacy export delivery copies",
+      "location": "PRIVATE_STORAGE_ROOT/<owner>/<opaque UUID>; metadata in privacy_requests",
+      "processor": "local application; no external transmission authorized",
+      "access": "reauthenticated owner download; no-store; internal expiry/deletion hooks",
+      "purge_hook": "owned_store:private_objects",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "expiry",
+        "seconds": 300
+      }
+    },
+    {
+      "surface": "request_lookup_buffer",
+      "kind": "store",
+      "owner": "support",
+      "purpose": "bounded request ID, route template, status and duration lookup",
+      "location": "backend.observability.requests._recent; bounded process memory",
+      "processor": "local application; no external transmission authorized",
+      "access": "restricted support metadata lookup with audited purpose; no raw query/body",
+      "purge_hook": "process exit",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "process_exit",
+        "seconds": null
+      }
+    },
+    {
+      "surface": "prompt_context_memory",
+      "kind": "store",
+      "owner": "chat",
+      "purpose": "transient authorized context for deterministic or optional explanation",
+      "location": "request/graph process memory; no independent durable checkpoint or prompt store",
+      "processor": "local application; no external transmission authorized",
+      "access": "owner-authorized service context; external inference requires separate consent and approved provider",
+      "purge_hook": "request completion/process exit",
+      "retention": {
+        "status": "proposed_local_default",
+        "trigger": "process_exit",
+        "seconds": null
+      }
+    }
+  ]
+}
