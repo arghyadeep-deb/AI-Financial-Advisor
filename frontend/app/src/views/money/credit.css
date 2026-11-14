@@ -12,3 +12,14 @@
 .cr-face-bank { font-size: var(--fs-small); color: var(--ink-2); }
 .cr-face-name { font-family: var(--font-serif); font-size: 22px; line-height: 1.2; overflow-wrap: anywhere; }
 .cr-face-note { font-size: var(--fs-label); color: var(--muted); }
+
+/* Optional evidence behind a score entry. */
+.cr-more { margin-top: var(--s-4); border-top: 1px solid var(--border); }
+.cr-more > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 500; }
+.cr-more-body { display: grid; gap: var(--s-3); padding-bottom: var(--s-3); }
+.cr-more-h { margin: var(--s-3) 0 0; font-size: var(--fs-small); font-weight: 600; color: var(--ink-2); }
+.cr-card-row { border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s-3) var(--s-4); display: grid; gap: var(--s-2); }
+.cr-card-row legend { padding: 0 var(--s-2); font-size: var(--fs-small); color: var(--ink-2); }
+.cr-cards-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.cr-cards-list li { display: flex; flex-wrap: wrap; gap: 2px var(--s-4); padding: var(--s-3); background: var(--raised); border-radius: var(--r-md); font-variant-numeric: tabular-nums; }
+.cr-cards-list small { flex-basis: 100%; color: var(--muted); }

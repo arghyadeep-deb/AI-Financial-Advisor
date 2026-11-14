@@ -6,6 +6,7 @@ import { Section, SectionCard, focusFirst, toPaise, todayISO, useIsMounted } fro
 import "./money/money.css";
 import "./money/credit.css";
 import { CARD_FIXTURE, CardResults, fixtureEnabled } from "./money/CardProduct";
+import { EvidenceFields, EvidenceSummary, blankEvidence, evidenceBody, scoreRange, type Evidence } from "./money/CreditEvidence";
 
 type Manual = { latest: any; history: any[]; provider: { status: string } };
 
@@ -67,6 +68,7 @@ export function Credit() {
   const [manualErr, setManualErr] = useState<string | null>(null);
   const [last, setLast] = useState<any>(null);
   const [tab, setTab] = useState<"score" | "cards">("score");
+  const [evidence, setEvidence] = useState<Evidence>(blankEvidence());
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   // score entry
@@ -116,12 +118,15 @@ export function Credit() {
     setMsMsg(null);
     const errs: Record<string, string> = {};
     const n = Number(score);
-    if (!unk && (!/^\d+$/.test(score.trim()) || n < 300 || n > 900)) errs.ms_score = "Enter a score from 300 to 900, or tick \"I don't know it\".";
+    const [lo, hi] = scoreRange(evidence);
+    if (!unk && (!/^\d+$/.test(score.trim()) || n < lo || n > hi)) errs.ms_score = `Enter a score from ${lo} to ${hi}, or tick "I don't know it".`;
     if (!when) errs.ms_date = "Choose the date of this score.";
     else if (when > todayISO()) errs.ms_date = "The date can't be in the future.";
     setScoreErr(errs);
     if (Object.keys(errs).length) { focusFirst(Object.keys(errs)); return; }
-    const body: Record<string, unknown> = { as_of: when };
+    const ev = evidenceBody(evidence);
+    if ("error" in ev) { setMsMsg({ kind: "bad", text: ev.error }); return; }
+    const body: Record<string, unknown> = { as_of: when, ...ev.body };
     if (!unk) body.score = n;
     if (label.trim()) body.bureau_label = label.trim();
     setSaving(true);
@@ -134,7 +139,7 @@ export function Credit() {
     if (!mounted.current) return;
     setSaving(false);
     if (!unk) { setCcScore(String(n)); setCcUnk(false); } else { setCcScore(""); setCcUnk(true); }
-    setScore(""); setUnk(false); setLabel("");
+    setScore(""); setUnk(false); setLabel(""); setEvidence(blankEvidence());
     toast("Credit entry saved.");
     setMsMsg(sync === "saved"
       ? { kind: "ok", text: "Saved, and your profile now carries this score. Run your analysis again to see it on Health." }
@@ -222,6 +227,7 @@ export function Credit() {
                 <p className="mn-note-2">as of {formatDate(latest.as_of)}{latest.bureau_label ? ", from " + latest.bureau_label : ""}</p>
                 <p><StatusDot status={latest.status === "stale" ? "warn" : "ok"}>{latest.status === "stale" ? "Out of date" : "Current"}</StatusDot></p>
                 <p className="mn-note">{latest.note}</p>
+                <EvidenceSummary entry={latest} />
               </div>
             )
           ) : null}
@@ -230,8 +236,8 @@ export function Credit() {
 
           <form className="mn-form" onSubmit={saveEntry} noValidate aria-label="Add a credit score entry">
             <div className="mn-grid">
-              <Field label="Credit score (300 to 900)" id="ms_score" error={scoreErr.ms_score}>
-                <TextInput inputMode="numeric" disabled={unk} value={unk ? "" : score} onChange={(e) => setScore(e.target.value.replace(/\D/g, "").slice(0, 3))} />
+              <Field label={`Credit score (${scoreRange(evidence)[0]} to ${scoreRange(evidence)[1]})`} id="ms_score" error={scoreErr.ms_score}>
+                <TextInput inputMode="numeric" disabled={unk} value={unk ? "" : score} onChange={(e) => setScore(e.target.value.replace(/\D/g, "").slice(0, 5))} />
               </Field>
               <Field label="Date of this score" id="ms_date" error={scoreErr.ms_date}>
                 <TextInput type="date" max={todayISO()} value={when} onChange={(e) => setWhen(e.target.value)} />
@@ -243,6 +249,7 @@ export function Credit() {
                 <Checkbox id="ms_unknown" label="I don't know it" checked={unk} onChange={(e) => setUnk(e.target.checked)} />
               </div>
             </div>
+            <EvidenceFields value={evidence} onChange={setEvidence} />
             <div className="mn-actions">
               <Button type="submit" variant="primary" loading={saving} loadingLabel="Saving…">Save entry</Button>
             </div>
