@@ -9,3 +9,5 @@ __pycache__
 tests
 design
 .github
+frontend/app/node_modules
+frontend/dist

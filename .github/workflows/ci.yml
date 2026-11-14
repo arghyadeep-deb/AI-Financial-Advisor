@@ -30,6 +30,17 @@ jobs:
           cache-dependency-path: |
             backend_requirements.txt
             requirements-dev.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/app/package-lock.json
+      - name: Build the web app (typecheck, then bundle into frontend/dist)
+        working-directory: frontend/app
+        run: |
+          npm ci
+          npm run build
+          test -f ../dist/index.html
       - run: pip install -r requirements-dev.txt
       - run: python -m playwright install --with-deps chromium
       - name: Tests (mocked providers, isolated databases)

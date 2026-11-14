@@ -25,3 +25,6 @@ backups/
 *.db
 *.sqlite
 .venv/
+
+frontend/dist/
+frontend/app/node_modules/
