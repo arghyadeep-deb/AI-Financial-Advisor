@@ -4,12 +4,44 @@ Historical observed flows never establish positive investment capacity. Profile
 values remain labelled declarations; reports never claim verified net worth.
 """
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from backend.models.models import MonthlyReport
 from backend.services.profile_service import ProfileService, snapshot_for, ProfileIncomplete
 from backend.services import monthly_report_service as reports
-from engines.cashflow import build_snapshot
+from engines.cashflow import FinanceSnapshot, build_snapshot, emergency_gap_paise, EMERGENCY_MONTHS
+
+
+def partial_profile_snapshot(profile):
+    """Retain independent known flow facts without calculating missing balances.
+
+    This is an unavailable-capacity view, not a replacement affordability rule.
+    Analysis still requires snapshot_for's complete calculation inputs.
+    """
+    income, expenses = profile.monthly_income_paise, profile.monthly_expenses_paise
+    if income is None or expenses is None:
+        return None
+    savings, investments, debts = (profile.existing_savings_paise,
+                                   profile.existing_investments_paise, profile.existing_debts_paise)
+    missing = [name for name, value in (
+        ('existing_savings', savings), ('existing_investments', investments), ('existing_debts', debts),
+        ('monthly_debt_payment', profile.monthly_debt_payment_paise if debts != 0 else 0),
+        ('credit_score', profile.credit_score)) if value is None]
+    now = datetime.now(timezone.utc)
+    reason = 'Investment capacity is unavailable; confirm the missing financial inputs first: ' + ', '.join(missing) + '.'
+    return FinanceSnapshot(owner_id=profile.user_id, profile_revision=profile.revision,
+        income_paise=income, expenses_paise=expenses, surplus_paise=income-expenses,
+        shortfall_paise=max(0, expenses-income), savings_paise=savings, investments_paise=investments,
+        debt_balance_paise=debts, monthly_debt_payment_paise=profile.monthly_debt_payment_paise,
+        emergency_target_paise=expenses*EMERGENCY_MONTHS,
+        emergency_gap_paise=emergency_gap_paise(savings, expenses) if savings is not None else None,
+        reserve_funding_paise=None, flow_capacity_paise=None, available_contribution_paise=None,
+        contribution_status='unavailable', contribution_reason=reason, credit_score=profile.credit_score,
+        status='partial', missing_inputs=missing, as_of=now.date().isoformat(), created_at=now.isoformat(),
+        metric_provenance={'income': 'user_declared', 'expenses': 'user_declared', 'surplus': 'derived',
+                           'shortfall': 'derived', 'available_contribution': 'unavailable',
+                           'emergency_gap': 'unavailable' if savings is None else 'derived'},
+        source_revision_vector={'profile_revision': profile.revision})
 
 
 def sources_changed(db, owner, snapshot):
@@ -28,7 +60,7 @@ def current_snapshot(db, owner):
     try:
         base = snapshot_for(profile) if profile else None
     except ProfileIncomplete:
-        base = None
+        base = partial_profile_snapshot(profile)
     report = db.query(MonthlyReport).filter_by(user_id=owner).order_by(
         MonthlyReport.month.desc(), MonthlyReport.created_at.desc(), MonthlyReport.id.desc()).first()
     if report is None:

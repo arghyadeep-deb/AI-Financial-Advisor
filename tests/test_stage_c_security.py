@@ -19,6 +19,7 @@ from backend.schemas.statements import Operation, Review, LinkCreate, ReportCrea
 from backend.finance import ledger
 from backend.services import monthly_report_service as reports
 from tests.test_stage_c_statements import synthetic_config, setup, load, imported, publish, op
+from tests.helpers_statement_receipt import statement_review_receipt
 
 
 def test_private_storage_rotation_tamper_and_owner(tmp_path):
@@ -152,12 +153,13 @@ def test_concurrent_publish_one_business_commit(db_engine):
         owner, account = setup(db)
         job = imported(db, owner, account)
         owner_id, job_id, revision = owner.id, job.id, job.revision
+        receipt = statement_review_receipt(db, job.id, owner_id=owner.id)
     barrier = Barrier(2)
     def attempt(key):
         with Session(db_engine) as db:
             barrier.wait(timeout=10)
             try:
-                return ledger.publish(db, owner_id, job_id, Review(**op(revision, key)))['state']
+                return ledger.publish(db, owner_id, job_id, Review(**op(revision, key, **receipt)))['state']
             except Exception as exc:
                 return getattr(exc, 'status_code', type(exc).__name__)
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -219,7 +221,8 @@ def test_graph_worker_restart_uses_business_checkpoint(db_engine):
         assert run_once(restarted)
         staged = restarted.get(StatementImport, job_id)
         assert staged.state == 'needs_review' and staged.checkpoint == 'reconciled'
-        request = Review(**op(staged.revision))
+        receipt = statement_review_receipt(restarted, job_id, owner_id=owner_id)
+        request = Review(**op(staged.revision, **receipt))
         result = ledger.publish(restarted, owner_id, job_id, request)
     with Session(db_engine) as restarted:
         assert ledger.publish(restarted, owner_id, job_id, request) == result
@@ -315,12 +318,13 @@ def test_cancel_races_publication_one_final_result(db_engine):
         owner, account = setup(db)
         job = imported(db, owner, account)
         owner_id, job_id, revision = owner.id, job.id, job.revision
+        receipt = statement_review_receipt(db, job.id, owner_id=owner.id)
     barrier = Barrier(2)
     def attempt(action):
         with Session(db_engine) as db:
             barrier.wait(timeout=10)
             try:
-                payload = Review(**op(revision)) if action == 'publish' else Operation(**op(revision))
+                payload = Review(**op(revision, **receipt)) if action == 'publish' else Operation(**op(revision))
                 return getattr(ledger, action)(db, owner_id, job_id, payload)['state']
             except Exception as exc:
                 return getattr(exc, 'status_code', type(exc).__name__)

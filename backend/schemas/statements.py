@@ -37,6 +37,8 @@ class RowDecision(Contract):
 class Review(Operation):
     decisions: list[RowDecision] = Field(default_factory=list, max_length=10000)
     acknowledge_unverified: bool = False
+    reviewed_row_ids: list[str] = Field(default_factory=list, max_length=10000)
+    review_digest: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
 
 
 class Component(Contract):

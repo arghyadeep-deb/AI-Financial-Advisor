@@ -19,6 +19,12 @@ def run_rebalance_agent(
     Traced in LangSmith under rebalance_agent.
     """
 
+    if investment_result.get("total_monthly_investment") is None:
+        # The existing public gate already requires actual holdings. Unknown
+        # SIPs must not enter the legacy redirect calculation as zero.
+        from backend.services.output_guard import _guard_rebalance
+        return {**_guard_rebalance({}), "missing_inputs": ["total_monthly_investment"]}
+
     existing_invest = profile.get("existing_investments", 0)
     risk            = profile.get("risk_tolerance", "moderate")
     age             = profile.get("age", 30)

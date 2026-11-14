@@ -1,8 +1,48 @@
 import json
+from decimal import Decimal
 from backend.core.telemetry import traceable
 from utils.llm_brain import call_llm
 from intelligence.system_prompts import CREDIT_AGENT_PROMPT
 from rag.rag_pipeline import build_credit_card_context
+from rag.credit_spend import unknown_credit_spend, unknown_reward_estimates
+
+
+CARD_CALCULATION_VALIDATED = False  # flip only after validated card rules and a tested reward calculation exist
+CARD_PUBLICATION_REASON = (
+    "Named card matches and savings are withheld: card rules and the reward calculation are not "
+    "yet validated for publication. The reward engine exists but is not connected to these results. "
+    "This does not change what you can invest."
+)
+
+
+def withheld_reward_estimates(reason: str = CARD_PUBLICATION_REASON) -> dict:
+    """Same shape as the unknown-spend estimates, with every number null: nothing is estimated."""
+    return {"status": "withheld", "annual_reward_earned": None, "net_savings": None, "reason": reason}
+
+
+def _withheld_response(reason: str = CARD_PUBLICATION_REASON) -> dict:
+    """Publication contract for card results: no named cards, no savings, no eligibility claims."""
+    return {
+        "publication": {"status": "withheld", "reason": reason},
+        "recommendations": [],
+        "reward_estimates": withheld_reward_estimates(reason),
+        "strategy_note": reason,
+        "avoid_pitfalls": [],
+        "fallback_used": True,
+    }
+
+
+def _unknown_spend_response() -> dict:
+    unavailable = unknown_credit_spend()
+    return {
+        **unavailable,
+        "recommendations": [],
+        "reward_estimates": unknown_reward_estimates(),
+        "strategy_note": unavailable["reason"],
+        "avoid_pitfalls": [],
+        # Existing section provenance recognizes rules-only fallback via this flag.
+        "fallback_used": True,
+    }
 
 
 @traceable(
@@ -16,9 +56,14 @@ def run_credit_agent(profile: dict) -> dict:
     Traced in LangSmith under credit_agent.
     """
 
+    if profile.get("monthly_credit_spend") is None:
+        return _unknown_spend_response()
+    # Until card rules and the reward calculation are validated, no model call is made for named cards.
+    if not CARD_CALCULATION_VALIDATED:
+        return _withheld_response()
     context        = build_credit_card_context(profile)
     monthly_income = profile.get("monthly_income",       0)
-    credit_spend   = profile.get("monthly_credit_spend", 0)
+    credit_spend   = Decimal(str(profile["monthly_credit_spend"]))
     categories     = profile.get("top_spend_categories", [])
     credit_score   = profile.get("credit_score")          # None == unknown
     employment     = profile.get("employment_type",      "salaried")
@@ -84,6 +129,8 @@ def _parse_response(raw: str, profile: dict) -> dict:
 
 
 def _fallback_response(raw: str, profile: dict) -> dict:
+    if profile.get("monthly_credit_spend") is None:
+        return _unknown_spend_response()
     from rag.retriever import retrieve_credit_cards
     top_cards       = retrieve_credit_cards(profile, top_k=3)
     recommendations = []

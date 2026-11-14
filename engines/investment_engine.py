@@ -1,9 +1,25 @@
 from typing import List, Optional
+from decimal import Decimal, ROUND_FLOOR
+from engines.advice import contribution_eligibility, unsupported_allocation_assets
 from rag.kb_loader import (
     get_portfolio_allocation_by_age,
     get_risk_profile_allocation,
     load_systematic_rules
 )
+
+
+def apportion_rupees(total: int, weights: list) -> list[int]:
+    """Largest remainders in input order; equal remainders favor earlier rows."""
+    weights = [Decimal(str(w)) for w in weights]
+    denominator = sum(weights)
+    if total <= 0 or denominator <= 0:
+        return [0] * len(weights)
+    quotas = [Decimal(total) * w / denominator for w in weights]
+    amounts = [int(q.to_integral_value(rounding=ROUND_FLOOR)) for q in quotas]
+    order = sorted(range(len(weights)), key=lambda i: (-(quotas[i] - amounts[i]), i))
+    for i in order[:total - sum(amounts)]:
+        amounts[i] += 1
+    return amounts
 
 
 def _to_float(value) -> Optional[float]:
@@ -84,8 +100,11 @@ class InvestmentEngine:
         """
         if monthly <= 0 or years <= 0:
             return 0
-        r  = annual_rate / 12 / 100
+        monthly = Decimal(str(monthly))
+        r  = Decimal(str(annual_rate)) / 12 / 100
         n  = years * 12
+        if r == 0:
+            return round(monthly * n)
         fv = monthly * (((1 + r) ** n - 1) / r) * (1 + r)
         return round(fv)
 
@@ -101,7 +120,7 @@ class InvestmentEngine:
         """
         if principal <= 0 or years <= 0:
             return 0
-        return round(principal * ((1 + annual_rate / 100) ** years))
+        return round(Decimal(str(principal)) * ((1 + Decimal(str(annual_rate)) / 100) ** years))
 
     def required_sip(
         self,
@@ -117,7 +136,8 @@ class InvestmentEngine:
         if years <= 0:
             return round(target)
 
-        r = annual_rate / 12 / 100
+        target, existing = Decimal(str(target)), Decimal(str(existing))
+        r = Decimal(str(annual_rate)) / 12 / 100
         n = years * 12
 
         existing_fv      = self.fv_lumpsum(existing, annual_rate, years)
@@ -125,6 +145,9 @@ class InvestmentEngine:
 
         if remaining_target <= 0:
             return 0
+
+        if r == 0:
+            return round(remaining_target / n)
 
         denominator = (((1 + r) ** n - 1) / r) * (1 + r)
         if denominator <= 0:
@@ -186,39 +209,25 @@ class InvestmentEngine:
         Build a complete SIP plan for the user.
         Returns SIP breakdown + total + tax saving plan.
         """
-        monthly_income   = profile.get("monthly_income",   0)
-        monthly_expenses = profile.get("monthly_expenses", 0)
-        existing_savings = profile.get("existing_savings", 0)
-        employment       = profile.get("employment_type",  "salaried")
-        monthly_surplus  = monthly_income - monthly_expenses
-
-        rules        = self.rules
-        sip_rules    = rules.get("sip_rules", {})
-        inv_rules    = rules.get("investment_rules", {})
+        monthly_income   = Decimal(str(profile.get("monthly_income", 0)))
+        monthly_expenses = Decimal(str(profile.get("monthly_expenses", 0)))
+        existing_savings = Decimal(str(profile.get("existing_savings", 0)))
 
         # ── Emergency Fund Check ──────────────────────────────────────────
         emergency_needed = monthly_expenses * 6
         emergency_gap    = max(0, emergency_needed - existing_savings)
-        emergency_monthly = round(emergency_gap / 12) if emergency_gap > 0 else 0
+        # Use cashflow.v1 for direct callers too, including debt payments and
+        # reserve funding. Keep the established whole-rupee SIP boundary.
+        eligibility = contribution_eligibility(profile=profile)
+        investable = (eligibility.available_paise or 0) // 100
+        # The legacy SIP formatter has no cash row. Refuse an unsupported
+        # universe or nonzero cash weight rather than renormalizing its shares.
+        allocation_blocked = bool(unsupported_allocation_assets(allocation)) or Decimal(str(allocation.get("cash", 0))) != 0
+        if allocation_blocked:
+            investable = 0
 
-        # ── Available for Investment ──────────────────────────────────────
-        supplied = profile.get("available_monthly_contribution", "unset")
-        if supplied == "unset":
-            # Direct engine callers (unit tests): legacy estimate.
-            investable = max(0, monthly_surplus - emergency_monthly)
-            investable = round(investable * 0.90)   # 10% buffer
-        else:
-            # Canonical affordable amount from the analysis service (already
-            # net of obligations, reserve top-up and buffer). None == unavailable.
-            investable = int(max(0, supplied or 0))
-
-        equity_pct = allocation.get("equity", 60) / 100
-        debt_pct   = allocation.get("debt",   30) / 100
-        gold_pct   = allocation.get("gold",   10) / 100
-
-        equity_sip = round(investable * equity_pct)
-        debt_sip   = round(investable * debt_pct)
-        gold_sip   = round(investable * gold_pct)
+        equity_sip, debt_sip, gold_sip = apportion_rupees(investable, [
+            allocation.get("equity", 60), allocation.get("debt", 30), allocation.get("gold", 10)])
 
         sip_plan = []
         tax_plan = {
@@ -229,14 +238,17 @@ class InvestmentEngine:
         }
 
         # ── Tax bracket ───────────────────────────────────────────────────
-        tax_bracket = 0.30 if monthly_income > 100000 else 0.20 if monthly_income > 50000 else 0.05
+        tax_bracket = Decimal("0.30") if monthly_income > 100000 else Decimal("0.20") if monthly_income > 50000 else Decimal("0.05")
         running_80c = 0
 
         # ── Equity SIP ────────────────────────────────────────────────────
         if equity_sip > 0:
-            elss_amt   = round(min(equity_sip * 0.35, 12500))   # max 1.5L/year
-            nifty_amt  = round(equity_sip * 0.40)
-            midcap_amt = round(equity_sip * 0.25)
+            elss_amt, nifty_amt, midcap_amt = apportion_rupees(equity_sip, [35, 40, 25])
+            overflow = max(0, elss_amt - 12500)
+            elss_amt -= overflow
+            extra_nifty, extra_midcap = apportion_rupees(overflow, [40, 25])
+            nifty_amt += extra_nifty
+            midcap_amt += extra_midcap
 
             sip_plan.append({
                 "instrument":      "ELSS Fund — Mirae Asset Tax Saver (Direct)",
@@ -255,7 +267,7 @@ class InvestmentEngine:
                 "expected_return": "11-13% per annum"
             })
 
-            if midcap_amt >= 500:
+            if midcap_amt > 0:
                 sip_plan.append({
                     "instrument":      "Nifty Midcap 150 Index Fund",
                     "category":        "Equity — Mid Cap",
@@ -266,8 +278,10 @@ class InvestmentEngine:
 
         # ── Debt SIP ──────────────────────────────────────────────────────
         if debt_sip > 0:
-            ppf_amt    = round(min(debt_sip * 0.60, 12500))   # max 1.5L/year
-            liquid_amt = round(debt_sip * 0.40)
+            ppf_amt, liquid_amt = apportion_rupees(debt_sip, [60, 40])
+            overflow = max(0, ppf_amt - 12500)
+            ppf_amt -= overflow
+            liquid_amt += overflow
 
             sip_plan.append({
                 "instrument":      "PPF — Public Provident Fund",
@@ -278,7 +292,7 @@ class InvestmentEngine:
             })
             running_80c += ppf_amt * 12
 
-            if liquid_amt >= 500 and emergency_gap <= 0:
+            if liquid_amt > 0:
                 sip_plan.append({
                     "instrument":      "Parag Parikh Liquid Fund (Direct)",
                     "category":        "Fixed Income — Liquid",
@@ -287,23 +301,8 @@ class InvestmentEngine:
                     "expected_return": "6.5-7% per annum"
                 })
 
-        # ── NPS (80CCD 1B) ────────────────────────────────────────────────
-        if employment == "salaried" and monthly_income > 30000:
-            nps_amt = round(min(4167, investable * 0.10))   # 50000/12
-            if nps_amt >= 500:
-                sip_plan.append({
-                    "instrument":      "NPS Tier 1 — LC75 Aggressive",
-                    "category":        "Retirement",
-                    "monthly_amount":  nps_amt,
-                    "rationale":       "Extra Rs 50,000 deduction under 80CCD(1B).",
-                    "expected_return": "9-12% per annum"
-                })
-                nps_annual              = nps_amt * 12
-                tax_plan["section_80CCD_1B"]["amount"]    = min(nps_annual, 50000)
-                tax_plan["section_80CCD_1B"]["tax_saved"] = round(min(nps_annual, 50000) * tax_bracket)
-
-        # ── Gold SIP ──────────────────────────────────────────────────────
-        if gold_sip >= 500:
+        # Mixed-asset NPS requires a separate evidenced split; no extra budget.
+        if gold_sip > 0:
             sip_plan.append({
                 "instrument":      "Sovereign Gold Bonds (SGB)",
                 "category":        "Gold",
@@ -326,20 +325,17 @@ class InvestmentEngine:
 
         total_sip = sum(s["monthly_amount"] for s in sip_plan)
 
-        # Hard cap: the plan may never allocate more than the affordable amount.
-        if total_sip > investable:
-            scale = investable / total_sip if total_sip else 0
-            for s in sip_plan:
-                s["monthly_amount"] = int(s["monthly_amount"] * scale)
-            sip_plan  = [s for s in sip_plan if s["monthly_amount"] > 0]
-            total_sip = sum(s["monthly_amount"] for s in sip_plan)
+        # Every class has already conserved its budget, including capped rows.
+        sip_plan = [s for s in sip_plan if s["monthly_amount"] > 0]
 
         return {
             "sip_plan":      sip_plan,
-            "total_sip":     total_sip,
+            "allocation_status": "gated" if allocation_blocked else "illustrative",
+            "rounding_note": "Largest remainders in whole rupees, first by class then fund; ties use row order. Class error is less than Rs 1. Mixed-asset NPS is excluded. Illustrative amounts; instrument minimums need separate verification.",
+            "total_sip":     None if eligibility.available_paise is None else total_sip,
             "tax_plan":      tax_plan,
             "emergency_gap": round(emergency_gap),
-            "investable":    investable
+            "investable":    None if eligibility.available_paise is None else investable
         }
 
     # ─── Retirement Calculator ────────────────────────────────────────────
@@ -362,11 +358,11 @@ class InvestmentEngine:
         years_to_retire    = max(0, retirement_age - current_age)
 
         # Future monthly expenses adjusted for inflation
-        future_monthly     = monthly_expenses * ((1 + inflation_rate / 100) ** years_to_retire)
+        future_monthly     = Decimal(str(monthly_expenses)) * ((1 + Decimal(str(inflation_rate)) / 100) ** years_to_retire)
         future_annual      = future_monthly * 12
 
         # Corpus needed at 4% withdrawal rate
-        corpus_needed      = future_annual / (withdrawal_rate / 100)
+        corpus_needed      = future_annual / (Decimal(str(withdrawal_rate)) / 100)
 
         return {
             "years_to_retire":    years_to_retire,

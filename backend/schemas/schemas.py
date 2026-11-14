@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Dict, List, Optional
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, field_validator
 
 from backend.core.money import MoneyError, parse_rupees
 
@@ -84,9 +84,9 @@ class FinancialProfileRequest(BaseModel):
     monthly_expenses: MoneyIn = Field(ge=0)
 
     # Existing wealth
-    existing_savings:     MoneyIn = Field(ge=0, default=Decimal("0"))
-    existing_investments: MoneyIn = Field(ge=0, default=Decimal("0"))
-    existing_debts:       MoneyIn = Field(ge=0, default=Decimal("0"))      # outstanding BALANCE
+    existing_savings:     Optional[MoneyIn] = Field(ge=0, default=None)
+    existing_investments: Optional[MoneyIn] = Field(ge=0, default=None)
+    existing_debts:       Optional[MoneyIn] = Field(ge=0, default=None)  # outstanding BALANCE
     # Distinct from the balance.  Omit/null = not declared (unknown, not zero).
     monthly_debt_payment: Optional[MoneyIn] = Field(ge=0, default=None)
 
@@ -97,11 +97,17 @@ class FinancialProfileRequest(BaseModel):
 
     # Credit.  Omitted == unknown; never defaulted to a number.
     credit_score:           Optional[int] = Field(ge=300, le=900, default=None)
-    monthly_credit_spend:   MoneyIn = Field(ge=0, default=Decimal("0"))
+    monthly_credit_spend:   Optional[MoneyIn] = Field(ge=0, default=None)
     top_spend_categories:   List[str] = Field(default_factory=list, max_length=20)
 
     # Optimistic concurrency: reject (409) if the stored revision moved on.
     expected_revision: Optional[int] = Field(default=None, ge=1)
+
+    @field_validator("existing_savings", "existing_investments", "existing_debts",
+                     "monthly_debt_payment", "monthly_credit_spend", "credit_score", mode="before")
+    @classmethod
+    def blank_is_unknown(cls, value):
+        return None if isinstance(value, str) and not value.strip() else value
 
     model_config = ConfigDict(json_schema_extra={
         "example": {
@@ -146,6 +152,7 @@ class FinancialProfileResponse(BaseModel):
     credit_score:         Optional[int]
     credit_score_source:  Optional[str] = None
     monthly_credit_spend: Optional[float]
+    monthly_credit_spend_paise: Optional[int] = None
     top_spend_categories: Optional[List[str]]
     needs_reentry:        List[str] = Field(default_factory=list)
     created_at:           datetime
@@ -218,6 +225,9 @@ class ChatRequest(BaseModel):
 
 
 class ChatResponse(BaseModel):
+    publication: Dict[str, Any] = Field(default_factory=dict)
+    reply_source: str = "unknown"
+    figures_used: List[Dict[str, Any]] = Field(default_factory=list)
     reply:     str
     thread_id: int
     status:    str = "ok"                 # ok | degraded
@@ -241,6 +251,9 @@ class ThreadResponse(BaseModel):
 
 
 class MessageResponse(BaseModel):
+    publication: Dict[str, Any] = Field(default_factory=dict)
+    reply_source: str = "unknown"
+    figures_used: List[Dict[str, Any]] = Field(default_factory=list)
     model_config = ConfigDict(from_attributes=True)
 
     id:         int

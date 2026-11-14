@@ -18,7 +18,10 @@ def auth(client, email='lifecycle@example.com'):
 def test_lifecycle_api(client, tmp_path, monkeypatch):
     monkeypatch.setattr(config, 'SUPPRESSION_JOURNAL', str(tmp_path / 'separate.db'))
     a, b = auth(client), auth(client, 'survivor@example.com')
-    assert client.get('/privacy/consents', headers=a).json() == {'model_inference': False, 'tracing': False}
+    assert client.get('/privacy/consents', headers=a).json() == {
+        'model_inference': False, 'tracing': False,
+        'choices': {'model_inference': {'state': 'never_chosen', 'granted': None},
+                    'tracing': {'state': 'never_chosen', 'granted': None}}}
     assert client.post('/privacy/export', headers=a, json={'password': 'wrong'}).status_code == 401
     exported = client.post('/privacy/export', headers=a, json={'password': 'Fictional-safe-pass-987'})
     assert exported.status_code == 200 and exported.headers['cache-control'] == 'no-store'

@@ -16,6 +16,7 @@ from backend.workers import queue
 from tests.test_stage_c_statements import synthetic_config, setup, imported, publish, load, op
 from tests.test_stage_c_security import seed_entry
 from tests.test_stage_c_platform import auth
+from tests.helpers_statement_receipt import statement_review_receipt
 
 
 def race(engine, actions):
@@ -42,7 +43,8 @@ def test_mutation_replay_conflict_stale_and_atomic_vector(db_engine, action):
             ledger.reverse(db, owner.id, job.id, Operation(**op(job.revision)))
         revision = job.revision
         contract = Review if action == 'publish' else Operation
-        request = contract(**op(revision))
+        receipt = statement_review_receipt(db, job.id, owner_id=owner.id) if action == 'publish' else {}
+        request = contract(**op(revision, **receipt))
         call = getattr(ledger, action)
         result = call(db, owner.id, job.id, request)
         vector = reports.vector(db, owner.id)
@@ -71,8 +73,9 @@ def test_two_writers_exact_replay_or_one_conflict(db_engine, action, same_key):
             entry = db.query(LedgerEntry).filter_by(reference='EXP-1').one()
             target, revision = entry.id, entry.revision
         owner_id = owner.id
+        receipt = statement_review_receipt(db, job.id, owner_id=owner.id) if action == 'publish' else {}
     contract = Review if action == 'publish' else Split if action == 'split' else Operation
-    extra = {'components': [{'category': 'loan_principal', 'amount_paise': -5500000}]} if action == 'split' else {}
+    extra = {'components': [{'category': 'loan_principal', 'amount_paise': -5500000}]} if action == 'split' else receipt
     first = contract(**op(revision, **extra))
     second = first if same_key else first.model_copy(update={'idempotency_key': str(uuid4())})
     call = getattr(ledger, action)
@@ -172,7 +175,8 @@ def test_all_statement_resources_foreign_equals_missing_and_no_private_trace(cli
     with client.session_factory() as db:
         service.process_claimed(db, *queue.claim(db, kind='statement'))
     job = client.get(f"/statement-imports/{job['id']}", headers=a).json()
-    client.post(f"/statement-imports/{job['id']}/resume", headers=a, json=op(job['revision']))
+    receipt = statement_review_receipt(client, job['id'], headers=a)
+    client.post(f"/statement-imports/{job['id']}/resume", headers=a, json=op(job['revision'], **receipt))
     vector = client.get('/statement-accounts/vector', headers=a).json()
     report = client.post('/monthly-reports', headers=a, json={'month': '2026-01', 'account_ids': [account['id']], 'expected_vector': vector}).json()
     resources = [(f"/statement-imports/{job['id']}", '/statement-imports/missing'),

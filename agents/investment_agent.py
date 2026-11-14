@@ -1,10 +1,13 @@
 import json
+from decimal import Decimal
+from backend.core.money import format_inr
 from backend.core.telemetry import traceable
 from utils.llm_brain import call_llm
 from intelligence.system_prompts import INVESTMENT_AGENT_PROMPT
 from rag.rag_pipeline import build_investment_context, build_stock_context
 from engines.investment_engine import InvestmentEngine
 from engines.risk_engine import RiskEngine
+from engines.advice import constrain_investment_output, projection_availability
 
 
 def _normalize_risk(risk_tolerance: str) -> str:
@@ -329,25 +332,15 @@ def run_investment_agent(profile: dict) -> dict:
     allocation  = inv_engine.get_allocation(enriched_profile)
     sip_data    = inv_engine.build_sip_plan(enriched_profile, allocation)
 
-    monthly_income   = profile.get("monthly_income",       0)
-    monthly_expenses = profile.get("monthly_expenses",     0)
+    monthly_income   = Decimal(str(profile.get("monthly_income", 0)))
+    monthly_expenses = Decimal(str(profile.get("monthly_expenses", 0)))
     existing_invest  = profile.get("existing_investments", 0)
     monthly_surplus  = monthly_income - monthly_expenses
 
-    current_monthly   = max(0, monthly_surplus) * 0.5   # never negative; deficit => 0
-    optimized_monthly = sip_data["total_sip"]
-
-    projections = inv_engine.project_both_trajectories(
-        profile            = enriched_profile,
-        current_monthly    = current_monthly,
-        optimized_monthly  = optimized_monthly,
-        years_list         = [5, 10, 20]
-    )
-
-    retirement = inv_engine.retirement_corpus_needed(
-        monthly_expenses = monthly_expenses,
-        current_age      = profile.get("age", 30)
-    )
+    # Public assumption validation is independent of having enough inputs.
+    # Do not seed the model with legacy invented rates/retirement defaults.
+    projections = {"current": {}, "optimized": {}}
+    retirement = projection_availability(profile)
 
     investment_context = build_investment_context(enriched_profile)
     stock_context      = build_stock_context(enriched_profile)
@@ -356,13 +349,6 @@ def run_investment_agent(profile: dict) -> dict:
     horizon    = profile.get("investment_horizon", "long")
     goals      = profile.get("financial_goals",  [])
     employment = profile.get("employment_type",  "salaried")
-
-    optimized_5yr  = projections["optimized"].get(5,  0)
-    optimized_10yr = projections["optimized"].get(10, 0)
-    optimized_20yr = projections["optimized"].get(20, 0)
-    current_5yr    = projections["current"].get(5,  0)
-    current_10yr   = projections["current"].get(10, 0)
-    current_20yr   = projections["current"].get(20, 0)
 
     user_message = f"""
 {investment_context}
@@ -381,7 +367,7 @@ PORTFOLIO ALLOCATION:
 {json.dumps(allocation, indent=2)}
 
 SIP PLAN:
-Total Monthly SIP: Rs {sip_data['total_sip']:,.0f}
+Total Monthly SIP: {"unavailable" if sip_data['total_sip'] is None else format_inr(int(Decimal(str(sip_data['total_sip'])) * 100))}
 {json.dumps(sip_data['sip_plan'], indent=2)}
 
 TAX SAVING PLAN:
@@ -389,17 +375,9 @@ TAX SAVING PLAN:
 
 EMERGENCY FUND GAP: Rs {sip_data['emergency_gap']:,.0f}
 
-WEALTH PROJECTIONS:
-Current Path (8%, Rs {current_monthly:,.0f}/month):
-  5yr: Rs {current_5yr:,.0f} | 10yr: Rs {current_10yr:,.0f} | 20yr: Rs {current_20yr:,.0f}
-
-Optimized Path (11%, Rs {optimized_monthly:,.0f}/month):
-  5yr: Rs {optimized_5yr:,.0f} | 10yr: Rs {optimized_10yr:,.0f} | 20yr: Rs {optimized_20yr:,.0f}
-
-RETIREMENT:
-- Years to retire    : {retirement['years_to_retire']}
-- Corpus needed      : Rs {retirement['corpus_needed']:,.0f}
-- Future monthly exp : Rs {retirement['future_monthly_exp']:,.0f}
+PROJECTION AVAILABILITY:
+{json.dumps(retirement, indent=2)}
+No numerical projection or retirement target is publishable.
 
 USER PROFILE:
 - Age: {age} | Employment: {employment} | Risk: {final_risk}
@@ -407,14 +385,14 @@ USER PROFILE:
 - Monthly Income: Rs {monthly_income:,.0f} | Surplus: Rs {monthly_surplus:,.0f}
 
 INSTRUCTIONS:
-1. Use the EXACT SIP plan, allocation, and projections from engine
+1. Use the EXACT SIP plan and allocation from engine; explain contribution constraints
 2. Add rationale for each SIP instrument based on user profile
 3. Stock section: 4-6 stocks from universe above
    - Always include Nifty 50 Index Fund as core
    - No single stock above 10% allocation
     - Match stocks to risk profile: {final_risk}
     - Differentiate picks by age {age} and horizon {horizon}
-4. Use engine corpus projections — do not recalculate
+4. Omit corpus projections and retirement targets; explain missing inputs and unvalidated assumptions
 5. Include disclaimer
 
 Respond in the exact JSON format from system prompt.
@@ -476,16 +454,18 @@ def _parse_response(
         horizon  = profile.get("investment_horizon", "long")
         strategy = _determine_stock_strategy(age=age, risk_category=risk, horizon=horizon)
 
+        result["monthly_sip_plan"] = sip_data["sip_plan"]
+        result["rounding_note"] = sip_data["rounding_note"]
         result["portfolio_allocation"]     = allocation
         result["total_monthly_investment"] = sip_data["total_sip"]
-        result["projected_corpus_5yr"]     = projections["optimized"].get(5,  0)
-        result["projected_corpus_10yr"]    = projections["optimized"].get(10, 0)
-        result["projected_corpus_20yr"]    = projections["optimized"].get(20, 0)
+        result["projected_corpus_5yr"]     = None
+        result["projected_corpus_10yr"]    = None
+        result["projected_corpus_20yr"]    = None
         result["emergency_fund_status"]    = {
-            "current_months": round(
-                profile.get("existing_savings", 0) /
-                max(profile.get("monthly_expenses", 1), 1), 1
-            ),
+            "current_months": float(round(
+                Decimal(str(profile.get("existing_savings", 0))) /
+                max(Decimal(str(profile.get("monthly_expenses", 1))), 1), 1
+            )),
             "target_months": 6,
             "gap_amount":    sip_data["emergency_gap"],
             "action": "Build emergency fund first" if sip_data["emergency_gap"] > 0
@@ -501,7 +481,7 @@ def _parse_response(
         if "tax_saving_plan" not in result:
             result["tax_saving_plan"] = sip_data["tax_plan"]
 
-        return result
+        return constrain_investment_output(result, profile)
 
     except json.JSONDecodeError:
         _fb = _fallback_response(profile, allocation, sip_data, projections, retirement)
@@ -521,7 +501,7 @@ def _fallback_response(
     age              = profile.get("age", 30)
     horizon          = profile.get("investment_horizon", "long")
     goals            = profile.get("financial_goals", [])
-    monthly_expenses = profile.get("monthly_expenses", 0)
+    monthly_expenses = Decimal(str(profile.get("monthly_expenses", 0)))
 
     strategy   = _determine_stock_strategy(age=age, risk_category=risk, horizon=horizon)
     stock_recs = _fallback_stocks(
@@ -531,30 +511,31 @@ def _fallback_response(
         horizon        = horizon
     )
 
-    existing_savings = profile.get("existing_savings", 0)
+    existing_savings = Decimal(str(profile.get("existing_savings", 0)))
     emergency_needed = monthly_expenses * 6
     surplus_savings  = max(0, existing_savings - emergency_needed)
     lumpsum          = []
 
     if surplus_savings > 10000:
         lumpsum = [
-            {"instrument": "Nifty 50 Index Fund", "amount": round(surplus_savings * 0.50),
+            {"instrument": "Nifty 50 Index Fund", "amount": round(surplus_savings * Decimal("0.50")),
              "rationale": "Deploy surplus into equity for long term growth."},
-            {"instrument": "PPF Annual Top-up",   "amount": round(min(surplus_savings * 0.30, 150000)),
+            {"instrument": "PPF Annual Top-up",   "amount": round(min(surplus_savings * Decimal("0.30"), 150000)),
              "rationale": "Max out PPF limit before March 31."},
-            {"instrument": "Sovereign Gold Bonds","amount": round(surplus_savings * 0.20),
+            {"instrument": "Sovereign Gold Bonds","amount": round(surplus_savings * Decimal("0.20")),
              "rationale": "Tax free gold investment on maturity."}
         ]
 
-    return {
+    return constrain_investment_output({
         "portfolio_allocation":     allocation,
         "monthly_sip_plan":         sip_data["sip_plan"],
+        "rounding_note": sip_data["rounding_note"],
         "stock_recommendations":    stock_recs,
         "lumpsum_suggestions":      lumpsum,
         "emergency_fund_status": {
-            "current_months": round(
-                profile.get("existing_savings", 0) / max(monthly_expenses, 1), 1
-            ),
+            "current_months": float(round(
+                existing_savings / max(monthly_expenses, 1), 1
+            )),
             "target_months": 6,
             "gap_amount":    sip_data["emergency_gap"],
             "action": "Build emergency fund first" if sip_data["emergency_gap"] > 0
@@ -562,11 +543,11 @@ def _fallback_response(
         },
         "tax_saving_plan":          sip_data["tax_plan"],
         "total_monthly_investment": sip_data["total_sip"],
-        "projected_corpus_5yr":     projections["optimized"].get(5,  0),
-        "projected_corpus_10yr":    projections["optimized"].get(10, 0),
-        "projected_corpus_20yr":    projections["optimized"].get(20, 0),
+        "projected_corpus_5yr":     None,
+        "projected_corpus_10yr":    None,
+        "projected_corpus_20yr":    None,
         "stock_strategy_note":      strategy["strategy_note"],
-        "key_advice":               f"At age {age}, start SIP immediately. Step up 10% every year. Target retirement corpus: Rs {retirement['corpus_needed']:,.0f}",
+        "key_advice":               "Review confirmed cash-flow capacity and missing assumptions before making an investment plan.",
         "disclaimer":               "Stocks are subject to market risk. Please read all scheme related documents carefully.",
         "parse_error":              True
-    }
+    }, profile)

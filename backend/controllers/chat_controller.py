@@ -117,6 +117,8 @@ def get_chat_history(
     messages = (
         db.query(Message).filter(Message.thread_id == thread_id).order_by(Message.created_at, Message.id).all()
     )
+    service = ChatService(db)
+    snap = service._snapshot(current_user.id)
     return {
         "thread_id": thread_id,
         "title": thread.title,
@@ -128,7 +130,9 @@ def get_chat_history(
                 "id": m.id,
                 "role": m.role,
                 "user_name": m.user_name or (current_user.full_name if m.role == "user" else "AI Advisor"),
-                "content": m.content,
+                **service.message_view(m, snap),
+                "figures_used": m.figures_used,
+                "reply_source": m.reply_source,
                 "created_at": m.created_at,
             }
             for m in messages

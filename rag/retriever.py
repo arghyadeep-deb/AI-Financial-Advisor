@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 from typing import Optional
 from rag.kb_loader import (
     load_credit_cards,
@@ -31,10 +32,13 @@ def retrieve_credit_cards(profile: dict, top_k: int = 5) -> list:
     Filter and rank credit cards based on user profile.
     Considers income eligibility, spend categories, and monthly spend.
     """
+    credit_spend = profile.get("monthly_credit_spend")
+    if credit_spend is None:
+        return []
+    credit_spend = Decimal(str(credit_spend))
     cards              = load_credit_cards()
     monthly_income     = profile.get("monthly_income", 0)
     spend_categories   = [c.lower() for c in profile.get("top_spend_categories", [])]
-    credit_spend       = profile.get("monthly_credit_spend", 0)
     annual_credit_spend = credit_spend * 12
 
     scored = []
@@ -63,12 +67,12 @@ def retrieve_credit_cards(profile: dict, top_k: int = 5) -> list:
             if annual_fee == 0:
                 score += 10   # Free card is always good for no-spenders
         else:
-            fee_ratio = annual_fee / annual_credit_spend
-            if fee_ratio < 0.01:
+            fee_ratio = Decimal(str(annual_fee)) / annual_credit_spend
+            if fee_ratio < Decimal("0.01"):
                 score += 10   # Fee is less than 1% of spend — very justifiable
-            elif fee_ratio < 0.02:
+            elif fee_ratio < Decimal("0.02"):
                 score += 5
-            elif fee_ratio > 0.05:
+            elif fee_ratio > Decimal("0.05"):
                 score -= 5    # Fee too high vs spend
 
         # ── Lifetime Free Bonus ───────────────────────────────────────────

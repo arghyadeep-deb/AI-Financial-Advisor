@@ -3,6 +3,7 @@ import calendar
 import csv
 from datetime import date, timedelta
 import io
+import json
 from uuid import uuid4
 from fastapi import HTTPException
 from backend.models.models import (StatementAccount, StatementImport, LedgerEntry, LedgerLink,
@@ -163,15 +164,192 @@ def export_csv(db, owner, report_id):
     writer = csv.writer(stream)
     extended = report['rule_version'] != 'ledger.v1'
     header = ['report_id', 'rule_version', 'entry_id', 'posting_date', 'amount_paise', 'description']
-    writer.writerow(header + (['row_type', 'spending_adjustment_paise'] if extended else []))
+    writer.writerow(header + (['row_type', 'spending_adjustment_paise', 'account_id', 'metric',
+                              'value', 'details_json'] if extended else []))
+
+    def safe(value):
+        # Only free text is escaped; signed integer paise remain numeric.
+        if isinstance(value, str) and value.lstrip().startswith(('=', '+', '-', '@')):
+            return "'" + value
+        return value
+
+    def detail(value):
+        return json.dumps(value, sort_keys=True, ensure_ascii=True, separators=(',', ':'))
+
+    def summary(kind, metric='', value='', account_id='', details=None):
+        writer.writerow([report['id'], report['rule_version'], '', '', '', '', kind, '',
+                         account_id, safe(metric), safe(value), detail(details)])
+
     for source in report['snapshot']['sources']:
-        description = source['description']
-        if description.lstrip().startswith(('=', '+', '-', '@')):
-            description = "'" + description
+        description = safe(source['description'])
         row = [report['id'], report['rule_version'], source['entry_id'], source['posting_date'], source['amount_paise'], description]
-        writer.writerow(row + (['source', ''] if extended else []))
+        writer.writerow(row + (['source', '', source['account_id'], '', '',
+                                detail({key: source[key] for key in ('components', 'evidence', 'revision', 'origin') if key in source})]
+                               if extended else []))
     for adjustment in (report['snapshot'].get('restatement') or {}).get('adjustments', []):
         writer.writerow([report['id'], report['rule_version'], adjustment['credit_entry_id'],
                          adjustment.get('credit_source', {}).get('posting_date', ''), '',
-                         'Confirmed later refund: '+adjustment['link_id'], 'restatement', -adjustment['amount_paise']])
+                         'Confirmed later refund: '+adjustment['link_id'], 'restatement', -adjustment['amount_paise']] +
+                        (['', '', '', detail(adjustment)] if extended else []))
+    if extended:
+        # Export persisted facts only. Current staleness is available via GET;
+        # it must not change the bytes of an immutable historical export.
+        snapshot = report['snapshot']
+        summary('report', details={'csv_schema': 'monthly-report.v2', 'month': report['month'],
+            'vector': report['vector'], 'account_ids': snapshot['account_ids'],
+            'selected_scope_complete': snapshot['selected_scope_complete'],
+            'household_coverage': snapshot['household_coverage'],
+            'narrative': snapshot.get('narrative'), 'narrative_status': snapshot.get('narrative_status'),
+            'planning_vector': snapshot.get('planning_vector'), 'budget': snapshot.get('budget'),
+            'restatement': snapshot.get('restatement')})
+        for name, value in sorted(snapshot['metrics'].items()):
+            summary('metric', name, '' if value is None else
+                    ('true' if value else 'false') if isinstance(value, bool) else value,
+                    details={'status': 'unknown' if value is None else 'observed'})
+        for identity, scope in sorted(snapshot['coverage'].items()):
+            summary('coverage', account_id=identity, details=scope)
+        for category, amount in sorted(snapshot.get('budget', {}).get('actual_paise', {}).items()):
+            summary('category', category, amount, details={'unit': 'paise', 'basis': 'budget.actual_paise'})
+        for link in snapshot.get('links', []):
+            summary('link', details=link)
+    return stream.getvalue()
+
+
+def pdf_money(paise):
+    """Format exact integer minor units, preserving unknown and Indian grouping."""
+    if paise is None:
+        return 'Unknown'
+    if type(paise) is not int:
+        raise ValueError('PDF money requires integer paise.')
+    rupees, fraction = divmod(abs(paise), 100)
+    digits = str(rupees)
+    groups = [digits[-3:]]
+    digits = digits[:-3]
+    while digits:
+        groups.insert(0, digits[-2:])
+        digits = digits[:-2]
+    return ('-' if paise < 0 else '') + '₹' + ','.join(groups) + f'.{fraction:02d}'
+
+
+def export_pdf(db, owner, report_id):
+    """Private receipt of a persisted, current snapshot; never recalculate facts."""
+    report = read(db, owner, report_id)  # Ownership before renderer or bytes.
+    snapshot = report['snapshot']
+    # POST creates immutable MonthlyReport rows atomically; there is no draft
+    # lifecycle/column. Honor explicit non-final metadata fail-closed if present.
+    if snapshot.get('status', 'finalized') != 'finalized':
+        raise HTTPException(409, 'PDF export requires a finalized report snapshot.')
+    if report['stale']:
+        raise HTTPException(409, 'Report snapshot is stale. Generate a new report before exporting PDF.')
+
+    from datetime import datetime, timezone
+    from pathlib import Path
+    from xml.sax.saxutils import escape
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_LEFT
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, LongTable, TableStyle
+
+    font_name = 'MonthlyReportDejaVuSans'
+    if font_name not in pdfmetrics.getRegisteredFontNames():
+        font = TTFont(font_name, str(Path(__file__).resolve().parents[1] / 'assets/fonts/DejaVuSans.ttf'))
+        if 0x20B9 not in font.face.charToGlyph:
+            raise RuntimeError('Monthly report font lacks the Indian rupee glyph.')
+        pdfmetrics.registerFont(font)
+    body = ParagraphStyle('ReceiptBody', fontName=font_name, fontSize=9, leading=14,
+                          alignment=TA_LEFT, spaceAfter=5, splitLongWords=True)
+    cell = ParagraphStyle('ReceiptCell', parent=body, fontSize=7, leading=11)
+    table_intro = ParagraphStyle('ReceiptTableIntro', parent=body, keepWithNext=True)
+    heading = ParagraphStyle('ReceiptHeading', parent=body, fontSize=13, leading=18,
+                             spaceBefore=14, spaceAfter=7, keepWithNext=True)
+    title = ParagraphStyle('ReceiptTitle', parent=body, fontSize=20, leading=26, spaceAfter=12)
+    story = []
+
+    def paragraph(value, style=body):
+        return Paragraph(escape(str(value)), style)
+
+    def line(value, style=body):
+        story.append(paragraph(value, style))
+
+    def timestamp(value):
+        # SQLite can return naive UTC for a timezone-aware persisted column.
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc).isoformat(timespec='seconds')
+
+    line(f"Monthly report - {report['month']}", title)
+    line('Account scope: ' + ', '.join(snapshot['account_ids']))
+    line('Observed account activity. Historical surplus alone is not available to invest.')
+    line('Coverage', heading)
+    line('Selected scope complete: ' + ('Yes' if snapshot['selected_scope_complete'] else 'No'))
+    line('Household coverage: ' + snapshot['household_coverage'])
+    for identity, scope in sorted(snapshot['coverage'].items()):
+        line(f"Account {identity}: {scope['verified_days']}/{scope['required_days']} verified days; "
+             f"{scope['unverified_days']} unverified days")
+        line('Missing verified dates: ' + (', '.join(scope['missing_verified_dates']) or 'None'))
+
+    line('Totals', heading)
+    for name, value in sorted(snapshot['metrics'].items()):
+        label = name.removesuffix('_paise').replace('_', ' ').capitalize()
+        display = pdf_money(value) if name.endswith('_paise') else (
+            'Unknown' if value is None else ('Yes' if value else 'No') if isinstance(value, bool) else str(value))
+        line(f'{label}: {display}')
+    line('Net worth balance: ' + pdf_money(snapshot.get('net_worth', {}).get('value_paise')))
+    line('Categories', heading)
+    categories = snapshot.get('budget', {}).get('actual_paise', {})
+    for category, amount in sorted(categories.items()):
+        line(f'{category}: {pdf_money(amount)}')
+    if not categories:
+        line('No categorized spending recorded in this snapshot.')
+
+    sources = snapshot['sources']
+    line('Transactions summary', heading)
+    line(f'Recorded transactions: {len(sources)}', table_intro if sources else body)
+    if sources:
+        rows = [[paragraph(x) for x in ('Date / source', 'Account / description', 'Signed amount')]]
+        for source in sources:
+            rows.append([[paragraph(source['posting_date'], cell), paragraph(source['entry_id'], cell),
+                          paragraph(f"Revision {source['revision']}", cell)],
+                         [paragraph(source['account_id'], cell), paragraph(source['description'], cell)],
+                         paragraph(pdf_money(source['amount_paise']), cell)])
+        table = LongTable(rows, colWidths=[180, 215, 104], repeatRows=1, hAlign='LEFT')
+        table.setStyle(TableStyle([
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#eeeeee')),
+            ('LINEBELOW', (0, 0), (-1, -1), 0.4, colors.HexColor('#cccccc')),
+            ('LEFTPADDING', (0, 0), (-1, -1), 6),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+            ('TOPPADDING', (0, 0), (-1, -1), 6),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+        ]))
+        story.append(table)
+    restatement = snapshot.get('restatement')
+    if restatement:
+        line('Restatement', heading)
+        line('Original report: ' + restatement['original_report_id'])
+        line('Reason: ' + restatement['reason'])
+        for adjustment in restatement['adjustments']:
+            line(f"Confirmed later refund {adjustment['link_id']}: {pdf_money(-adjustment['amount_paise'])} spending adjustment")
+    line('Source revisions', heading)
+    line('Report identifier: ' + report['id'])
+    line('Rule version: ' + report['rule_version'])
+    line('Account / link revision vector: ' + json.dumps(report['vector'], sort_keys=True))
+    line('Planning revision vector: ' + json.dumps(snapshot.get('planning_vector'), sort_keys=True))
+    line('Snapshot created at: ' + timestamp(report['created_at']))
+    line('Generated at: ' + timestamp(datetime.now(timezone.utc)))
+    story.append(Spacer(1, 8))
+    stream = io.BytesIO()
+    document = SimpleDocTemplate(stream, pagesize=A4, rightMargin=48, leftMargin=48,
+                                 topMargin=42, bottomMargin=42, title=f"Monthly report - {report['month']}",
+                                 author='Advisor')
+
+    def footer(canvas, doc):
+        canvas.setFont(font_name, 8)
+        canvas.drawString(48, 24, f"Monthly report - {report['month']}")
+        canvas.drawRightString(A4[0] - 48, 24, f'Page {doc.page}')
+
+    document.build(story, onFirstPage=footer, onLaterPages=footer)
     return stream.getvalue()

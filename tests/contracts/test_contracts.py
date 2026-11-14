@@ -18,6 +18,8 @@ def test_every_surface_reports_the_same_contribution(client, monkeypatch):
                                              "full_name": "Contract User", "password": PW}).json()
     h = {"Authorization": f"Bearer {body['access_token']}"}
     assert client.post("/profile", json=PROFILE, headers=h).status_code == 200
+    assert client.post("/privacy/consents", headers=h, json={
+        "purpose": "model_inference", "granted": True, "notice_version": "synthetic-inr-v1"}).status_code == 201
     out = client.post("/analysis", json={"analysis_type": "full"}, headers=h).json()
     snap = out["snapshot"]
     rupees = snap["available_contribution_paise"] // 100

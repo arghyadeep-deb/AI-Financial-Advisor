@@ -73,13 +73,13 @@ class FinanceSnapshot:
     expenses_paise: int
     surplus_paise: int
     shortfall_paise: int
-    savings_paise: int
-    investments_paise: int          # user-declared aggregate, NOT verified holdings
-    debt_balance_paise: int
+    savings_paise: Optional[int]
+    investments_paise: Optional[int]  # user-declared aggregate, NOT verified holdings
+    debt_balance_paise: Optional[int]
     monthly_debt_payment_paise: Optional[int]
     emergency_target_paise: int
-    emergency_gap_paise: int
-    reserve_funding_paise: int
+    emergency_gap_paise: Optional[int]
+    reserve_funding_paise: Optional[int]
     flow_capacity_paise: Optional[int]
     available_contribution_paise: Optional[int]   # None == unavailable
     contribution_status: str                      # available | none | unavailable

@@ -1,4 +1,6 @@
 import json
+from decimal import Decimal
+from rag.credit_spend import unknown_credit_spend
 from rag.retriever import (
     retrieve_credit_cards,
     retrieve_investments,
@@ -22,10 +24,14 @@ def build_credit_card_context(profile: dict) -> str:
     Build full context string for credit card agent.
     Includes eligible cards + rules + user spend pattern.
     """
+    credit_spend = profile.get("monthly_credit_spend")
+    if credit_spend is None:
+        unavailable = unknown_credit_spend()
+        return "=== CREDIT ANALYSIS UNAVAILABLE ===\n" + json.dumps(unavailable)
+    credit_spend = Decimal(str(credit_spend))
     cards        = retrieve_credit_cards(profile, top_k=6)
     cc_rules     = get_credit_card_rules()
     monthly_income = profile.get("monthly_income", 0)
-    credit_spend   = profile.get("monthly_credit_spend", 0)
     categories     = profile.get("top_spend_categories", [])
 
     # ── Format Cards ─────────────────────────────────────────────────────

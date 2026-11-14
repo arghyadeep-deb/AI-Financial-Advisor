@@ -10,6 +10,18 @@ from backend.services import household_service as service
 router = APIRouter(tags=['Synthetic households'])
 
 
+@router.get('/capabilities/household')
+def household_capability(response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    response.headers['Cache-Control'] = 'no-store'
+    return service.capability(db, user.id, 'networth')
+
+
+@router.get('/capabilities/protection')
+def protection_capability(response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    response.headers['Cache-Control'] = 'no-store'
+    return service.capability(db, user.id, 'protection')
+
+
 @router.post('/policies')
 def policies_write(payload: ProtectionWrite, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return service.write(db, user.id, 'protection', payload)

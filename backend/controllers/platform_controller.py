@@ -32,8 +32,10 @@ def download_export(request_id: str, ctx: AuthContext = Depends(get_auth_context
 
 @router.get("/privacy/consents")
 def consent_status(ctx: AuthContext = Depends(get_auth_context), db: Session = Depends(get_db)):
-    from backend.services.consent_service import allowed
-    return {purpose: allowed(db, ctx.user.id, purpose) for purpose in ("model_inference", "tracing")}
+    from backend.services.consent_service import allowed, choice
+    purposes = ("model_inference", "tracing")
+    return {**{purpose: allowed(db, ctx.user.id, purpose) for purpose in purposes},
+            "choices": {purpose: choice(db, ctx.user.id, purpose) for purpose in purposes}}
 
 @router.post("/privacy/export")
 def export(payload: Reauthentication, response: Response, ctx: AuthContext = Depends(get_auth_context),
@@ -94,7 +96,7 @@ def consent(payload: ConsentChoice, ctx: AuthContext = Depends(get_auth_context)
     row = ConsentRecord(user_id=ctx.user.id, **payload.model_dump())
     db.add(row)
     db.commit()
-    return {"id": row.id, **payload.model_dump()}
+    return {"id": row.id, **payload.model_dump(), "state": "allowed" if row.granted else "denied"}
 
 from backend.schemas.platform import Preferences
 from backend.services import notification_service as notices

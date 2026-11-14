@@ -19,6 +19,14 @@ def run_optimizer_agent(
     Traced in LangSmith under optimizer_agent.
     """
 
+    if investment_result.get("total_monthly_investment") is None:
+        return {"status": "unavailable", "reason_code": "monthly_sip_unknown",
+                "reason": "Confirm the missing investment inputs before reviewing optimization advice.",
+                "missing_inputs": ["total_monthly_investment"],
+                "optimization_opportunities": [], "tax_saving_suggestions": [],
+                "rebalancing_needed": False, "rebalancing_actions": [],
+                "total_optimization_value": None}
+
     monthly_income   = profile.get("monthly_income",       0)
     monthly_expenses = profile.get("monthly_expenses",     0)
     existing_savings = profile.get("existing_savings",     0)

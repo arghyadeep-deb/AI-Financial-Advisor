@@ -307,9 +307,9 @@ class FinancialHealthEngine:
                 "current":  f"{metrics['emergency_months']:.1f} months",
                 "target":   "6 months",
                 "action_steps": [
-                    f"Save Rs {monthly:,.0f}/month in liquid mutual fund",
+                    f"Save Rs {monthly:,.0f}/month in an easy-access savings account",
                     f"Target: Rs {gap:,.0f} total to reach 6 months",
-                    "Use Parag Parikh Liquid Fund for better returns than savings account"
+                    "Keep emergency money separate from everyday spending"
                 ]
             })
 
@@ -331,16 +331,14 @@ class FinancialHealthEngine:
 
         # ── Investment Rate ───────────────────────────────────────────────
         can_invest = available == "unset" and shortfall <= 0 or (available != "unset" and bool(available))
-        sip_amount = round(monthly_income * 0.10) if available == "unset" else available
         if metrics["investment_rate"] < 15 and can_invest:
             suggestions.append({
                 "area":     "Investment Rate",
                 "current":  f"{metrics['investment_rate']:.1f}%",
                 "target":   "20%+",
                 "action_steps": [
-                    f"Start Nifty 50 Index Fund SIP of up to Rs {sip_amount:,.0f}/month",
-                    "Max out PPF — Rs 1,50,000/year",
-                    "Open ELSS SIP for 80C tax saving"
+                    "Investing is below 15% of income; Portfolio shows what your monthly position supports",
+                    "Investment products and tax treatment are not advised on this page"
                 ]
             })
 

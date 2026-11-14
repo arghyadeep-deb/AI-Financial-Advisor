@@ -1,5 +1,7 @@
 """Single exact-money ledger owner. Evidence survives overlap/reversal; no LLM writes."""
 from functools import wraps
+from hashlib import sha256
+import json
 from uuid import uuid4
 from fastapi import HTTPException
 from sqlalchemy import update, or_
@@ -48,6 +50,11 @@ def lock_owner(db, owner, bump=True):
 
 def replay(db, owner, target, kind, payload):
     data = {'operation': kind, 'target': target, **payload.model_dump(mode='json')}
+    # Preserve exact retries of successful pre-receipt confirmations. New
+    # publications without a receipt still fail the complete-review check.
+    if kind == 'publish' and not payload.reviewed_row_ids and payload.review_digest is None:
+        data.pop('reviewed_row_ids')
+        data.pop('review_digest')
     existing = db.query(LedgerCorrection).filter_by(user_id=owner, operation_key=payload.idempotency_key).first()
     if existing:
         if existing.payload != data:
@@ -68,6 +75,16 @@ def expect(row, revision):
 
 def source_rows(db, owner, import_id):
     return db.query(StatementRow).filter_by(user_id=owner, import_id=import_id).order_by(StatementRow.ordinal).all()
+
+
+def review_digest(job, rows):
+    """Bind reviewed IDs to exact staged facts and the existing revision fence."""
+    scope = {key: getattr(job, key) for key in ('id', 'user_id', 'account_id', 'generation',
+             'revision', 'parser_version', 'start_date', 'end_date', 'opening_paise', 'closing_paise',
+             'difference_paise')}
+    scope['rows'] = [{key: getattr(row, key) for key in ('id', 'ordinal', 'posting_date',
+                     'amount_paise', 'description', 'reference', 'category')} for row in rows]
+    return sha256(json.dumps(scope, sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode()).hexdigest()
 
 
 def candidates(db, owner, job):
@@ -103,6 +120,11 @@ def publish(db, owner, import_id, payload):
     rows = source_rows(db, owner, job.id)
     if not rows:
         raise HTTPException(409, 'No staged rows.')
+    reviewed = payload.reviewed_row_ids
+    if (len(reviewed) != len(set(reviewed)) or set(reviewed) != {r.id for r in rows}
+            or payload.review_digest != review_digest(job, rows)):
+        raise HTTPException(409, 'Review is incomplete or source rows changed since review. '
+                            'Reload and review every row before confirming.')
     decisions = {r.row_id: r for r in payload.decisions}
     if len(decisions) != len(payload.decisions) or set(decisions) - {r.id for r in rows}:
         raise HTTPException(422, 'Review contains duplicate or unknown rows.')

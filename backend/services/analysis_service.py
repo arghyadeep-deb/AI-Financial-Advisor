@@ -24,6 +24,7 @@ from backend.models.models import Analysis, FinancialProfile, FinancialState
 from backend.services import output_guard
 from backend.services.profile_service import ProfileService, snapshot_for, to_agent_dict
 from engines.cashflow import RULE_VERSION
+from engines.advice import contribution_eligibility, saved_contribution_eligibility
 from engines.financial_health_engine import FinancialHealthEngine
 
 log = logging.getLogger("advisor.analysis")
@@ -55,8 +56,8 @@ class AnalysisService:
             raise HTTPException(status_code=400,
                                 detail="Complete your financial profile at POST /profile before running analysis.")
 
-        # an explicit null credit_score means "unknown" for this what-if; other nulls are ignored
-        overrides = {k: v for k, v in (scenario or {}).items() if v is not None or k == "credit_score"}
+        # Explicit null overrides mean "unknown"; only absent keys use saved values.
+        overrides = dict(scenario or {})
         is_scenario = bool(overrides)
         snapshot = snapshot_for(profile, overrides)          # raises ProfileIncomplete (422) if unknown inputs
         if not is_scenario:
@@ -141,7 +142,8 @@ class AnalysisService:
         """Latest result per section (by recency) across non-scenario runs."""
         profile = ProfileService(self.db).get(user_id)
         current_rev = profile.revision if profile else None
-        from backend.services.finance_snapshot_service import sources_changed
+        from backend.services.finance_snapshot_service import sources_changed, current_snapshot
+        current_eligibility = contribution_eligibility(snapshot=current_snapshot(self.db, user_id))
         rows: List[Analysis] = (
             self.db.query(Analysis)
             .filter(Analysis.user_id == user_id, Analysis.is_scenario.is_(False),
@@ -163,10 +165,17 @@ class AnalysisService:
                 "completed_at": r.completed_at.isoformat() if r.completed_at else None})
             for name, res in (r.results or {}).items():
                 if name not in merged:
-                    merged[name] = res
+                    eligibility = saved_contribution_eligibility(r.snapshot)
+                    if eligibility.eligible and not current_eligibility.eligible:
+                        eligibility = current_eligibility
+                    merged[name] = output_guard.saved_section_view(name, res, eligibility)
                     meta[name] = {"analysis_id": r.id, "profile_revision": r.profile_revision,
                                   "stale": (current_rev is not None and r.profile_revision != current_rev) or sources_changed(self.db, user_id, r.snapshot),
                                   "completed_at": r.completed_at.isoformat() if r.completed_at else None}
+                    meta[name]["publication"] = {
+                        "status": "withheld" if merged[name] != res else "checked",
+                        "guard_version": output_guard.GUARD_VERSION,
+                        "reason": eligibility.reason, "stored_record_unchanged": True}
                     sect_status[name] = (r.section_status or {}).get(name, {})
         newest = rows[0]
         return {

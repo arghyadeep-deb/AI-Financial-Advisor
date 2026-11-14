@@ -10,7 +10,9 @@
   during a deficit, a SIP amount recommended when none is affordable) is
   replaced by the same deterministic reply.
 """
+from decimal import Decimal
 import logging
+import re
 import time
 from datetime import datetime, timezone
 from dataclasses import dataclass
@@ -26,8 +28,10 @@ from backend.models.models import Message, Thread
 from backend.services import output_guard
 from backend.services.analysis_service import AnalysisService
 from engines.cashflow import FinanceSnapshot
+from engines.advice import contribution_eligibility, incompatible_instruction, unsupported_projection
 from memory.conversation_memory import ConversationMemory
 from utils.llm_brain import ProviderUnavailable, StreamInterrupted, call_llm, stream_llm
+from backend.services.consent_service import allowed as consent_allowed
 
 log = logging.getLogger("advisor.chat")
 
@@ -43,7 +47,63 @@ class Turn:
     thread_id: Optional[int] = None         # set when the turn resolved to an earlier thread
 
 
-def deterministic_reply(user_name: str, snap: Optional[FinanceSnapshot]) -> str:
+def snapshot_figures(snap):
+    """Facts supplied to the reply, not claims of independently verified finances."""
+    if snap is None:
+        return []
+    observed = snap.coverage.startswith('observed_ledger')
+    source = 'observed_ledger' if observed else 'declared_profile'
+    status = 'checked' if observed and not any(flag in snap.coverage for flag in
+                                               ('partial_or_unverified', 'stale_sources')) else 'unverified'
+    facts = []
+    for label, value in [
+        ('Monthly income', snap.income_paise), ('Monthly expenses', snap.expenses_paise),
+        ('Monthly shortfall', snap.shortfall_paise), ('Monthly surplus', snap.surplus_paise),
+        ('Emergency fund gap', snap.emergency_gap_paise),
+        ('Available to invest/month', snap.available_contribution_paise),
+    ]:
+        field_source, field_status = source, status
+        if label == 'Emergency fund gap':
+            field_source, field_status = 'declared_profile', 'unverified'
+            if observed and snap.profile_revision is None:
+                value = None
+        facts.append({'label': label, 'value': format(Decimal(value) / 100, '.2f') if value is not None else 'unknown',
+                      'unit': 'INR', 'source': field_source,
+                      'status': field_status if value is not None else 'unknown', 'as_of': snap.as_of})
+    facts.append({'label': 'Credit score', 'value': str(snap.credit_score) if snap.credit_score is not None else 'unknown',
+                  'source': 'declared_profile', 'status': 'unverified' if snap.credit_score is not None else 'unknown'})
+    return facts
+
+
+_BEFORE_RESERVES_Q = re.compile(
+    r"before\s+(the\s+)?(reserve|reserves|emergency|top[- ]?up|buffer)|"
+    r"after\s+(expenses|spending|debt|emis?|loans?)|left\s+(over\s+)?(after|before)|"
+    r"how\s+much\s+(is\s+)?(left|remain\w*)|remain\w*", re.I)
+
+
+def before_reserves_reply(user_name: str, snap: FinanceSnapshot, reason: str = "provider") -> str:
+    """Answer 'what is left before reserves' from the same ledger rows the Dashboard shows (rules-only)."""
+    if snap.monthly_debt_payment_paise is None and (snap.debt_balance_paise or 0) > 0:
+        return ("Rules-only answer: I can't work out what is left before reserves, because a debt balance is "
+                "recorded but the monthly payment is not. Add your monthly debt payment in Profile.")
+    debt = snap.monthly_debt_payment_paise or 0
+    before = snap.income_paise - snap.expenses_paise - debt
+    total = format_inr(abs(before)) if before >= 0 else f"-{format_inr(abs(before))}"
+    why = ("because AI explanations are off in your privacy settings" if reason == "consent_off"
+           else "because the AI is unavailable right now")
+    return (f"Rules-only answer, {user_name}, {why}. Before the emergency-fund "
+            f"top-up and buffer: income {format_inr(snap.income_paise)} minus expenses "
+            f"{format_inr(snap.expenses_paise)} minus debt payments {format_inr(debt)} = {total}. "
+            f"The top-up ({format_inr(snap.reserve_funding_paise or 0)}) and the 10% buffer come after this figure. "
+            "Source: your saved profile, declared figures and not verified against bank records.")
+
+
+def deterministic_reply(user_name: str, snap: Optional[FinanceSnapshot], question: Optional[str] = None,
+                        reason: str = "provider") -> str:
+    """Rules-only reply. ``reason`` says why the model was not used: 'consent_off' or 'provider'."""
+    if (question and snap is not None and not snap.coverage.startswith('observed_ledger')
+            and _BEFORE_RESERVES_Q.search(question)):
+        return before_reserves_reply(user_name, snap, reason)
     if snap is not None and snap.coverage.startswith('observed_ledger'):
         return (f'Observed account activity for {snap.as_of}: income {format_inr(snap.income_paise)}, '
                 f'net spending {format_inr(snap.expenses_paise)}, '
@@ -62,12 +122,17 @@ def deterministic_reply(user_name: str, snap: Optional[FinanceSnapshot]) -> str:
         step = "Next step: check that figure against your real bank statement before you commit to anything."
     elif snap.contribution_status == "unavailable":
         facts = snap.contribution_reason
-        step = "Next step: add your monthly debt payment to your profile."
+        step = "Next step: confirm the missing financial inputs in your profile."
     else:
         facts = "After your obligations and emergency-fund top-up there is nothing left to invest this month."
         step = "Next step: review your fixed costs to see where room could be made."
-    return (f"I'm temporarily unable to reach the AI models, {user_name}, so here are the recorded numbers "
-            f"from your profile. {facts} {step}")
+    if reason == "consent_off":
+        lead = (f"AI explanations are off in your privacy settings, {user_name}, so here are the recorded numbers "
+                "from your profile.")
+    else:
+        lead = (f"I'm temporarily unable to reach the AI models, {user_name}, so here are the recorded numbers "
+                "from your profile.")
+    return f"{lead} {facts} {step}"
 
 
 class ChatService:
@@ -75,6 +140,11 @@ class ChatService:
     def __init__(self, db: Session):
         self.db = db
         self.conv_memory = ConversationMemory(db)
+
+    def _receipt(self, thread_id, cid):
+        row = self._find(thread_id, cid, 'assistant') if cid else getattr(self, '_saved_reply', None)
+        return {'figures_used': row.figures_used if row else [],
+                'reply_source': row.reply_source if row else 'unknown'}
 
     # ─── Threads ──────────────────────────────────────────────────────────
     def get_or_create_thread(self, user_id: int, thread_id: Optional[int], message: str,
@@ -161,19 +231,31 @@ class ChatService:
             self.db.query(Thread).filter(Thread.id == thread_id).delete()
             self.db.commit()
 
-    def finish_turn(self, thread_id: int, reply: str, status: str, client_message_id: Optional[str]) -> str:
+    def finish_turn(self, thread_id: int, reply: str, status: str, client_message_id: Optional[str],
+                    reply_source: Optional[str] = None) -> str:
+        figures = [f for f in getattr(self, "_figures", [])
+                   if status != "degraded" or f["source"] != "stored_analysis"]
+        source = reply_source or ("rules_only" if status == "degraded" else "ai")
         msg = Message(thread_id=thread_id, user_id=None, user_name="AI Advisor", role="assistant",
-                      content=reply, extra_data={"status": status}, client_message_id=client_message_id)
+                      content=reply, extra_data={"status": status, "figures_used": figures,
+                                                 "reply_source": source},
+                      client_message_id=client_message_id)
         self.db.add(msg)
         try:
             self.db.commit()
+            self._saved_reply = msg
             return reply
         except IntegrityError:               # another request already stored this turn's reply
             self.db.rollback()
             existing = self._find(thread_id, client_message_id, "assistant") if client_message_id else None
+            self._saved_reply = existing
             return existing.content if existing else reply
 
     # ─── Context ──────────────────────────────────────────────────────────
+    def _ai_allowed(self, user_id: int) -> bool:
+        """Model calls need the model_inference choice; never_chosen and denied both mean no model call."""
+        return consent_allowed(self.db, user_id, "model_inference")
+
     def _snapshot(self, user_id: int) -> Optional[FinanceSnapshot]:
         from backend.services.finance_snapshot_service import current_snapshot
         return current_snapshot(self.db, user_id)
@@ -207,6 +289,13 @@ class ChatService:
             ])
         plan = [f"  - {s.get('instrument', '')}: Rs {s.get('monthly_amount', 0):,.0f}/month"
                 for s in (inv.get("monthly_sip_plan") or [])]
+        if health.get('overall_score') is not None:
+            self._figures.append({'label': 'Health score', 'value': str(health['overall_score']),
+                                  'source': 'stored_analysis', 'status': 'unverified', 'stale': stale})
+        for row in inv.get('monthly_sip_plan') or []:
+            self._figures.append({'label': str(row.get('instrument', 'Planned investment')),
+                                  'value': str(row.get('monthly_amount', 0)), 'unit': 'INR',
+                                  'source': 'stored_analysis', 'status': 'unverified', 'stale': stale})
         analysis_txt = (
             f"Health score: {health.get('overall_score', 'not run yet')}/100 (grade {health.get('grade', 'N/A')})\n"
             f"Planned monthly investments (generic instruments):\n{chr(10).join(plan) if plan else '  none'}\n"
@@ -222,6 +311,8 @@ class ChatService:
             log.info("knowledge-base lookup unavailable")
 
         history = self.conv_memory.get_history(thread_id)
+        history = [{**m, "content": self.publication_view(m["content"], snap)["content"]}
+                   if m["role"] == "assistant" else m for m in history]
         history_text = "".join(
             f"{user_name if m['role'] == 'user' else 'AI Advisor'}: {m['content']}\n\n" for m in history[-8:])
 
@@ -245,9 +336,30 @@ Do not name specific stocks or funds. Keep replies to 3-6 sentences and end with
         product_violation = output_guard.named_product_violation(reply)
         if product_violation:
             return product_violation
+        if incompatible_instruction(reply, contribution_eligibility(snapshot=snap)):
+            return "recommends_unaffordable_contribution"
+        if unsupported_projection(reply):
+            return "unsupported_projection"
         if snap is None or not reply:
             return None
         return output_guard.narrative_violation(reply, set(), snap, check_amounts=False)
+
+    def publication_view(self, content, snap):
+        """Withdraw unsafe historical prose while preserving its original receipt."""
+        violation = self._validate(content, snap)
+        if violation:
+            return {"content": "Earlier advice is withheld under the current publication checks. "
+                               + contribution_eligibility(snapshot=snap).reason,
+                    "publication": {"status": "withheld", "reason": violation,
+                                    "guard_version": output_guard.GUARD_VERSION,
+                                    "stored_record_unchanged": True}}
+        return {"content": content, "publication": {"status": "checked",
+                "guard_version": output_guard.GUARD_VERSION, "stored_record_unchanged": True}}
+
+    def message_view(self, message, snap):
+        if message.role != "assistant":
+            return {"content": message.content, "publication": {}}
+        return self.publication_view(message.content, snap)
 
     # ─── Standard chat ────────────────────────────────────────────────────
     @traceable(run_type="chain", name="chat_agent", tags=["agent", "chat"])
@@ -256,25 +368,34 @@ Do not name specific stocks or funds. Keep replies to 3-6 sentences and end with
         turn = self.begin_turn(user_id, user_name, thread_id, message, client_message_id)
         thread_id = turn.thread_id or thread_id
         if turn.replay is not None:
-            return {"reply": turn.replay, "thread_id": thread_id, "status": turn.replay_status, "replayed": True}
+            view = self.publication_view(turn.replay, self._snapshot(user_id))
+            return {"reply": view["content"], "publication": view["publication"], "thread_id": thread_id,
+                    "status": "degraded" if view["publication"]["status"] == "withheld" else turn.replay_status,
+                    "replayed": True, **self._receipt(thread_id, client_message_id)}
 
         snap = self._snapshot(user_id)
+        self._figures = snapshot_figures(snap)
         if snap and snap.coverage.startswith('observed_ledger'):
             stored = self.finish_turn(thread_id, deterministic_reply(user_name, snap), 'degraded', client_message_id)
-            return {'reply': stored, 'thread_id': thread_id, 'status': 'degraded', 'replayed': False}
+            return {'reply': stored, 'thread_id': thread_id, 'status': 'degraded', 'replayed': False, **self._receipt(thread_id, client_message_id)}
+        if not self._ai_allowed(user_id):
+            # No model call without the model_inference choice; the rules-only reply says why.
+            reply = deterministic_reply(user_name, snap, message, reason="consent_off")
+            stored = self.finish_turn(thread_id, reply, "degraded", client_message_id, reply_source="rules_consent_off")
+            return {"reply": stored, "thread_id": thread_id, "status": "degraded", "replayed": False, **self._receipt(thread_id, client_message_id)}
         status = "ok"
         try:
             system_prompt, user_message = self._build_prompts(user_id, user_name, message, thread_id, snap)
             reply = call_llm(system_prompt=system_prompt, user_message=user_message,
                              max_tokens=600, agent_name="chat_agent")
             if self._validate(reply, snap):
-                reply, status = deterministic_reply(user_name, snap), "degraded"
+                reply, status = deterministic_reply(user_name, snap, message), "degraded"
         except Exception as exc:                      # provider outage, timeout, bad key...
             log.warning("chat model unavailable: %s", type(exc).__name__)
-            reply, status = deterministic_reply(user_name, snap), "degraded"
+            reply, status = deterministic_reply(user_name, snap, message), "degraded"
 
         stored = self.finish_turn(thread_id, reply, status, client_message_id)
-        return {"reply": stored, "thread_id": thread_id, "status": status, "replayed": False}
+        return {"reply": stored, "thread_id": thread_id, "status": status, "replayed": False, **self._receipt(thread_id, client_message_id)}
 
     # ─── Streaming chat ───────────────────────────────────────────────────
     def chat_stream(self, user_id: int, user_name: str, message: str, thread_id: int,
@@ -283,39 +404,52 @@ Do not name specific stocks or funds. Keep replies to 3-6 sentences and end with
         turn = self.begin_turn(user_id, user_name, thread_id, message, client_message_id)
         thread_id = turn.thread_id or thread_id
         if turn.replay is not None:
-            yield {"done": True, "full_reply": turn.replay, "status": turn.replay_status, "replayed": True,
-                   "thread_id": thread_id}
+            view = self.publication_view(turn.replay, self._snapshot(user_id))
+            yield {"done": True, "full_reply": view["content"], "publication": view["publication"],
+                   "status": "degraded" if view["publication"]["status"] == "withheld" else turn.replay_status, "replayed": True,
+                   "thread_id": thread_id, **self._receipt(thread_id, client_message_id)}
             return
 
         snap = self._snapshot(user_id)
+        self._figures = snapshot_figures(snap)
         if snap and snap.coverage.startswith('observed_ledger'):
             stored = self.finish_turn(thread_id, deterministic_reply(user_name, snap), 'degraded', client_message_id)
             yield {'chunk': stored, 'thread_id': thread_id}
-            yield {'done': True, 'full_reply': stored, 'status': 'degraded', 'replayed': False, 'thread_id': thread_id}
+            yield {'done': True, 'full_reply': stored, 'status': 'degraded', 'replayed': False, 'thread_id': thread_id, **self._receipt(thread_id, client_message_id)}
+            return
+        if not self._ai_allowed(user_id):
+            stored = self.finish_turn(thread_id, deterministic_reply(user_name, snap, message, reason="consent_off"),
+                                      "degraded", client_message_id, reply_source="rules_consent_off")
+            yield {"chunk": stored, "thread_id": thread_id}
+            yield {"done": True, "full_reply": stored, "status": "degraded", "replayed": False, "thread_id": thread_id, **self._receipt(thread_id, client_message_id)}
             return
         system_prompt, user_message = self._build_prompts(user_id, user_name, message, thread_id, snap)
         buffer = ""
+        chunks = []
         try:
             for chunk in stream_llm(system_prompt=system_prompt, user_message=user_message,
                                     max_tokens=600, agent_name="chat_agent"):
                 buffer += chunk
-                yield {"chunk": chunk, "thread_id": thread_id}
+                chunks.append(chunk)
         except ProviderUnavailable:
-            reply = deterministic_reply(user_name, snap)
+            reply = deterministic_reply(user_name, snap, message)
             stored = self.finish_turn(thread_id, reply, "degraded", client_message_id)
             yield {"chunk": stored, "thread_id": thread_id}
-            yield {"done": True, "full_reply": stored, "status": "degraded", "replayed": False, "thread_id": thread_id}
+            yield {"done": True, "full_reply": stored, "status": "degraded", "replayed": False, "thread_id": thread_id, **self._receipt(thread_id, client_message_id)}
             return
         except StreamInterrupted:
-            # Partial text was shown. Nothing is stored for the assistant, the user
-            # message stays recorded, and retrying with the same id completes the turn.
+            # No unchecked partial text is published or stored. Retrying the
+            # recorded user turn with the same id still completes it once.
             yield {"error": "The reply was interrupted. Please retry.", "retryable": True, "thread_id": thread_id}
             return
 
         status = "ok"
         if self._validate(buffer, snap):
-            # Streamed text already reached the client; store the safe version and tell it to replace.
-            buffer, status = deterministic_reply(user_name, snap), "degraded"
+            buffer, status = deterministic_reply(user_name, snap, message), "degraded"
         stored = self.finish_turn(thread_id, buffer, status, client_message_id)
+        # Validate the whole response before exposing any provider text: a later
+        # chunk can change an otherwise benign prefix into an unsafe instruction.
+        for chunk in (chunks if status == "ok" and stored == buffer else [stored]):
+            yield {"chunk": chunk, "thread_id": thread_id}
         yield {"done": True, "full_reply": stored, "status": status, "replayed": False, "thread_id": thread_id,
-               "replace": status == "degraded"}
+               "replace": status == "degraded", **self._receipt(thread_id, client_message_id)}

@@ -25,6 +25,8 @@ def test_first_message_retry_without_thread_id_reuses_the_thread_and_does_not_ca
     monkeypatch.setattr(cs, "call_llm", lambda **kw: calls.append(1) or "ok")
     h, uid = user(client)
     client.post("/profile", json=BASE, headers=h)
+    assert client.post("/privacy/consents", headers=h, json={
+        "purpose": "model_inference", "granted": True, "notice_version": "synthetic-inr-v1"}).status_code == 201
     cid = uuid.uuid4().hex
     a = client.post("/chat", json={"message": "hello", "client_message_id": cid}, headers=h).json()
     b = client.post("/chat", json={"message": "hello", "client_message_id": cid}, headers=h).json()   # thread id never arrived
@@ -47,7 +49,8 @@ def test_another_users_message_id_is_not_treated_as_a_retry(client, monkeypatch)
 
 def test_standalone_summary_keeps_computed_health_and_investment_figures(client):
     h, _ = user(client)
-    client.post("/profile", json=BASE, headers=h)
+    # Exercise the positive-capacity path with an in-scope legacy asset split.
+    client.post("/profile", json={**BASE, "risk_tolerance": "high"}, headers=h)
     out = client.post("/analysis", json={"analysis_type": "summary"}, headers=h).json()
     s = out["results"]["summary"]
     assert s["health_score"] not in (None, 0) and s["grade"] != "N/A"
@@ -121,8 +124,11 @@ def test_simulation_never_invests_more_than_the_canonical_contribution(client):
     out = client.post("/analysis", json={"analysis_type": "full"}, headers=h).json()
     assert out["snapshot"]["available_contribution_paise"] == 0
     sim = out["results"]["simulation"]
-    assert sim["optimized_trajectory"]["monthly_investment"] == 0
-    assert sim["current_trajectory"]["monthly_investment"] == 0
+    # FIN issue 2 deliberately withholds trajectories with invented returns.
+    assert sim["optimized_trajectory"] is None
+    assert sim["current_trajectory"] is None
+    assert sim["projection"]["status"] == "unavailable"
+    assert sim["goal_feasibility"] == []
 
 
 def test_unknown_migrated_debt_or_savings_blocks_affordability_instead_of_becoming_zero(client):

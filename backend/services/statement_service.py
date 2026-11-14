@@ -13,7 +13,32 @@ from backend.workers import queue
 
 
 ERROR_MESSAGES_UNSUPPORTED = ('Scanned documents and photos are not supported yet. Export a CSV from your bank instead. '
-                             'Nothing was sent to any outside service.')
+                             'Nothing was sent to any outside service. '
+                             'This pilot accepts fictional data only; no real bank layout is approved.')
+
+# API presentation belongs here; parser error codes remain stable and never expose
+# raw file contents, exception text, filesystem paths or provider details.
+ERROR_MESSAGES = {
+    'balance_mismatch': 'Opening balance plus posted rows does not equal the closing balance. Confirmation is blocked. Upload a corrected source file.',
+    'account_mismatch': 'The source token does not match the selected account. Confirmation is blocked. Select the correct account or upload a corrected fictional source file.',
+    'unsupported_pdf': 'PDF imports are unavailable. Use the documented synthetic CSV/text layout with fictional data.',
+    'unsupported_columns': 'The CSV columns do not match the documented layout. Use CSV mapping preview with fictional data or correct the header.',
+    'invalid_date': 'A date is invalid. Correct the file using YYYY-MM-DD dates and upload it again.',
+    'invalid_period': 'The statement period is invalid or in the future. Correct the start and end dates and upload again.',
+    'missing_balance': 'Provide both opening and closing balances, or leave both unknown. Correct the file and upload again.',
+    'invalid_row': 'A row has missing or invalid fields. Check dates, description, exact nonzero amounts and categories, then upload again.',
+    'out_of_period': 'A transaction falls outside the stated period. Correct the source period or transaction date and upload again.',
+    'invalid_direction': 'A category conflicts with the signed amount. Correct the source category and upload again.',
+    'duplicate_reference': 'A transaction reference appears more than once. Correct the source references and upload again.',
+    'empty_statement': 'No transaction rows were found. Supply at least one valid posted row and upload again.',
+    'invalid_statement': 'The statement could not be parsed. Check UTF-8 CSV structure, dates and exact amounts with at most two decimals, then upload again.',
+    'scanner_unavailable': 'The safety check is unavailable. Nothing was published. Reprocess when the safety check is available.',
+    'parser_timeout': 'Statement processing exceeded the time limit. Nothing was published. Try a smaller supported file.',
+    'parser_output_limit': 'Statement processing exceeded its output limit. Nothing was published. Try a smaller supported file.',
+    'parser_failure': 'Statement processing failed. Nothing was published. Check the supported layout before reprocessing or replacing the file.',
+    'parser_version_changed': 'The parser version changed during processing. Nothing was published. Reprocess to review the new extraction.',
+    'source_unavailable': 'The source file is unavailable or expired. Nothing was published. Upload a replacement supported file.',
+}
 
 
 def enabled():
@@ -150,11 +175,18 @@ def process_claimed(db, work_id, fence, *, scanner_available=True):
 
 
 def describe(job):
-    from backend.finance.importers.registry import ERROR_MESSAGES
+    from backend.finance.importers.registry import ERROR_MESSAGES as parser_messages
     out = {key: getattr(job, key) for key in ('id', 'account_id', 'document_id', 'work_id', 'generation',
         'revision', 'state', 'checkpoint', 'parser_version', 'error_code', 'start_date', 'end_date',
         'opening_paise', 'closing_paise', 'difference_paise', 'business_commit_id')}
-    out['error_message'] = ERROR_MESSAGES.get(job.error_code)
+    out['error_message'] = (ERROR_MESSAGES.get(job.error_code) or parser_messages.get(job.error_code) or
+        'Statement processing stopped. Nothing was published. Check the supported layout and upload a corrected file.') if job.error_code else None
+    actions = {'queued': ['cancel'], 'needs_review': ['resume', 'cancel'],
+        'quarantined': ['cancel', 'reprocess'], 'completed': ['reverse'],
+        'cancelled': ['reprocess'], 'reversed': ['reprocess']}
+    out['allowed_actions'] = list(actions.get(job.state, []))
+    if job.error_code in {'balance_mismatch', 'account_mismatch'} and 'resume' in out['allowed_actions']:
+        out['allowed_actions'].remove('resume')
     return out
 
 

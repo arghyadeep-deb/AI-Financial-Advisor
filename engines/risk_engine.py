@@ -165,7 +165,7 @@ class RiskEngine:
                     "PPF", "NPS", "SGBs"
                 ],
                 "avoid": [
-                    "Heavy Small Cap", "Individual Stock Trading", "Crypto above 2%"
+                    "Heavy Small Cap", "Individual Stock Trading", "Crypto (outside D05 scope)"
                 ],
                 "max_equity_percent": 50
             },
@@ -176,7 +176,7 @@ class RiskEngine:
                     "REITs", "SGBs"
                 ],
                 "avoid": [
-                    "Leveraged Products", "Crypto above 3%"
+                    "Leveraged Products", "Crypto (outside D05 scope)"
                 ],
                 "max_equity_percent": 70
             },
@@ -184,10 +184,10 @@ class RiskEngine:
                 "suitable": [
                     "All equity categories including small cap",
                     "Direct Stock Picking", "International ETFs",
-                    "REITs and InvITs", "Bitcoin (small allocation)"
+                    "REITs and InvITs"
                 ],
                 "avoid": [
-                    "Capital Guaranteed Products", "Annuities"
+                    "Capital Guaranteed Products", "Annuities", "Crypto (outside D05 scope)"
                 ],
                 "max_equity_percent": 80
             }

@@ -48,7 +48,7 @@ def _generate_detailed_warnings(profile: dict, engine_result: dict) -> list:
                 "12-24% annual interest."
             ),
             "action_steps": [
-                "Open a liquid fund dedicated to emergencies.",
+                "Keep emergency money in a separate, easy-access account.",
                 (f"Set auto-transfer of up to Rs {min(round(monthly_exp * 0.5), surplus_nonneg):,.0f}/month "
                  "(what your budget allows)." if surplus_nonneg > 0 else gap_note),
                 f"Target Rs {round(monthly_exp * 6):,.0f} over 12 months.",
@@ -367,25 +367,21 @@ def _fallback_response(
     if metrics["emergency_gap"] > 0 and shortfall <= 0:
         priority_actions.append(
             f"Build emergency fund — save Rs {round(metrics['emergency_gap']/12):,.0f}/month "
-            f"in liquid fund until Rs {metrics['emergency_gap']:,.0f} gap is filled"
+            f"in an easy-access savings account until Rs {metrics['emergency_gap']:,.0f} gap is filled"
         )
     if metrics["savings_rate"] < 20 and shortfall <= 0:
         gap = max(0, round(monthly_income * 0.20) - round(monthly_income - profile.get("monthly_expenses", 0)))
         if gap > 0:
             priority_actions.append(f"Increase savings rate to 20% — reduce spending by Rs {gap:,.0f}/month")
-    available = profile.get("available_monthly_contribution")
-    if metrics["investment_rate"] < 15 and available:
-        priority_actions.append(
-            f"Start SIP of up to Rs {available:,.0f}/month (your estimated available amount) in a diversified index fund"
-        )
+    # Investment instructions (SIPs, funds, tax-saving) belong to Portfolio, which gates them on eligible capacity.
     if credit_score is not None and credit_score < 750:
         priority_actions.append("Improve credit score to 750+ — pay full credit card outstanding every month")
 
     if not priority_actions:
         priority_actions = [
             "Continue financial discipline — you are on the right track",
-            "Increase SIP by 10% this year",
-            "Ensure all investments have proper nominees"
+            "Keep your income and spending entries up to date so the figures stay current",
+            "Review the nominee details on your accounts and policies"
         ]
 
     return {

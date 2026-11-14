@@ -211,7 +211,9 @@ def test_debt_balance_and_payment_are_distinct_inputs(client):
     save(client, h, monthly_income=100000, monthly_expenses=40000, existing_savings=240000, existing_debts=500000)
     out = run(client, h, "investment")
     assert out["snapshot"]["contribution_status"] == "unavailable"
-    assert out["results"]["investment"]["total_monthly_investment"] == 0
+    # Unknown contribution is null, not 0 (FR-15: unknown is not zero). Updated because
+    # the old assertion pinned the zero-for-unknown defect.
+    assert out["results"]["investment"]["total_monthly_investment"] is None
     assert "monthly_debt_payment" in out["snapshot"]["missing_inputs"]
     save(client, h, monthly_income=100000, monthly_expenses=40000, existing_savings=240000,
          existing_debts=500000, monthly_debt_payment=10000)
@@ -227,7 +229,9 @@ def test_health_only_run_preserves_other_sections_and_projection_is_not_observed
     save(client, h, monthly_income=150000, monthly_expenses=40000, existing_savings=300000,
          existing_investments=500000)
     full = run(client, h)
-    assert full["results"]["investment"]["projected_corpus_10yr"] > 0
+    # FIN issue 2: a return forecast without validated inputs is withheld.
+    assert full["results"]["investment"]["projected_corpus_10yr"] is None
+    assert full["results"]["investment"]["projection"]["status"] == "unavailable"
     state = client.get("/analysis/state", headers=h).json()
     assert state["portfolio_value"] == 500000                      # the declared amount, never the projection
     health_run = run(client, h, "health")
@@ -236,7 +240,7 @@ def test_health_only_run_preserves_other_sections_and_projection_is_not_observed
     assert last["section_status"]["_meta"]["investment"]["analysis_id"] == full["analysis_id"]
     assert last["section_status"]["_meta"]["health"]["analysis_id"] == health_run["analysis_id"]
     assert client.get("/analysis/state", headers=h).json()["portfolio_value"] == 500000
-    assert full["results"]["investment"]["projection_label"].startswith("Illustrative projection")
+    assert full["results"]["investment"]["projection_label"].startswith("Projection unavailable")
 
 
 def test_latest_per_section_prefers_newer_quick_over_older_full(client):
@@ -273,7 +277,12 @@ def test_total_provider_outage_keeps_verified_facts_and_is_not_plain_success(cli
     assert out["snapshot"]["shortfall_paise"] == 1_000_000
     for name in ("health", "investment", "credit", "optimizer", "simulation", "summary"):
         assert out["section_status"][name]["status"] == "degraded"
-        assert out["section_status"][name]["source"] in ("deterministic_fallback", "deterministic")
+        if name == "simulation":
+            # No provider is called for an unvalidated projection pack.
+            assert out["section_status"][name]["source"] == "unavailable"
+            assert out["results"][name]["projection"]["status"] == "unavailable"
+        else:
+            assert out["section_status"][name]["source"] in ("deterministic_fallback", "deterministic")
     assert out["results"]["summary"]["narrative_source"] == "deterministic_fallback"
     assert "10,000" in out["results"]["summary"]["executive_summary"]
 
@@ -328,7 +337,10 @@ def test_model_cannot_override_sip_plan_or_tax_claims_for_a_deficit(client, monk
 
 def test_named_products_are_generic_unless_explicitly_enabled(client):
     h, _ = user(client)
-    save(client, h, monthly_income=200000, monthly_expenses=40000, existing_savings=240000)
+    # Use an in-scope legacy split; very_high now withholds its crypto plan.
+    # Retain every named-product and affordability assertion below.
+    save(client, h, monthly_income=200000, monthly_expenses=40000, existing_savings=240000,
+         risk_tolerance="high")
     inv = run(client, h, "investment")["results"]["investment"]
     assert inv["monthly_sip_plan"], "an affordable profile still gets a plan"
     text = json.dumps(inv)

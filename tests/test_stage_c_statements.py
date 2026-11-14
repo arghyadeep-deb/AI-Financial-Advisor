@@ -15,6 +15,7 @@ from backend.schemas.statements import AccountCreate, Review, Operation, Split, 
 from backend.workers import queue
 from tests.test_stage_b import signup
 from tests.test_stage_c_platform import auth
+from tests.helpers_statement_receipt import statement_review_receipt
 
 FIXTURES = Path(__file__).parent / 'fixtures' / 'statements'
 
@@ -51,7 +52,8 @@ def setup(db):
 
 
 def publish(db, owner, job, **extra):
-    return ledger.publish(db, owner.id, job.id, Review(**op(job.revision, **extra)))
+    receipt = statement_review_receipt(db, job.id, owner_id=owner.id)
+    return ledger.publish(db, owner.id, job.id, Review(**op(job.revision, **{**receipt, **extra})))
 
 
 def test_migration_model_sync_and_roundtrip(tmp_path):
@@ -82,7 +84,8 @@ def test_exact_import_idempotency_report_and_overlap_reversal(db_engine):
         job = imported(db, owner, account)
         assert job.state == 'needs_review' and job.difference_paise == 0
         assert service.upload(db, owner.id, account.id, load()).id == job.id
-        request = Review(**op(job.revision))
+        receipt = statement_review_receipt(db, job.id, owner_id=owner.id)
+        request = Review(**op(job.revision, **receipt))
         result = ledger.publish(db, owner.id, job.id, request)
         assert ledger.publish(db, owner.id, job.id, request) == result
         assert db.query(LedgerEntry).count() == 2
@@ -211,7 +214,8 @@ def test_statement_api_owner_security_limits_and_revision(client, monkeypatch):
     assert client.post('/statement-imports/' + job['id'] + '/resume', headers=a, json=op(0)).status_code == 409
     current = client.get('/statement-imports/' + job['id'], headers=a).json()
     rows = client.get('/statement-imports/' + job['id'] + '/rows', headers=a).json()
-    invalid = op(current['revision'], decisions=[{'row_id': rows[0]['id'], 'category': 'purchase'}])
+    receipt = statement_review_receipt(client, job['id'], headers=a)
+    invalid = op(current['revision'], **receipt, decisions=[{'row_id': rows[0]['id'], 'category': 'purchase'}])
     assert client.post('/statement-imports/' + job['id'] + '/resume', headers=a, json=invalid).status_code == 422
     assert client.get('/statement-formats', headers=a).json()['max_pages'] == 0
     monkeypatch.setattr(config, 'STATEMENT_MAX_BYTES', 10)

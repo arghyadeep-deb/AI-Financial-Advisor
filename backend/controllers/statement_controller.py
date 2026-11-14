@@ -1,3 +1,4 @@
+from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
 from sqlalchemy.orm import Session
 from backend.core.database import get_db
@@ -14,7 +15,7 @@ router = APIRouter(tags=['Synthetic statements'])
 
 @router.get('/statement-formats')
 def formats(user: User = Depends(get_current_user)):
-    return limits()
+    return {**limits(), 'report_exports': {'supported': ['csv'], 'pdf': 'unavailable'}}
 
 
 @router.post('/statement-accounts', status_code=201)
@@ -53,8 +54,13 @@ async def upload(account_id: str, request: Request, user: User = Depends(get_cur
 
 
 @router.get('/statement-imports')
-def imports(user: User = Depends(get_current_user), db: Session = Depends(get_db), offset: int = Query(0, ge=0)):
-    return [service.describe(j) for j in db.query(StatementImport).filter_by(user_id=user.id).order_by(StatementImport.created_at.desc(), StatementImport.id).offset(offset).limit(100)]
+def imports(user: User = Depends(get_current_user), db: Session = Depends(get_db), offset: int = Query(0, ge=0),
+            account_id: str | None = None):
+    query = db.query(StatementImport).filter_by(user_id=user.id)
+    if account_id is not None:
+        service.owned(db, StatementAccount, user.id, account_id)
+        query = query.filter_by(account_id=account_id)
+    return [service.describe(j) for j in query.order_by(StatementImport.created_at.desc(), StatementImport.id).offset(offset).limit(100)]
 
 
 @router.get('/statement-imports/{import_id}')
@@ -63,13 +69,17 @@ def status(import_id: str, user: User = Depends(get_current_user), db: Session =
 
 
 @router.get('/statement-imports/{import_id}/rows')
-def rows(import_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db), offset: int = Query(0, ge=0)):
+def rows(import_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db),
+         offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=1000)):
     job = service.owned(db, StatementImport, user.id, import_id)
     matches = ledger.candidates(db, user.id, job)
+    source = ledger.source_rows(db, user.id, job.id)
+    digest = ledger.review_digest(job, source)
     return [{'id': r.id, 'source_row': r.ordinal, 'posting_date': r.posting_date, 'amount_paise': r.amount_paise,
              'description': r.description, 'reference': r.reference, 'category': r.category,
-             'classification_source': 'synthetic_user_assertion', 'candidate_entry_ids': matches.get(r.id, [])}
-            for r in ledger.source_rows(db, user.id, job.id)[offset:offset+100]]
+             'classification_source': 'synthetic_user_assertion', 'candidate_entry_ids': matches.get(r.id, []),
+             'review_digest': digest}
+            for r in source[offset:offset+limit]]
 
 
 @router.get('/statement-documents/{document_id}/content')
@@ -139,20 +149,40 @@ def report(payload: ReportCreate, user: User = Depends(get_current_user), db: Se
 
 @router.get('/monthly-reports')
 def report_history(month: str | None = Query(default=None, pattern=r'^\d{4}-(0[1-9]|1[0-2])$'),
-                   offset: int = Query(0, ge=0), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+                   offset: int = Query(0, ge=0), account_ids: list[str] | None = Query(default=None, min_length=1, max_length=50),
+                   user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from backend.models.models import MonthlyReport
     query = db.query(MonthlyReport).filter_by(user_id=user.id)
     if month:
         query = query.filter_by(month=month)
-    return [reports.read(db, user.id, r.id) for r in query.order_by(
-        MonthlyReport.month.desc(), MonthlyReport.created_at.desc(), MonthlyReport.id.desc()).offset(offset).limit(100)]
+    if account_ids is not None:
+        if len(set(account_ids)) != len(account_ids):
+            raise HTTPException(422, 'Repeated account in scope.')
+        for identity in account_ids:
+            service.owned(db, StatementAccount, user.id, identity)
+    query = query.order_by(MonthlyReport.month.desc(), MonthlyReport.created_at.desc(), MonthlyReport.id.desc())
+    if account_ids is None:
+        selected = query.offset(offset).limit(100)
+    else:
+        # Filter before pagination. JSON snapshots are immutable; use the same
+        # exact account set regardless of caller ordering on SQLite and Postgres.
+        from itertools import islice
+        scope = sorted(account_ids)
+        selected = islice((r for r in query.yield_per(100) if sorted(r.snapshot['account_ids']) == scope), offset, offset + 100)
+    return [reports.read(db, user.id, r.id) for r in selected]
 
 
 @router.get('/monthly-reports/{report_id}/transactions')
 def report_evidence(report_id: str, offset: int = Query(0, ge=0), category: str | None = None,
-                    budget_category: str | None = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+                    budget_category: str | None = None, account_id: str | None = None,
+                    user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     report = reports.read(db, user.id, report_id)
     rows = report['snapshot']['sources']
+    if account_id is not None:
+        service.owned(db, StatementAccount, user.id, account_id)
+        if account_id not in report['snapshot']['account_ids']:
+            raise HTTPException(422, 'Account is outside this report scope.')
+        rows = [r for r in rows if r['account_id'] == account_id]
     if category:
         rows = [r for r in rows if any(c['category'] == category for c in r['components'])]
     if budget_category:
@@ -169,4 +199,20 @@ def read_report(report_id: str, user: User = Depends(get_current_user), db: Sess
 @router.get('/monthly-reports/{report_id}/export.csv')
 def export(report_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return Response(reports.export_csv(db, user.id, report_id), media_type='text/csv',
-        headers={'Cache-Control': 'no-store', 'Content-Disposition': 'attachment; filename="monthly-report.csv"'})
+        headers={'Cache-Control': 'no-store', 'Content-Disposition': 'attachment; filename="monthly-report.csv"',
+                 'X-Content-Type-Options': 'nosniff'})
+
+
+@router.get('/monthly-reports/{report_id}/export')
+def export_format(report_id: str, format: Literal['csv', 'pdf'] = 'csv',
+                  user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if format == 'pdf':
+        return Response(reports.export_pdf(db, user.id, report_id), media_type='application/pdf',
+            headers={'Cache-Control': 'no-store', 'Content-Disposition': 'attachment; filename="monthly-report.pdf"',
+                     'X-Content-Type-Options': 'nosniff'})
+    return export(report_id, user, db)
+
+
+@router.get('/monthly-reports/{report_id}/export.pdf')
+def export_pdf(report_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return export_format(report_id, 'pdf', user, db)

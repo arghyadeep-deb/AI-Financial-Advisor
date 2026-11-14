@@ -19,7 +19,18 @@ def me(client):
                                              "full_name": "Chat User", "password": PW}).json()
     h = {"Authorization": f"Bearer {body['access_token']}"}
     assert client.post("/profile", json=DEFICIT, headers=h).status_code == 200
+    # These tests exercise the model path, so the account grants the model_inference choice first.
+    granted = client.post("/privacy/consents", headers=h, json={
+        "purpose": "model_inference", "granted": True, "notice_version": "synthetic-inr-v1"})
+    assert granted.status_code == 201
     return h
+
+
+def grant_model(client, headers):
+    """Record the model_inference choice so the test reaches the model path."""
+    response = client.post("/privacy/consents", headers=headers, json={
+        "purpose": "model_inference", "granted": True, "notice_version": "synthetic-inr-v1"})
+    assert response.status_code == 201
 
 
 def count(client, role=None):
@@ -118,7 +129,117 @@ def test_chat_without_profile_asks_for_one_instead_of_inventing_numbers(client, 
     body = client.post("/auth/signup", json={"email": f"n-{uuid.uuid4().hex[:8]}@example.com",
                                              "full_name": "No Profile", "password": PW}).json()
     h = {"Authorization": f"Bearer {body['access_token']}"}
+    grant_model(client, h)
     seen = {}
     monkeypatch.setattr(cs, "call_llm", lambda **kw: seen.update(kw) or "Please complete your profile.")
     out = client.post("/chat", json={"message": "hi", "client_message_id": uuid.uuid4().hex}, headers=h)
     assert out.status_code == 200 and "missing or incomplete" in seen["system_prompt"]
+
+
+@pytest.mark.parametrize('stream', [False, True])
+@pytest.mark.parametrize('fallback', [False, True])
+def test_figures_used_are_exact_stored_and_replayed(client, me, monkeypatch, stream, fallback):
+    def answer(**kw):
+        if fallback:
+            raise ProviderUnavailable('synthetic outage')
+        return 'Your monthly shortfall is Rs 10,000.'
+    def chunks(**kw):
+        yield answer(**kw)
+    monkeypatch.setattr(cs, 'call_llm', answer)
+    monkeypatch.setattr(cs, 'stream_llm', chunks)
+    path = '/chat/stream' if stream else '/chat'
+    body = {'message': 'Explain my figures', 'client_message_id': uuid.uuid4().hex}
+    response = client.post(path, json=body, headers=me)
+    out = sse(response)[-1] if stream else response.json()
+    figures = out['figures_used']
+    shortfall = next(f for f in figures if f['label'] == 'Monthly shortfall')
+    assert shortfall['value'] == '10000.00'
+    assert shortfall['status'] == 'unverified'  # Declared profile is not bank evidence.
+    assert shortfall['source'] == 'declared_profile'
+    assert all(isinstance(f['value'], str) for f in figures)
+    history = client.get(f"/chat/history/{out['thread_id']}", headers=me).json()
+    assert history['messages'][-1]['figures_used'] == figures
+    assert client.post('/profile', json={**DEFICIT, 'monthly_income': 65000}, headers=me).status_code == 200
+    replay_response = client.post(path, json=body, headers=me)
+    replay = sse(replay_response)[-1] if stream else replay_response.json()
+    assert replay['replayed'] and replay['figures_used'] == figures
+
+
+def test_figures_used_without_snapshot_are_empty(client, monkeypatch):
+    from tests.test_stage_c_platform import auth
+    headers = auth(client)
+    grant_model(client, headers)
+    monkeypatch.setattr(cs, 'call_llm', lambda **kw: 'Please complete your profile.')
+    out = client.post('/chat', json={'message': 'hello'}, headers=headers).json()
+    assert out['figures_used'] == []
+
+
+@pytest.mark.parametrize('stream', [False, True])
+@pytest.mark.parametrize('fallback', [False, True])
+def test_reply_source_survives_reopen_and_replay(client, me, monkeypatch, stream, fallback):
+    def answer(**kw):
+        if fallback:
+            raise ProviderUnavailable('synthetic outage')
+        return 'Reduce spending first.'
+    def chunks(**kw):
+        yield answer(**kw)
+    monkeypatch.setattr(cs, 'call_llm', answer)
+    monkeypatch.setattr(cs, 'stream_llm', chunks)
+    body = {'message': 'help', 'client_message_id': uuid.uuid4().hex}
+    path = '/chat/stream' if stream else '/chat'
+    response = client.post(path, json=body, headers=me)
+    out = sse(response)[-1] if stream else response.json()
+    source = 'rules_only' if fallback else 'ai'
+    assert out['reply_source'] == source
+    for endpoint in [f"/chat/history/{out['thread_id']}", f"/threads/{out['thread_id']}/history",
+                     f"/threads/{out['thread_id']}"]:
+        rows = client.get(endpoint, headers=me).json()['messages']
+        assert rows[-1]['reply_source'] == source
+        assert rows[0]['reply_source'] == 'unknown'
+        assert rows[-1]['figures_used'] == out['figures_used']
+    response = client.post(path, json=body, headers=me)
+    replay = sse(response)[-1] if stream else response.json()
+    assert replay['replayed'] and replay['reply_source'] == source
+
+
+def test_old_message_source_is_unknown_even_with_degraded_status(client, me, monkeypatch):
+    monkeypatch.setattr(cs, 'call_llm', lambda **kw: 'Reduce spending first.')
+    out = client.post('/chat', json={'message': 'help', 'client_message_id': 'old-turn'}, headers=me).json()
+    with client.session_factory() as db:
+        row = db.query(Message).filter_by(role='assistant').one()
+        row.extra_data = {'status': 'degraded'}
+        db.commit()
+    for endpoint in [f"/chat/history/{out['thread_id']}", f"/threads/{out['thread_id']}/history",
+                     f"/threads/{out['thread_id']}"]:
+        row = client.get(endpoint, headers=me).json()['messages'][-1]
+        assert row['reply_source'] == 'unknown' and row['figures_used'] == []
+    replay = client.post('/chat', json={'message': 'help', 'client_message_id': 'old-turn'}, headers=me).json()
+    assert replay['reply_source'] == 'unknown'
+
+
+def test_stream_rejected_answer_persists_rules_only_receipt(client, me, monkeypatch):
+    monkeypatch.setattr(cs, 'stream_llm', lambda **kw: iter(['You have a monthly surplus of Rs 10,000.']))
+    out = sse(client.post('/chat/stream', json={'message': 'help', 'client_message_id': 'rejected-stream'},
+                          headers=me))[-1]
+    assert out['replace'] and out['reply_source'] == 'rules_only'
+    assert next(f for f in out['figures_used'] if f['label'] == 'Monthly shortfall')['value'] == '10000.00'
+    saved = client.get(f"/threads/{out['thread_id']}", headers=me).json()['messages'][-1]
+    assert saved['reply_source'] == 'rules_only' and saved['figures_used'] == out['figures_used']
+
+
+@pytest.mark.parametrize('stream', [False, True])
+def test_ledger_rules_reply_includes_receipt_without_model_call(client, me, monkeypatch, stream):
+    from dataclasses import replace
+    from engines.cashflow import build_snapshot
+    snap = replace(build_snapshot({'income_paise': 4500000, 'expenses_paise': 5500000}, owner_id=1),
+                   coverage='observed_ledger;partial_or_unverified', as_of='2026-01')
+    monkeypatch.setattr(cs.ChatService, '_snapshot', lambda *args: snap)
+    def no_model(**kw):
+        pytest.fail('Ledger rules reply must not call a model')
+    monkeypatch.setattr(cs, 'call_llm', no_model)
+    monkeypatch.setattr(cs, 'stream_llm', no_model)
+    response = client.post('/chat/stream' if stream else '/chat', json={'message': 'help'}, headers=me)
+    out = sse(response)[-1] if stream else response.json()
+    assert out['reply_source'] == 'rules_only'
+    assert next(f for f in out['figures_used'] if f['label'] == 'Monthly shortfall')['value'] == '10000.00'
+    assert client.get(f"/threads/{out['thread_id']}", headers=me).json()['messages'][-1]['figures_used'] == out['figures_used']

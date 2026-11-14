@@ -20,12 +20,16 @@ from __future__ import annotations
 
 import os
 import re
+from decimal import Decimal
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
-from backend.core.money import format_inr, paise_to_float
+from backend.core.money import MoneyError, format_inr, paise_to_decimal, rupees_to_paise
 from engines.cashflow import FinanceSnapshot
+from engines.advice import (contribution_eligibility, incompatible_instruction, constrain_narratives,
+                            constrain_investment_output, projection_availability,
+                            withhold_unsupported_projections, unsupported_projection)
 
-GUARD_VERSION = "guard.v1"
+GUARD_VERSION = "guard.v3"
 
 _AMOUNT = re.compile(
     r"(?:rs\.?|inr|₹)\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(lakhs?|lacs?|crores?|cr|k)?\b", re.I)
@@ -54,15 +58,16 @@ def named_product_violation(text: Any) -> Optional[str]:
 
 # ── helpers ────────────────────────────────────────────────────────────────
 
-def _rupees(paise: Optional[int]) -> Optional[float]:
-    return paise_to_float(paise)
+def _rupees(paise: Optional[int]):
+    value = paise_to_decimal(paise)
+    return None if value is None else int(value) if value == int(value) else format(value, ".2f")
 
 
-def _numeric_leaves(obj: Any) -> Iterable[float]:
+def _numeric_leaves(obj: Any) -> Iterable[Decimal]:
     if isinstance(obj, bool):
         return
-    if isinstance(obj, (int, float)):
-        yield float(obj)
+    if isinstance(obj, (int, float, Decimal)):
+        yield Decimal(str(obj))
     elif isinstance(obj, dict):
         for v in obj.values():
             yield from _numeric_leaves(v)
@@ -73,13 +78,13 @@ def _numeric_leaves(obj: Any) -> Iterable[float]:
 
 def allowed_amounts(snapshot: FinanceSnapshot, deterministic_parts: List[Any],
                     agent_profile: Dict[str, Any]) -> Set[int]:
-    vals: Set[float] = set()
+    vals: Set[Decimal] = set()
     for part in deterministic_parts:
         vals.update(_numeric_leaves(part))
     vals.update(_numeric_leaves(agent_profile))
     for k, v in snapshot.to_dict().items():
         if k.endswith("_paise") and isinstance(v, int):
-            vals.add(v / 100)
+            vals.add(Decimal(v) / 100)
     out: Set[int] = set()
     for v in vals:
         for derived in (v, v / 12, v * 12):
@@ -88,7 +93,7 @@ def allowed_amounts(snapshot: FinanceSnapshot, deterministic_parts: List[Any],
 
 
 def _amount_to_rupees(num: str, unit: Optional[str]) -> int:
-    n = float(num.replace(",", ""))
+    n = Decimal(num.replace(",", ""))
     unit = (unit or "").lower()
     if unit.startswith(("lakh", "lac")):
         n *= 100_000
@@ -112,12 +117,12 @@ def narrative_violation(text: Any, allowed: Set[int], snapshot: FinanceSnapshot,
             continue
         if not any(abs(amt - a) <= 1 for a in allowed):
             return "unsupported_amount"
+    if unsupported_projection(text):
+        return "unsupported_projection"
     if named_product_violation(text):
         return "names_specific_product"
     avail = snapshot.available_contribution_paise
-    if avail in (0, None) and (re.search(
-            r"\b(start|begin|invest|increase)\b[^.\n]{0,40}\bsip\b[^.\n]{0,30}(?:rs\.?|₹)\s*[0-9]", text, re.I)
-            or re.search(r"surplus[^.\n]{0,40}\b(to invest|investable)\b", text, re.I)):
+    if incompatible_instruction(text, contribution_eligibility(snapshot=snapshot)):
         return "recommends_unaffordable_contribution"
     if avail:
         for m in _SIP_AMOUNT.finditer(text):
@@ -132,6 +137,10 @@ def _section_source(name: str, result: Dict[str, Any], errors: Dict[str, Any]) -
     """(status, source, reason) from the signals agents already emit."""
     if name in errors or (isinstance(result, dict) and result.get("error")):
         return "failed", "unavailable", "agent_error"
+    if name == "simulation" and result.get("projection", {}).get("status") in {"unavailable", "gated"}:
+        return "degraded", "unavailable", "projection_inputs_or_validated_assumptions_missing"
+    if name == "optimizer" and result.get("status") == "unavailable":
+        return "degraded", "unavailable", result.get("reason_code")
     if isinstance(result, dict) and (result.get("fallback_used") or result.get("parse_error")
                                      or result.get("llm_error")):
         return "degraded", "deterministic_fallback", "model_unavailable_or_invalid"
@@ -163,25 +172,41 @@ def _generic_instrument(name: str, category: str) -> str:
 
 def _guard_investment(inv: Dict[str, Any], snap: FinanceSnapshot, profile: Dict[str, Any]) -> Dict[str, Any]:
     avail_paise = snap.available_contribution_paise
-    avail = int((avail_paise or 0) // 100)
 
     plan = [dict(p) for p in (inv.get("monthly_sip_plan") or []) if isinstance(p, dict)]
     if not named_products_enabled():
         for p in plan:
             p["instrument"] = _generic_instrument(p.get("instrument", ""), p.get("category", ""))
             p["rationale"] = re.sub(_NAMED, "", str(p.get("rationale", ""))).strip()
-    total = sum(int(p.get("monthly_amount", 0) or 0) for p in plan)
-    if avail <= 0:
-        plan, total = [], 0
-    elif total > avail:                                    # defence in depth; engine already caps
-        scale = avail / total
-        for p in plan:
-            p["monthly_amount"] = int(p.get("monthly_amount", 0) * scale)
-        plan = [p for p in plan if p["monthly_amount"] > 0]
-        total = sum(p["monthly_amount"] for p in plan)
+    # Parse once into integer minor units. Unknown/invalid amounts never become
+    # zero, and fractional paise cannot be published as spendable money.
+    explicit_unknown_total = ("total_monthly_investment" in inv and inv["total_monthly_investment"] is None)
+    unknown_total = explicit_unknown_total
+    try:
+        amounts = [rupees_to_paise(p.get("monthly_amount")) for p in plan]
+    except MoneyError:
+        amounts, unknown_total = [], True
+    if not plan and inv.get("total_monthly_investment") != 0:
+        unknown_total = True
+    total_paise = sum(amounts)
+    if avail_paise is None or explicit_unknown_total or (unknown_total and avail_paise > 0):
+        plan, amounts, total_paise = [], [], None
+    elif avail_paise <= 0:
+        plan, amounts, total_paise = [], [], 0
+    elif total_paise > avail_paise:                         # defence in depth; engine already caps
+        from engines.investment_engine import apportion_rupees
+        # Retain the existing whole-rupee plan boundary for whole-rupee inputs;
+        # paise-valued plans/caps use the same largest-remainder rule in paise.
+        quantum = 100 if avail_paise % 100 == 0 and all(a % 100 == 0 for a in amounts) else 1
+        amounts = [a * quantum for a in apportion_rupees(avail_paise // quantum, amounts)]
+        total_paise = sum(amounts)
+    for p, amount in zip(plan, amounts):
+        p["monthly_amount"] = _rupees(amount)
+    plan = [p for p, amount in zip(plan, amounts) if amount > 0]
 
     inv["monthly_sip_plan"] = plan
-    inv["total_monthly_investment"] = total
+    inv["total_monthly_investment"] = _rupees(total_paise)
+    inv["sip_rounding_rule"] = "Largest remainders; ties use input row order. Integer paise; whole-rupee plans retain their whole-rupee boundary."
     inv["contribution"] = {
         "status": snap.contribution_status,
         "reason": snap.contribution_reason,
@@ -190,7 +215,7 @@ def _guard_investment(inv: Dict[str, Any], snap: FinanceSnapshot, profile: Dict[
         "basis": "estimate_from_declared_profile",
     }
     inv["emergency_fund_status"] = {
-        "current_months": round(snap.savings_paise / snap.expenses_paise, 1) if snap.expenses_paise else None,
+        "current_months": float(round(Decimal(snap.savings_paise) / snap.expenses_paise, 1)) if snap.expenses_paise else None,
         "target_months": 6,
         "gap_amount": _rupees(snap.emergency_gap_paise),
         "action": ("Build emergency fund first" if snap.emergency_gap_paise > 0
@@ -221,14 +246,48 @@ def _guard_investment(inv: Dict[str, Any], snap: FinanceSnapshot, profile: Dict[
             kept.append(x)
             running += amt
     inv["lumpsum_suggestions"] = kept
-    # projections are labelled, never observed balances (FR-004)
-    for k in ("projected_corpus_5yr", "projected_corpus_10yr", "projected_corpus_20yr"):
-        inv.setdefault(k, 0)
-    inv["projection_label"] = "Illustrative projection, not a current balance or a guaranteed return."
-    return inv
+    # Withhold unvalidated projections; unknown is never a zero balance.
+    inv["projection_label"] = "Projection unavailable: explicit inputs and validated assumptions are required."
+    return constrain_investment_output(inv, profile, snapshot=snap)
+
+
+_HEALTH_RESTRICTED = re.compile(
+    r"\b(sips?|index fund|mutual funds?|liquid funds?|elss|nps|ppf|80c|80d|80ccd|tax[- ]sav\w*|tax benefits?)\b", re.I)
+
+
+def _health_action_allowed(text: Any) -> bool:
+    """Health gives no fund, SIP or tax-saving instructions; those are Portfolio decisions, gated separately."""
+    if not isinstance(text, str):
+        return True
+    return not (named_product_violation(text) or _HEALTH_RESTRICTED.search(text))
+
+
+def _scrub_health_actions(h: Dict[str, Any]) -> None:
+    for key in ("priority_actions",):
+        if isinstance(h.get(key), list):
+            kept = [a for a in h[key] if _health_action_allowed(a)]
+            if h[key] and not kept:
+                # Say why nothing is listed instead of showing an empty action list.
+                kept = ["Investing is not shown on this page; Portfolio shows what your monthly position allows."]
+            h[key] = kept
+
+    # Every action list in the health payload (warnings, improvement suggestions, anything added later) is scrubbed.
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if k == "action_steps" and isinstance(v, list):
+                    node[k] = [a for a in v if _health_action_allowed(a)]
+                else:
+                    walk(v)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(h)
 
 
 def _guard_health(h: Dict[str, Any], engine_result: Dict[str, Any], snap: FinanceSnapshot) -> Dict[str, Any]:
+    _scrub_health_actions(h)
     for k in ("overall_score", "grade", "score_basis", "component_scores"):
         if k in engine_result:
             h[k] = engine_result[k]
@@ -288,13 +347,25 @@ def _guard_optimizer(o: Dict[str, Any], snap: FinanceSnapshot) -> Dict[str, Any]
 
 def _guard_credit(c: Dict[str, Any], snap: FinanceSnapshot) -> Dict[str, Any]:
     c["credit_score_status"] = "known" if snap.credit_score is not None else "unknown"
+    from agents.credit_agent import CARD_CALCULATION_VALIDATED, CARD_PUBLICATION_REASON, withheld_reward_estimates
+    if not CARD_CALCULATION_VALIDATED:
+        # Publication contract: named cards, eligibility and savings are cleared whatever the agent returned.
+        # Unknown-spend results keep their own reason; only card-specific text is replaced.
+        c["publication"] = {"status": "withheld", "reason": CARD_PUBLICATION_REASON}
+        c["recommendations"] = []
+        c["reward_estimates"] = withheld_reward_estimates()
+        if c.get("status") != "unavailable":
+            c["strategy_note"] = CARD_PUBLICATION_REASON
     return c
 
 
-def _guard_simulation(s: Dict[str, Any]) -> Dict[str, Any]:
-    s["kind"] = "projection"
-    s["projection_label"] = "Illustrative projections under stated assumptions; not balances or guarantees."
-    return s
+def _guard_simulation(s: Dict[str, Any], profile: Dict[str, Any], snap: FinanceSnapshot) -> Dict[str, Any]:
+    # Legacy trajectories use invented 8/11% rates and templated goal targets.
+    # Withhold the whole claim instead of lending it authority with a label.
+    return {"kind": "projection", "projection": projection_availability(profile),
+            "current_trajectory": None, "optimized_trajectory": None,
+            "difference_10yr": None, "difference_20yr": None, "goal_feasibility": [],
+            "key_insight": contribution_eligibility(snapshot=snap).reason}
 
 
 def deterministic_summary(snap: FinanceSnapshot, inv: Dict[str, Any], health: Dict[str, Any]) -> Dict[str, Any]:
@@ -338,7 +409,7 @@ def _guard_summary(s: Dict[str, Any], snap: FinanceSnapshot, results: Dict[str, 
                    allowed: Set[int], section_notes: Dict[str, Any]) -> Dict[str, Any]:
     health = results.get("health", {})
     inv = results.get("investment", {})
-    reason = None
+    reason = s.get("narrative_rejected")
     texts: List[Any] = [s.get("executive_summary"), s.get("personalized_message")]
     texts += [p.get("action") if isinstance(p, dict) else p for p in (s.get("top_priorities") or [])]
     texts += list(s.get("quick_wins") or [])
@@ -365,12 +436,12 @@ def _guard_summary(s: Dict[str, Any], snap: FinanceSnapshot, results: Dict[str, 
     s["key_numbers"] = {
         "monthly_surplus": _rupees(snap.surplus_paise),
         "monthly_shortfall": _rupees(snap.shortfall_paise),
-        "recommended_sip": inv.get("total_monthly_investment", 0),
+        "recommended_sip": inv.get("total_monthly_investment"),
         "emergency_fund_gap": _rupees(snap.emergency_gap_paise),
         "best_credit_card": (results.get("credit", {}).get("recommendations") or [{}])[0].get("card_name", "")
                             if results.get("credit") else "",
         "annual_tax_saving": None,
-        "projected_corpus_10yr": inv.get("projected_corpus_10yr", 0),
+        "projected_corpus_10yr": inv.get("projected_corpus_10yr"),
     }
     return s
 
@@ -390,6 +461,35 @@ def guard_allocation(canonical: Dict[str, Any], model_output: Any = None) -> Dic
     result["public_eligible"] = allocation_public_eligible()
     result["named_products_eligible"] = named_products_enabled() and result["public_eligible"]
     return result
+
+
+def saved_section_view(name, result, eligibility):
+    """Publication-only copy: never rerun engines or rewrite historical facts."""
+    from copy import deepcopy
+    view = withhold_unsupported_projections(constrain_narratives(deepcopy(result), eligibility))
+    if not isinstance(view, dict):
+        return view
+    if name == "investment":
+        # Reuse the existing investment publication gate, not a new allocation.
+        view = constrain_investment_output(view, {
+            "available_monthly_contribution": (Decimal(eligibility.available_paise) / 100
+                                                if eligibility.available_paise is not None else None),
+            "contribution_reason": eligibility.reason})
+    if not eligibility.eligible:
+        if name == "summary" and isinstance(view.get("key_numbers"), dict):
+            numbers = view["key_numbers"]
+            if eligibility.available_paise is None or numbers.get("recommended_sip", 0) is not None:
+                numbers["recommended_sip"] = 0 if eligibility.available_paise == 0 else None
+        if name == "investment" and eligibility.available_paise is None:
+            view["total_monthly_investment"] = None
+    if name == "simulation":
+        view = {"kind": "projection", "projection": projection_availability({}),
+                "current_trajectory": None, "optimized_trajectory": None,
+                "difference_10yr": None, "difference_20yr": None, "goal_feasibility": [],
+                "key_insight": eligibility.reason}
+    elif name == "summary":
+        view["projection"] = projection_availability({})
+    return view
 
 
 def enforce(results: Dict[str, Any], errors: Dict[str, Any], snapshot: FinanceSnapshot,
@@ -424,18 +524,32 @@ def enforce(results: Dict[str, Any], errors: Dict[str, Any], snapshot: FinanceSn
     if "credit" in results:
         results["credit"] = _guard_credit(results["credit"], snapshot)
     if "simulation" in results:
-        results["simulation"] = _guard_simulation(results["simulation"])
+        results["simulation"] = _guard_simulation(results["simulation"], agent_profile, snapshot)
+        if section_status["simulation"]["status"] != "failed":
+            section_status["simulation"] = {
+                "status": "degraded", "source": "unavailable",
+                "reason": "projection_inputs_or_validated_assumptions_missing"}
 
     if "summary" in results:
         det_parts = [results.get("health", {}), results.get("investment", {}), snapshot.to_dict()]
         allowed = allowed_amounts(snapshot, det_parts, agent_profile)
         notes: Dict[str, Any] = {}
         results["summary"] = _guard_summary(results["summary"], snapshot, results, allowed, notes)
+        results["summary"]["projection"] = projection_availability(agent_profile)
         if notes:
             section_status["summary"]["narrative"] = notes
         if results["summary"].get("narrative_source", "").startswith("deterministic"):
             section_status["summary"]["status"] = "degraded"
             section_status["summary"]["source"] = "deterministic_fallback"
+
+    eligibility = contribution_eligibility(snapshot=snapshot)
+    for name, result in results.items():
+        guarded = withhold_unsupported_projections(constrain_narratives(result, eligibility))
+        if guarded != result:
+            section_status[name].setdefault("narrative", {"narrative_rejected": "publication_constraints"})
+            if section_status[name]["status"] == "complete":
+                section_status[name].update(status="degraded", source="deterministic_fallback")
+        results[name] = guarded
 
     statuses = [v["status"] for v in section_status.values()]
     if not statuses:

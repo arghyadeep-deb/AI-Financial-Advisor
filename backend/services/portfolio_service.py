@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from backend.finance.ledger import atomic, lock_owner
 from backend.core.money import check_paise
 from backend.core.telemetry import traceable
-from backend.models.models import PortfolioRevision
+from backend.models.models import PortfolioRevision, User
 from backend.schemas.portfolio import Holdings, Observation
 from engines.portfolio import Position, metrics, shock
 
@@ -106,7 +106,14 @@ def valuation(db, owner, as_of=None, revision=None):
     day = as_of or today()
     if day > today():
         raise HTTPException(422, 'Future valuation date unsupported.')
-    row = get(db, owner, 'holdings', revision)
+    try:
+        row = get(db, owner, 'holdings', revision)
+    except HTTPException as exc:
+        if exc.status_code != 404 or revision is not None or db.get(User, owner) is None:
+            raise
+        # No declared book is unknown, distinct from confirmed empty inventory.
+        return {'status': 'unavailable', 'total_positions': 0,
+                'observations': [], 'total_value_paise': None}
     if date.fromisoformat(row.data['as_of']) > day:
         raise HTTPException(422, 'Observation postdates requested valuation.')
     return {'holdings_revision': row.revision, **valuation_data(row.data, day)}

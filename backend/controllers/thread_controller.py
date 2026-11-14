@@ -10,6 +10,7 @@ from backend.schemas.schemas import (
     MessageResponse
 )
 from backend.models.models import User, Thread, Message
+from backend.services.chat_service import ChatService
 
 router = APIRouter(prefix="/threads", tags=["Threads"])
 
@@ -108,13 +109,17 @@ def get_history(
         .all()
     )
 
+    service = ChatService(db)
+    snap = service._snapshot(current_user.id)
     return HistoryResponse(
         thread_id = thread_id,
         messages  = [
             MessageResponse(
                 id         = m.id,
                 role       = m.role,
-                content    = m.content,
+                **service.message_view(m, snap),
+                figures_used = m.figures_used,
+                reply_source = m.reply_source,
                 created_at = m.created_at
             )
             for m in messages
@@ -156,6 +161,8 @@ def get_thread_detail(
         .all()
     )
 
+    service = ChatService(db)
+    snap = service._snapshot(current_user.id)
     return {
         "thread_id":  thread.id,
         "title":      thread.title,
@@ -177,7 +184,9 @@ def get_thread_detail(
                         else "AI Advisor"
                     )
                 ),
-                "content":    m.content,
+                **service.message_view(m, snap),
+                "figures_used": m.figures_used,
+                "reply_source": m.reply_source,
                 "created_at": m.created_at
             }
             for m in messages

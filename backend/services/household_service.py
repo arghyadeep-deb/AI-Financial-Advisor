@@ -249,6 +249,26 @@ def enabled():
         raise HTTPException(404, 'Resource not found.')
 
 
+def capability(db, owner, kind=None):
+    """Authenticated capability state: disabled | empty | data.
+
+    ``kind`` limits the check to one inventory ('networth' or 'protection'); None means any household row.
+    Disabled is the same for every user (flag off or production-like), so it reveals nothing about another
+    account. Empty and data are computed from the caller's own rows only.
+    """
+    feature = kind or 'household'
+    if not getattr(config, 'SYNTHETIC_HOUSEHOLDS_ENABLED', False) or config.is_production_like:
+        return {'feature': feature, 'state': 'disabled',
+                'notice': 'This inventory is not available in this build.'}
+    book_query = db.query(HouseholdRevision).filter_by(user_id=owner)
+    if kind:
+        book_query = book_query.filter_by(kind=kind)
+    has_book = book_query.first() is not None
+    has_house = kind in (None, 'networth') and db.query(Household).filter_by(user_id=owner).first() is not None
+    state = 'data' if (has_book or has_house) else 'empty'
+    return {'feature': feature, 'state': state}
+
+
 def latest(db, owner, kind, revision=None):
     query = db.query(HouseholdRevision).filter_by(user_id=owner, kind=kind)
     if revision is not None:

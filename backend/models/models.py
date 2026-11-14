@@ -244,8 +244,20 @@ class Message(Base):
 
     thread = relationship("Thread", back_populates="messages")
 
+    @property
+    def figures_used(self):
+        return (self.extra_data or {}).get('figures_used', [])
+
+    @property
+    def reply_source(self):
+        return (self.extra_data or {}).get('reply_source', 'unknown')
+
+
 class ConsentRecord(Base):
-    """Append-only choices; latest id is authoritative, including withdrawal."""
+    """Append-only choices; latest id is authoritative, including withdrawal.
+
+    No row for a purpose means never_chosen; false is an explicit denial.
+    """
     __tablename__ = "consent_records"
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)

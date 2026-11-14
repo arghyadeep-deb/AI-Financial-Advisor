@@ -13,6 +13,9 @@ def test_environment_cannot_enable_named_advice_with_or_without_profile(client, 
     owner = signup(client)
     if with_profile:
         assert client.post('/profile', headers=owner, json=PROFILE).status_code == 200
+    # The model path needs the model_inference choice; the gate under test is what the model may publish.
+    assert client.post('/privacy/consents', headers=owner, json={
+        'purpose': 'model_inference', 'granted': True, 'notice_version': 'synthetic-inr-v1'}).status_code == 201
     monkeypatch.setenv('NAMED_PRODUCT_RECOMMENDATIONS', 'true')
     monkeypatch.setenv('ALLOCATION_SANDBOX_ENABLED', 'true')
     assert not named_products_enabled()

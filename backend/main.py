@@ -101,11 +101,14 @@ app.include_router(__import__("backend.controllers.pilot_controller", fromlist=[
 app.include_router(__import__("backend.controllers.support_controller", fromlist=["router"]).router)
 
 
-# ── Web UI: plain HTML/CSS/JS served from frontend/static (no build step) ────
+# ── Web UI: the React build (frontend/dist) when present, else the plain files in frontend/static ────
 from fastapi import Request                                # noqa: E402
 from fastapi.staticfiles import StaticFiles               # noqa: E402
 
 _STATIC_DIR = os.path.join(ROOT_DIR, "frontend", "static")
+_DIST_DIR = os.path.join(ROOT_DIR, "frontend", "dist")          # the React build (npm run build in frontend/app)
+if os.path.isfile(os.path.join(_DIST_DIR, "index.html")):
+    _STATIC_DIR = _DIST_DIR
 _UI_CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
            "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 

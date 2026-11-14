@@ -12,7 +12,7 @@ from decimal import Decimal
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException
-from sqlalchemy import update
+from sqlalchemy import null, update
 from sqlalchemy.orm import Session
 
 from backend.core.money import paise_to_float, rupees_to_paise
@@ -38,7 +38,7 @@ class ProfileIncomplete(HTTPException):
         super().__init__(
             status_code=422,
             detail={"code": "profile_incomplete",
-                    "message": "Some saved profile values could not be verified and need to be re-entered.",
+                    "message": "Some profile values are unknown. Provide them before running this calculation.",
                     "fields": fields},
         )
 
@@ -52,8 +52,12 @@ def _paise(value) -> Optional[int]:
 
 
 def needs_reentry(profile: FinancialProfile) -> List[str]:
-    """Required money fields that are unknown (e.g. corrupted legacy values)."""
-    return [field for field, col in MONEY_FIELDS if getattr(profile, col) is None]
+    """Missing inputs required by the legacy aggregate calculation pipeline.
+
+    Credit spending is optional and never blocks cash-flow calculations.
+    """
+    return [field for field, col in MONEY_FIELDS
+            if field != "monthly_credit_spend" and getattr(profile, col) is None]
 
 
 def revision_snapshot(profile: FinancialProfile) -> Dict[str, Any]:
@@ -91,7 +95,8 @@ class ProfileService:
             profile = FinancialProfile(
                 user_id=user_id, revision=1, schema_version=1,
                 credit_score=credit, credit_score_source="user" if credit is not None else None,
-                **plain, **paise_values, **legacy)
+                **plain, **paise_values,
+                **{field: null() if value is None else value for field, value in legacy.items()})
             self.db.add(profile)
             self.db.flush()
             self.db.add(ProfileRevision(user_id=user_id, revision=1, source="user_edit",
@@ -155,8 +160,8 @@ def profile_money(profile: FinancialProfile,
     (Decimal rupees).  Raises ProfileIncomplete when required money is unknown."""
     ov = overrides or {}
     def pick(field: str, col: str):
-        if ov.get(field) is not None:
-            return rupees_to_paise(ov[field])
+        if field in ov:
+            return _paise(ov[field])
         return getattr(profile, col)
 
     income = pick("monthly_income", "monthly_income_paise")
@@ -167,22 +172,26 @@ def profile_money(profile: FinancialProfile,
                               ("existing_savings", savings), ("existing_debts", debts)) if v is None]
     if unknown:      # unknown legacy money is never treated as zero when it drives affordability
         raise ProfileIncomplete(unknown)
-    payment = (rupees_to_paise(ov["monthly_debt_payment"]) if ov.get("monthly_debt_payment") is not None
-               else profile.monthly_debt_payment_paise)
+    payment = pick("monthly_debt_payment", "monthly_debt_payment_paise")
     return {
         "income_paise": income,
         "expenses_paise": expenses,
         "savings_paise": savings,
-        "investments_paise": pick("existing_investments", "existing_investments_paise") or 0,
+        "investments_paise": pick("existing_investments", "existing_investments_paise"),
         "debt_balance_paise": debts,
         "monthly_debt_payment_paise": payment,
-        "credit_spend_paise": pick("monthly_credit_spend", "monthly_credit_spend_paise") or 0,
+        "credit_spend_paise": pick("monthly_credit_spend", "monthly_credit_spend_paise"),
         "credit_score": ov["credit_score"] if "credit_score" in ov else profile.credit_score,
     }
 
 
 def snapshot_for(profile: FinancialProfile, overrides: Optional[Dict[str, Any]] = None) -> FinanceSnapshot:
-    return build_snapshot(profile_money(profile, overrides),
+    money = profile_money(profile, overrides)
+    # cashflow.v1 requires a known aggregate investment balance. Do not feed
+    # its legacy `or 0` fallback a missing value or invent a replacement rule.
+    if money["investments_paise"] is None:
+        raise ProfileIncomplete(["existing_investments"])
+    return build_snapshot(money,
                           owner_id=profile.user_id, profile_revision=profile.revision)
 
 
@@ -234,6 +243,7 @@ def profile_to_response(profile: FinancialProfile) -> Dict[str, Any]:
         "financial_goals": profile.financial_goals or [],
         "credit_score": profile.credit_score, "credit_score_source": profile.credit_score_source,
         "monthly_credit_spend": paise_to_float(profile.monthly_credit_spend_paise),
+        "monthly_credit_spend_paise": profile.monthly_credit_spend_paise,
         "top_spend_categories": profile.top_spend_categories or [],
         "needs_reentry": needs_reentry(profile),
         "created_at": profile.created_at, "updated_at": profile.updated_at,
