@@ -79,6 +79,24 @@ def heartbeat(db, job_id, fence, seconds=30):
     db.commit()
     return count == 1
 
+
+def fail(db, job_id, fence, *, delay_seconds=5):
+    """Fenced bounded retry. No exception payload is persisted or logged.
+
+    A worker process crash instead recovers through lease expiry. Both paths
+    consume the same attempt counter; failure never resets it.
+    """
+    if type(delay_seconds) is not int or not 0 <= delay_seconds <= 300:
+        raise ValueError('Invalid retry delay')
+    now = utcnow()
+    from sqlalchemy import case
+    count = db.execute(update(WorkItem).where(WorkItem.id == job_id,
+        WorkItem.fence == fence, WorkItem.state == 'running', WorkItem.lease_until > now).values(
+            state=case((WorkItem.attempts >= MAX_ATTEMPTS, 'dead_letter'), else_='queued'),
+            lease_until=None, available_at=now + timedelta(seconds=delay_seconds))).rowcount
+    db.commit()
+    return count == 1
+
 def sweep_exhausted(db):
     now = utcnow()
     count = db.execute(update(WorkItem).where(WorkItem.state == "running",

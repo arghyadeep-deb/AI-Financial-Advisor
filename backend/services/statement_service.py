@@ -33,6 +33,8 @@ ERROR_MESSAGES = {
     'empty_statement': 'No transaction rows were found. Supply at least one valid posted row and upload again.',
     'invalid_statement': 'The statement could not be parsed. Check UTF-8 CSV structure, dates and exact amounts with at most two decimals, then upload again.',
     'scanner_unavailable': 'The safety check is unavailable. Nothing was published. Reprocess when the safety check is available.',
+    'scanner_timeout': 'The safety check exceeded its time limit. Nothing was published. Try a smaller supported file.',
+    'quarantined_scan': 'The safety check rejected the file. Nothing was published. Supply a safe replacement file.',
     'parser_timeout': 'Statement processing exceeded the time limit. Nothing was published. Try a smaller supported file.',
     'parser_output_limit': 'Statement processing exceeded its output limit. Nothing was published. Try a smaller supported file.',
     'parser_failure': 'Statement processing failed. Nothing was published. Check the supported layout before reprocessing or replacing the file.',
@@ -90,7 +92,7 @@ def upload(db, owner, account_id, content):
     lock_owner(db, owner, bump=False)
     # Expiry is not erasure: count expired/held bytes until cleanup removed them.
     stored = sum(d.size for d in db.query(StatementDocument).filter_by(user_id=owner)
-                 if storage.path(owner, d.storage_key).exists())
+                 if storage.exists(owner, d.storage_key))
     if stored + len(content) > config.SOURCE_STORAGE_LIMIT_BYTES:
         raise HTTPException(429, 'Source storage limit reached.', headers={'Retry-After': '86400'})
     reserve(db, owner, 'uploads', 1, config.UPLOAD_DAILY_LIMIT)
@@ -127,7 +129,7 @@ def read_document(db, owner, document_id):
     return configured_storage().get(owner, row.storage_key)
 
 
-def process_claimed(db, work_id, fence, *, scanner_available=True):
+def process_claimed(db, work_id, fence, *, scanner_available=True, scanner=None):
     """Parse outside DB transaction, then fenced atomic stage/checkpoint publication."""
     from backend.workers.parser_runtime import extract
     work = db.get(WorkItem, work_id)
@@ -140,7 +142,10 @@ def process_claimed(db, work_id, fence, *, scanner_available=True):
         return
     try:
         content = read_document(db, owner, job.document_id)
-        result = extract(content, scanner_available=scanner_available)
+        options = {'scanner_available': scanner_available}
+        if scanner is not None:
+            options['scanner'] = scanner
+        result = extract(content, **options)
     except (HTTPException, ValueError, OSError):
         result = {'ok': False, 'error_code': 'source_unavailable'}
     db.rollback()  # no open read transaction across publication lock
