@@ -1,4 +1,4 @@
-"""Structured manual historical tax inputs. Document parsing is not implemented."""
+"""Structured offline tax inputs and bounded synthetic JSON parser contract."""
 from typing import Literal
 from pydantic import Field, StrictBool, StrictInt
 from backend.schemas.statements import Contract, Operation
@@ -6,6 +6,7 @@ from backend.schemas.planning import Money
 
 
 class TaxSource(Contract):
+    evidence_sha256: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
     source_id: str = Field(pattern=r'^[A-Za-z0-9_-]{1,64}$')
     layout: Literal['manual-salary-v1', 'synthetic-salary-v1']
     identity_ref: str = Field(pattern=r'^fictional-[A-Za-z0-9_-]{1,40}$')
@@ -48,3 +49,7 @@ class ReviewWrite(Operation):
 
 class DraftWrite(Operation):
     pass
+
+
+class ParsedCaseWrite(Operation):
+    document_json: str = Field(min_length=1, max_length=32000)

@@ -5,7 +5,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 from backend.core.money import check_paise
 
-ROOT = Path(__file__).resolve().parents[2] / 'knowledge_base/tax'
+ROOT = Path(__file__).resolve().parents[2] / 'tests/fixtures/tax/legacy-unverified'
 # Release pins use LF bytes, irrespective of the host checkout convention.
 PINNED = {'old': 'dd7fc0fb78de0e9747282380102a0311834674704c73991f2614a22ff07145e1', 'new': '88f10b97af7c08662ff58a043f27a925c5375b585e1e1492a3f19ff924b33842'}  # filled with the released data-file digests below
 
@@ -27,6 +27,9 @@ class HistoricalPack(BaseModel):
 
 
 def packs():
+    from backend.core.config import config
+    if config.APP_ENV != 'test':
+        raise ValueError('Retired unverified packs are regression fixtures only')
     result = {}
     for regime, digest in PINNED.items():
         raw = (ROOT / f'ay2025-26-{regime}-h2.json').read_bytes().replace(b'\r\n', b'\n')

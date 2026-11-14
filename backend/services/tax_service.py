@@ -11,6 +11,17 @@ from backend.models.models import TaxRevision
 from backend.schemas.tax import TaxInputs
 from backend.core.limits import reserve
 from engines.tax import comparison
+from engines.tax import rule_pack
+
+
+def offline_surface():
+    """No tax result or archived evidence is exposed outside the test harness.
+
+    Historical regression APIs remain executable by the existing isolated tests.
+    TAX_SANDBOX_ENABLED alone cannot open development/staging/production access.
+    """
+    if config.APP_ENV != 'test':
+        raise HTTPException(404, 'Tax release gate closed; official scope and independent review required.')
 
 
 def today():
@@ -18,6 +29,7 @@ def today():
 
 
 def gate():
+    offline_surface()
     if not config.TAX_SANDBOX_ENABLED or config.APP_ENV not in {'test', 'development'}:
         raise HTTPException(404, 'Tax sandbox unavailable.')
 
@@ -34,6 +46,7 @@ def latest(db, owner, case_id, kind, required=True):
 
 
 def case_at(db, owner, case_id, revision=None):
+    offline_surface()
     q = query(db, owner, case_id, 'case')
     if revision is not None:
         q = q.filter_by(revision=revision)
@@ -44,6 +57,7 @@ def case_at(db, owner, case_id, revision=None):
 
 
 def owned(db, owner, identity, kind):
+    offline_surface()
     row = db.query(TaxRevision).filter_by(user_id=owner, id=identity, kind=kind).first()
     if row is None:
         raise HTTPException(404, 'Tax resource not found.')
@@ -131,11 +145,13 @@ def draft(db, owner, case_id, payload):
     expect(case, payload.expected_revision)
     reviewed = latest(db, owner, case_id, 'review', False)
     try:
-        result = comparison.compare(TaxInputs.model_validate(case.data['inputs']),
+        inputs = TaxInputs.model_validate(case.data['inputs'])
+        calculator = rule_pack.compare_reviewed if inputs.financial_year.startswith('SAMPLE-') else comparison.compare
+        result = calculator(inputs,
             reviewed.data if reviewed else None, revision=case.revision, as_of=today())
     except (ValueError, OSError):
         return {'status': 'needs_review', 'reasons': ['historical_pack_unavailable'], 'persisted': False}
-    if result['status'] != 'historical_draft':
+    if result['status'] not in {'historical_draft', 'synthetic_sample'}:
         return {**result, 'persisted': False}
     before = latest(db, owner, case_id, 'draft', False)
     saved = store(db, owner, case_id, 'draft', before.revision + 1 if before else 1, request,
@@ -155,8 +171,15 @@ def read_draft(db, owner, identity):
     if not reviewed or reviewed.id != row.data['review_id']:
         reasons.append('review_revision_changed')
     try:
-        pair = comparison.packs()
-        from engines.tax.historical import pack_digest
+        if row.data.get('non_official'):
+            pair = {'sample': rule_pack.synthetic_pack()}
+            from engines.tax.sample_packs import pack_digest
+            p = pair['sample']
+            if not p.effective <= today() < p.expires:
+                reasons.append('rule_pack_not_current')
+        else:
+            pair = comparison.packs()
+            from engines.tax.historical import pack_digest
         if {k: pack_digest(p) for k, p in pair.items()} != row.data['pack_vector']:
             reasons.append('rule_pack_changed')
     except (ValueError, OSError):
@@ -179,7 +202,8 @@ def export(db, owner, identity, *, pdf=False):
         db.commit()
         return content
     snapshot = json.dumps(draft['data'], sort_keys=True, separators=(',', ':'), ensure_ascii=False)
-    result = {'format': 'historical-tax-review-pack-v2', 'label': comparison.LABEL,
+    result = {'format': 'tax-review-pack-v3' if draft['data'].get('non_official') else 'historical-tax-review-pack-v2',
+        'label': draft['data'].get('label', comparison.LABEL),
         'official_acknowledgment': False, **draft,
         'snapshot_sha256': sha256(snapshot.encode('utf-8')).hexdigest()}
     db.commit()

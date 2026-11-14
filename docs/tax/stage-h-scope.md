@@ -1,3 +1,5 @@
+> RETIRED 2026-11-15: archival unverified regression context only. Superseded by scope-matrix.md and source-register.md. No scope, official pack or public result is approved. All tax routes refuse non-test environments.
+
 # Stage H synthetic scope (D04 awaiting owner approval)
 
 One individual resident, one employer, salary only, FY2024-25 / AY2025-26.
