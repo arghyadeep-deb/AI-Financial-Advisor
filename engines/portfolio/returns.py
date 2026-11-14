@@ -5,6 +5,35 @@ from fractions import Fraction
 from backend.core.money import check_paise
 
 
+def compare_benchmark(portfolio_flows, benchmark_flows, *, currency, benchmark_currency,
+                      source_id, source_version, corporate_actions_supported):
+    """Compare conventional ACT/365 XIRR on identical external cash schedules.
+
+    Final positive flows are explicit terminal valuations, not contributions.
+    No market data, cost basis or benchmark units are inferred by this contract.
+    """
+    unavailable = {'status': 'unavailable', 'excess_annual_rate': None,
+                   'method': 'matched-cash-flow ACT/365 XIRR.v1'}
+    if currency != 'INR' or benchmark_currency != currency:
+        return {**unavailable, 'reason': 'currency_mismatch_or_unsupported'}
+    if not source_id or type(source_version) is not int or source_version < 1:
+        return {**unavailable, 'reason': 'dated_versioned_benchmark_source_required'}
+    if (len(portfolio_flows) < 2 or len(portfolio_flows) != len(benchmark_flows)
+        or tuple(d for d, _ in portfolio_flows) != tuple(d for d, _ in benchmark_flows)
+        or tuple(portfolio_flows[:-1]) != tuple(benchmark_flows[:-1])):
+        return {**unavailable, 'reason': 'comparable_dates_and_external_flows_required'}
+    actual = xirr(tuple(portfolio_flows), corporate_actions_supported=corporate_actions_supported)
+    benchmark = xirr(tuple(benchmark_flows), corporate_actions_supported=corporate_actions_supported)
+    if actual['status'] != 'calculated' or benchmark['status'] != 'calculated':
+        return {**unavailable, 'reason': 'return_evidence_unavailable',
+                'portfolio': actual, 'benchmark': benchmark}
+    return {'status': 'calculated', 'method': unavailable['method'], 'currency': currency,
+        'source_id': source_id, 'source_version': source_version,
+        'start_date': portfolio_flows[0][0].isoformat(), 'end_date': portfolio_flows[-1][0].isoformat(),
+        'portfolio': actual, 'benchmark': benchmark,
+        'excess_annual_rate': str(Decimal(actual['annual_rate']) - Decimal(benchmark['annual_rate']))}
+
+
 def xirr(flows: tuple[tuple[date, int], ...], *, corporate_actions_supported: bool) -> dict:
     """ACT/365 annual return, conventional one-outflow schedule only.
 

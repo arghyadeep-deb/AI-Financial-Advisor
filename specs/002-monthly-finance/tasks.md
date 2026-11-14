@@ -2,6 +2,8 @@
 
 Prerequisites are 001, [spec](spec.md), [plan](plan.md), [contract](contracts/import-and-report.md), and [data model](data-model.md).
 
+Finance backend verification completed 2026-11-15: **1476 passed, 10 skipped** with the full command in [finance progress](../progress-finance.md). Backend evidence below is executed evidence; UI tasks and T215/T220 release gates remain open. T216/T217/T218 evidence is unchanged.
+
 ## Setup
 
 - [ ] T201 Confirm one pilot bank layout and CSV schema. Add synthetic fixtures for supported, duplicate, mismatch, unsupported, and overlapping cases under `tests/fixtures/statements/`.
@@ -16,21 +18,28 @@ Prerequisites are 001, [spec](spec.md), [plan](plan.md), [contract](contracts/im
 
 ## US2 Resolve ambiguity
 
-- [ ] T207 [US2] Implement exact reconciliation, overlap matching, revision-safe review and idempotent resume in `backend/finance/ledger.py` and `agents/monthly_finance_graph.py`.
+- [x] T207 [US2] Implement exact reconciliation, overlap matching, revision-safe review and idempotent resume in `backend/finance/ledger.py` and `agents/monthly_finance_graph.py`.
+  - Evidence: 2026-11-14, R1 in `../progress-finance.md` (175 passed): `tests/test_stage_c_statements.py::test_exact_import_idempotency_report_and_overlap_reversal`, `::test_failed_reconciliation_never_publishes`, `::test_distinct_rows_overlap_review_and_splits`; `tests/api/test_statements_reports_contract.py::test_confirmation_refuses_changed_rows_since_review`, `::test_stale_review_and_changed_idempotency_payload_cannot_overwrite_api`.
 - [x] T208 [US2] Implement import status and review UI under `frontend/`. Display balance differences and source references. Test restart and cross-user denial.
-- [ ] T209 [US2] Add verified transfer, card repayment, and refund links in `backend/finance/ledger.py`. Test distinct repeated amounts, one-sided coverage and ambiguous candidates.
+- [x] T209 [US2] Add verified transfer, card repayment, and refund links in `backend/finance/ledger.py`. Test distinct repeated amounts, one-sided coverage and ambiguous candidates.
+  - Evidence: 2026-11-14, R1 (175 passed): `tests/test_stage_c_security.py::test_confirmed_links_partial_refunds_and_one_sided_scope`, `::test_FIN03_card_purchase_and_settlement_not_double_spent`; `tests/test_stage_c_statements.py::test_distinct_rows_overlap_review_and_splits`, `::test_distinct_stable_references_preserve_repeated_amounts`.
 
 ## US3 Publish and inspect
 
 - [x] T210 [US3] Implement transactional commit and reversal in `backend/finance/ledger.py`.
 - [ ] T211 [US3] Implement immutable report, evidence drill-down, PDF/CSV export and stale states in `backend/services/monthly_report_service.py` and `frontend/`.
+  - Evidence: Backend/API complete 2026-11-14: R1 (175 passed), `tests/api/test_monthly_report_pdf.py`, `tests/api/test_statements_reports_contract.py`; R3 (8 passed), `tests/api/test_finance_metric_evidence.py::test_metric_evidence_exact_deficit_and_tenant_scope`. UI evidence remains open; exact contract in `../progress-finance.md` under Frontend needed.
 - [ ] T212 [US3] Surface canonical current facts in Dashboard, Reports and Chat. Verify the deficit fixture end to end.
+  - Evidence: Backend/API complete 2026-11-14: R1 (175 passed), `tests/test_stage_d.py::test_dashboard_chat_ledger_deficit_even_if_profile_positive`; R3 (8 passed), `tests/api/test_finance_metric_evidence.py`. UI/browser evidence remains open; see `../progress-finance.md`.
 
 ## US4 Explain and release
 
-- [ ] T213 [US4] Add merchant category suggestions and factual narration with a deterministic fallback in `agents/monthly_finance_graph.py`.
-- [ ] T214 [US4] Add offline parser, reconciliation, tenant, failure and privacy evals under `evals/` and `tests/`. Optional sanitized LangSmith experiment follows the offline suite.
+- [x] T213 [US4] Add merchant category suggestions and factual narration with a deterministic fallback in `agents/monthly_finance_graph.py`.
+  - Evidence: 2026-11-14, R1 (175 passed), `tests/test_stage_d.py::test_merchant_suggestions_are_owned_confirmed_and_never_authoritative`; R2 (154 passed), `tests/finance/test_monthly_explanation.py`, `tests/evals/test_monthly_finance.py::test_injection_failure_factuality_and_minimal_context`. Default has no model/provider; optional selector is mocked and may only order referenced facts.
+- [x] T214 [US4] Add offline parser, reconciliation, tenant, failure and privacy evals under `evals/` and `tests/`. Optional sanitized LangSmith experiment follows the offline suite.
+  - Evidence: 2026-11-14, R2 (154 passed), `tests/evals/test_monthly_finance.py`, `tests/finance/test_monthly_explanation.py`; R3 (8 passed), `tests/api/test_finance_metric_evidence.py`. Corpus/results: `evals/monthly_finance.py`, `evals/results/finance-2026-11-14.json`. Synthetic regression only; real-bank held-out and optional provider experiments not claimed.
 - [ ] T215 Run the [walkthrough](quickstart.md) and [review checklist](../review-checklist.md). Record operational limits and restore evidence before any real-data pilot.
+  - Evidence: Prepared only 2026-11-14 in `docs/releases/finance-readiness-2026-11-14.md` and `../progress-finance.md`; no sign-off. Actual deployment restore/operations, browser/pilot and accountable owner decisions remain required.
 
 ## Detailed implementation and verification
 
@@ -48,11 +57,11 @@ Prerequisites are 001, [spec](spec.md), [plan](plan.md), [contract](contracts/im
 
 - [ ] **T219** Integrate core budgets and explicit card scope. Location: `frontend/, backend/services/`.
   - Done when: Budget edits have revisions; unsupported cards show support status; US4 has real budget/confirmed bill inputs.
-  - Evidence: pending implementation and independent verification.
+  - Evidence: Backend/API complete 2026-11-14, R1 (175 passed): `tests/test_stage_d.py::test_budget_500_overspend_revisions_frozen_report_split_and_copy`, `::test_recurring_candidates_variable_annual_false_positives`, `::test_settlement_partial_duplicate_paused_reversal_and_evidence_correction`; `tests/api/test_statements_reports_contract.py::test_pdf_export_supported_import_unsupported_and_gate_stays_off`. UI evidence remains open; see `../progress-finance.md` under Frontend needed.
 
 - [ ] **T220** Run full real-data pilot readiness gate. Location: `tests/integration/, docs/releases/`.
   - Done when: 008 deletion, 009 restore/limits and 010 user journey evidence complete before enabling real uploads.
-  - Evidence: pending implementation and independent verification.
+  - Evidence: Prepared only 2026-11-14 in `docs/releases/finance-readiness-2026-11-14.md`; R1 includes `tests/test_stage_c_security.py::test_restore_drill_replays_suppression_for_ledger_sources_and_exports`. Synthetic restore is not deployment sign-off; gate remains blocked as detailed in `../progress-finance.md`.
 
 See [requirement-to-task acceptance mapping](acceptance.md) for complete planned coverage and evidence requirements.
 

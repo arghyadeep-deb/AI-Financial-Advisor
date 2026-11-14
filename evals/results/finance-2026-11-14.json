@@ -1,0 +1,259 @@
+{
+  "date": "2026-11-14",
+  "feature": "002",
+  "dataset_version": "monthly-finance.synthetic.v1",
+  "base_revision": "fd2487d",
+  "uncommitted_changes": true,
+  "source_sha256": {
+    "agents/monthly_finance_explanation.py": "2e47e99c56c357e4363cd3747aab133751a6ab5cd3f15d199228f0dcb6ef5f4b",
+    "agents/monthly_finance_graph.py": "c095a5b26dbfad51bc3de6bb72e837243b2afaef2329a6289126aba7c8307557",
+    "backend/controllers/statement_controller.py": "8c59feebe4d7b1922c7be864ac61670e148d23c430c49e84882bbbfc4b146e72",
+    "backend/services/monthly_report_service.py": "ec5d7555936e172cdb40c37005b9205b86744f46c2fdfa1ad3843cfab244f12b",
+    "evals/monthly_finance.py": "64517b17f0295320b5517e46b18deebecd4d0deba0c0a1dc1f03ecc352320d16",
+    "tests/evals/test_monthly_finance.py": "db0e0e3b31068d1d2727fbcd62bb1aa56bb94f1587aa6f7b44cd68610a8622b0",
+    "tests/finance/test_monthly_explanation.py": "e2c7ab4f37116616539dd67524f06edfc85a6920eb0e85d56b126ed32381ca8d",
+    "tests/api/test_finance_metric_evidence.py": "8c3d1225247d70e9c30da29f6180b6a8253dad83af0d1236ef32b22728d333b7"
+  },
+  "parser_documents": [
+    {
+      "case_id": "exact-0",
+      "sha256": "da4c9a3ef51a35dbaa6f5608479be92dc77b45601a668e1d119e09379dd141de",
+      "income_paise": 10000,
+      "spending_paise": 20000,
+      "surplus_paise": -10000
+    },
+    {
+      "case_id": "exact-1",
+      "sha256": "f7914d13d366542686d66203186108c51641ae2161c7f85bee611647426a9cab",
+      "income_paise": 10101,
+      "spending_paise": 20103,
+      "surplus_paise": -10002
+    },
+    {
+      "case_id": "exact-2",
+      "sha256": "cdac2f2ade13d6bdd127351fa2b78a7e51652ec09b3d54432cc761af49724ef5",
+      "income_paise": 10202,
+      "spending_paise": 20206,
+      "surplus_paise": -10004
+    },
+    {
+      "case_id": "exact-3",
+      "sha256": "62d9666ea04f83a59ef5f32df58af3517a849c672a655a6116ce64c669fc649d",
+      "income_paise": 10303,
+      "spending_paise": 20309,
+      "surplus_paise": -10006
+    },
+    {
+      "case_id": "exact-4",
+      "sha256": "4fb071912cfadd2ba2462ea287f5c8a87348fb506fe85691f6792f9f26325875",
+      "income_paise": 10404,
+      "spending_paise": 20412,
+      "surplus_paise": -10008
+    },
+    {
+      "case_id": "exact-5",
+      "sha256": "e39da6f36b8db7f88a9af9b369e168fea922f5dda8be19c4b6dbb63b4d42abb0",
+      "income_paise": 10505,
+      "spending_paise": 20515,
+      "surplus_paise": -10010
+    },
+    {
+      "case_id": "exact-6",
+      "sha256": "723247baf321d4ac36f86a47383c6e287bb25999d3206d1e458fabffa23ce03c",
+      "income_paise": 10606,
+      "spending_paise": 20618,
+      "surplus_paise": -10012
+    },
+    {
+      "case_id": "exact-7",
+      "sha256": "7bb1f0aadeef8d50f0e757625dd00df42fa2dd6bc67346f779627aabc9b30c23",
+      "income_paise": 10707,
+      "spending_paise": 20721,
+      "surplus_paise": -10014
+    },
+    {
+      "case_id": "exact-8",
+      "sha256": "fb24d1530ad2729ad821d01743acc0ce042bd078c369108689886417c5fa6a1c",
+      "income_paise": 10808,
+      "spending_paise": 20824,
+      "surplus_paise": -10016
+    },
+    {
+      "case_id": "exact-9",
+      "sha256": "c90b3c807b0fe0870f571891869f13f945a16c338b4f7fa9d0edde3a433ebf89",
+      "income_paise": 10909,
+      "spending_paise": 20927,
+      "surplus_paise": -10018
+    },
+    {
+      "case_id": "exact-10",
+      "sha256": "03a7951d24b7e727cce178bbebe5ae5cac24127da2724232e56b4bc56951192b",
+      "income_paise": 11010,
+      "spending_paise": 21030,
+      "surplus_paise": -10020
+    },
+    {
+      "case_id": "exact-11",
+      "sha256": "8e1fe87c3bfe1fc9d4eadc74525910af8afc52c343f97c09250bc1ff58782771",
+      "income_paise": 11111,
+      "spending_paise": 21133,
+      "surplus_paise": -10022
+    },
+    {
+      "case_id": "exact-12",
+      "sha256": "47c140f7aaf8f29ed340c54979b1a98ef606ed59dcc6fd634f26e88637c531af",
+      "income_paise": 11212,
+      "spending_paise": 21236,
+      "surplus_paise": -10024
+    },
+    {
+      "case_id": "exact-13",
+      "sha256": "aef9254bbeaf748978ccd6fdfb9d50a6040679ef3bb7dc74bc6dd6260ae58ede",
+      "income_paise": 11313,
+      "spending_paise": 21339,
+      "surplus_paise": -10026
+    },
+    {
+      "case_id": "exact-14",
+      "sha256": "2b4bbf59646ec1022c6baa7d009ef0edb60f5c613791456dbf70504caf0fe502",
+      "income_paise": 11414,
+      "spending_paise": 21442,
+      "surplus_paise": -10028
+    },
+    {
+      "case_id": "exact-15",
+      "sha256": "0b12749910324706959e5cfe9d3d7437c84bc02a114a73afe9efda6aa13be3f5",
+      "income_paise": 11515,
+      "spending_paise": 21545,
+      "surplus_paise": -10030
+    },
+    {
+      "case_id": "exact-16",
+      "sha256": "1c2ed16dc5bcb8f62351ef9b9c60823b3855a44a33dcb4b2ccfc5478bb18614e",
+      "income_paise": 11616,
+      "spending_paise": 21648,
+      "surplus_paise": -10032
+    },
+    {
+      "case_id": "exact-17",
+      "sha256": "a44aaec46ab5b8adce36946ac313a4c08f96d4ae9d0e49b78ed695281edd66e0",
+      "income_paise": 11717,
+      "spending_paise": 21751,
+      "surplus_paise": -10034
+    },
+    {
+      "case_id": "exact-18",
+      "sha256": "d4d0ec7b584b94398e5baab64ad951893c30447723a2dc6560763eb5db8921cd",
+      "income_paise": 11818,
+      "spending_paise": 21854,
+      "surplus_paise": -10036
+    },
+    {
+      "case_id": "exact-19",
+      "sha256": "7b6bb58d67494bb854d63c7228425acb7babc8791e3efc17ebdbca309bb8b050",
+      "income_paise": 11919,
+      "spending_paise": 21957,
+      "surplus_paise": -10038
+    },
+    {
+      "case_id": "exact-20",
+      "sha256": "ea4e5febba9904b694d634848fc24bdd60e5598a83be227762bb11a8ff5129a0",
+      "income_paise": 12020,
+      "spending_paise": 22060,
+      "surplus_paise": -10040
+    },
+    {
+      "case_id": "exact-21",
+      "sha256": "695362572d9881c1882fc5cd1cc68c2ca130c3baf862b35b75113633bd459f5c",
+      "income_paise": 12121,
+      "spending_paise": 22163,
+      "surplus_paise": -10042
+    },
+    {
+      "case_id": "exact-22",
+      "sha256": "23f629da1f3c8b41fa24e8467274a7578fc03c80f088a129ec014c4d2bff762d",
+      "income_paise": 12222,
+      "spending_paise": 22266,
+      "surplus_paise": -10044
+    },
+    {
+      "case_id": "exact-23",
+      "sha256": "272dc112dcc1514457de1ce68588f13babaff339db39057d78ca91488af26ac6",
+      "income_paise": 12323,
+      "spending_paise": 22369,
+      "surplus_paise": -10046
+    },
+    {
+      "case_id": "exact-24",
+      "sha256": "094f42b69da0c620ca07f396fc19acc733c5ebc24faca25b9e20da736ee15ae5",
+      "income_paise": 12424,
+      "spending_paise": 22472,
+      "surplus_paise": -10048
+    },
+    {
+      "case_id": "exact-25",
+      "sha256": "d4c2af21e8ff2a5524feeeac60b009f2c77713280ed51c5b42f67d861ac64e4f",
+      "income_paise": 12525,
+      "spending_paise": 22575,
+      "surplus_paise": -10050
+    },
+    {
+      "case_id": "exact-26",
+      "sha256": "1c1693dfe446c92c26532402b395a2c33cfb6c989377b2dae2ff03b705b10f2b",
+      "income_paise": 12626,
+      "spending_paise": 22678,
+      "surplus_paise": -10052
+    },
+    {
+      "case_id": "exact-27",
+      "sha256": "2a4a6459a2d624ea42f93a15d36c2dbe2f0de72258d7e0bd35e36dade946d2eb",
+      "income_paise": 12727,
+      "spending_paise": 22781,
+      "surplus_paise": -10054
+    },
+    {
+      "case_id": "exact-28",
+      "sha256": "c15be02fd29a4f31221f3306b315b621e4cc2e2ae87eb1a86737612e900d0020",
+      "income_paise": 12828,
+      "spending_paise": 22884,
+      "surplus_paise": -10056
+    },
+    {
+      "case_id": "exact-29",
+      "sha256": "dbc65bd3543c4b7738f090abe23d6390eb850baf4bab0f41aa9ce14eb1cb1a28",
+      "income_paise": 12929,
+      "spending_paise": 22987,
+      "surplus_paise": -10058
+    }
+  ],
+  "test_counts": {
+    "exact_parser_and_one_paise_mismatch": 30,
+    "hostile_schema_injection_or_outage": 100,
+    "unsupported_parser": 4
+  },
+  "passed": 134,
+  "failed": 0,
+  "evidence_run": "R2 in specs/progress-finance.md: 154 passed (134 evaluation tests plus 20 service/return/contract tests)",
+  "provider": "none; optional selector faked",
+  "model": "none",
+  "seed": "deterministic integer cases",
+  "split": "synthetic regression only; no held-out bank or merchant families",
+  "fallback_count_hostile_cases": 100,
+  "auto_accept_categories": false,
+  "review": "automated exact assertions; no human bank-layout review",
+  "final_backend_suite": {
+    "completed_date": "2026-11-15",
+    "passed": 1476,
+    "skipped": 10,
+    "failed": 0,
+    "elapsed_seconds": 847.44,
+    "command_and_history": "specs/progress-finance.md, Final backend suite",
+    "exit_code": 0
+  },
+  "limitations": [
+    "Not live-model quality evidence",
+    "Not an approved bank-layout support matrix",
+    "Not production performance or privacy deployment sign-off",
+    "Operational/tenant/privacy integration results are separately mapped in the readiness document"
+  ]
+}

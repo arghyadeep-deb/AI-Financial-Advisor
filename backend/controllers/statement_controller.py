@@ -15,7 +15,7 @@ router = APIRouter(tags=['Synthetic statements'])
 
 @router.get('/statement-formats')
 def formats(user: User = Depends(get_current_user)):
-    return {**limits(), 'report_exports': {'supported': ['csv'], 'pdf': 'unavailable'}}
+    return {**limits(), 'report_exports': {'supported': ['csv', 'pdf'], 'pdf': 'current_finalized_snapshot_only'}}
 
 
 @router.post('/statement-accounts', status_code=201)
@@ -174,10 +174,15 @@ def report_history(month: str | None = Query(default=None, pattern=r'^\d{4}-(0[1
 
 @router.get('/monthly-reports/{report_id}/transactions')
 def report_evidence(report_id: str, offset: int = Query(0, ge=0), category: str | None = None,
-                    budget_category: str | None = None, account_id: str | None = None,
+                    budget_category: str | None = None, account_id: str | None = None, metric: str | None = None,
                     user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     report = reports.read(db, user.id, report_id)
     rows = report['snapshot']['sources']
+    if metric is not None:
+        if metric not in report['snapshot']['metrics'] or not metric.endswith('_paise'):
+            raise HTTPException(422, 'Unknown monetary report metric.')
+        if category is not None or budget_category is not None or account_id is not None:
+            raise HTTPException(422, 'Metric evidence uses the complete snapshot scope; remove row filters.')
     if account_id is not None:
         service.owned(db, StatementAccount, user.id, account_id)
         if account_id not in report['snapshot']['account_ids']:
@@ -188,6 +193,12 @@ def report_evidence(report_id: str, offset: int = Query(0, ge=0), category: str 
     if budget_category:
         rows = [r for r in rows if any(c.get('budget_category') == budget_category for c in r['components'])]
     return {'report_id': report_id, 'stale': report['stale'], 'sources': rows[offset:offset+100],
+            'total_sources': len(rows), 'next_offset': offset+100 if offset+100 < len(rows) else None,
+            'metric': None if metric is None else {'id': metric,
+                'value_paise': report['snapshot']['metrics'][metric],
+                'evidence_scope': 'complete_snapshot', 'rule_version': report['rule_version']},
+            'links': report['snapshot'].get('links', []),
+            'out_of_scope_link_ids': report['snapshot'].get('out_of_scope_link_ids', []),
             'restatement': report['snapshot'].get('restatement')}
 
 

@@ -136,6 +136,8 @@ def create(db, owner, payload):
             for key in ('income_paise', 'spending_paise', 'recognized_surplus_paise')} if comparable else {}}
     included_ids = {e.id for e in entries}
     snapshot['out_of_scope_link_ids'] = [l.id for l in links if (l.left_id in included_ids) != (l.right_id in included_ids)]
+    from agents.monthly_finance_explanation import explain
+    snapshot.update(explain(snapshot))
     # Recheck entire vector before insertion. Locking serializes concurrent account writes.
     if current != vector(db, owner):
         raise HTTPException(409, 'Sources changed during report calculation.')
