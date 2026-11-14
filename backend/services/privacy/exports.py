@@ -24,6 +24,11 @@ def create(db, user, password):
     storage = configured_storage()
     identity = str(uuid4())
     try:
+        # Reauthentication commits its throttle transaction. Reacquire the owner
+        # guard before creating any new object/row: deletion may have finished
+        # while the snapshot was being assembled. Hold through delivery commit.
+        from backend.finance.ledger import lock_owner
+        lock_owner(db, user.id, bump=False)
         reserve(db, user.id, 'exports', 1, config.EXPORT_DAILY_LIMIT)
         storage.put(user.id, identity, content)
         row = PrivacyRequest(id=identity, user_id=user.id, kind='export', state='ready', storage_key=identity,

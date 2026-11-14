@@ -166,10 +166,8 @@ def resume_delete(db, owner, journal):
         raise ValueError('Suppression required')
     validate_coverage()
     user = db.get(User, owner)
-    if not user:
-        journal.event(owner, 'live_complete')
-        return
-    user.is_active = False
+    if user:
+        user.is_active = False
     if owner in journal.held_owners():
         AuthService(db).revoke_user_sessions(owner, 'deletion_hold')
         db.commit()
@@ -179,9 +177,10 @@ def resume_delete(db, owner, journal):
         journal.event(owner, 'purging')
         for store in _registry.values():
             store.purge(db, owner)
-        user.email = 'deleted-' + str(owner) + '@invalid.example'
-        user.full_name = 'Deleted account'
-        user.hashed_password = '!deleted'
+        if user:
+            user.email = 'deleted-' + str(owner) + '@invalid.example'
+            user.full_name = 'Deleted account'
+            user.hashed_password = '!deleted'
         db.commit()
         journal.event(owner, 'live_complete')
     except Exception:

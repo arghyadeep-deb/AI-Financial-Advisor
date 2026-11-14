@@ -5,7 +5,7 @@ in the caller transaction and must never commit or send external requests.
 """
 from dataclasses import dataclass
 from typing import Callable
-from sqlalchemy import inspect
+from sqlalchemy import inspect, MetaData, Table, select
 from backend.models.models import Base
 
 @dataclass(frozen=True)
@@ -35,14 +35,33 @@ def validate_coverage():
     if missing:
         raise RuntimeError("Unregistered stores: " + ",".join(sorted(missing)))
 
-def inventory():
+def inventory(db=None):
+    # Reflection includes rollback-only columns intentionally absent from ORM
+    # models, so the privacy inventory does not silently omit legacy data.
+    def fields(name):
+        if db is not None:
+            return [{'name': c['name'], 'type': str(c['type']), 'nullable': c['nullable']}
+                    for c in inspect(db.connection()).get_columns(name)]
+        return [{'name': c.name, 'type': str(c.type), 'nullable': c.nullable}
+                for c in Base.metadata.tables[name].columns]
     return [{"store": s.name, "tables": sorted(s.tables), "purpose": s.purpose,
-             "retention": s.retention} for s in _registry.values()]
+             "retention": s.retention,
+             "processor": "local application; no external transmission authorized",
+             "location": "configured business DB" if s.name != 'private_objects' else 'PRIVATE_STORAGE_ROOT',
+             "access": "authenticated owner; restricted internal hooks",
+             "fields": {name: fields(name)
+                        for name in sorted(s.tables) if name in Base.metadata.tables}}
+            for s in _registry.values()]
 
 def register_database_store(name, models, purpose, before_purge=None):
     def export(db, owner):
-        return {m.__tablename__: [{c.name: getattr(row, c.name) for c in inspect(m).columns
-                if c.name not in {"token_hash"}} for row in db.query(m).filter(m.user_id == owner)] for m in models}
+        result = {}
+        for model in models:
+            table = Table(model.__tablename__, MetaData(), autoload_with=db.connection())
+            columns = [c for c in table.columns if c.name not in {'token_hash'}]
+            result[table.name] = [dict(row) for row in db.execute(
+                select(*columns).where(table.c.user_id == owner)).mappings()]
+        return result
     def purge(db, owner):
         if before_purge:
             before_purge(db, owner)
@@ -63,7 +82,27 @@ register_owned_store(OwnedStore('mfa', frozenset({'mfa_credentials', 'mfa_challe
     'optional account MFA; authentication secrets/hashes never exported',
     'pending setup 10 minutes; challenges 5 minutes; enrolled until disable or account purge'))
 register_database_store("finance", [Analysis, ProfileRevision, FinancialState, FinancialProfile], "deterministic advice")
-register_database_store("chat", [Message, Thread], "conversation history")
+def _chat_scope(owner):
+    from sqlalchemy import and_, or_, select
+    return or_(Message.user_id == owner, and_(Message.user_id.is_(None),
+        Message.thread_id.in_(select(Thread.id).where(Thread.user_id == owner))))
+
+
+def _export_chat(db, owner):
+    return {model.__tablename__: [{c.name: getattr(row, c.name) for c in inspect(model).columns}
+            for row in db.query(model).filter(scope)]
+            for model, scope in ((Message, _chat_scope(owner)), (Thread, Thread.user_id == owner))}
+
+
+def _purge_chat(db, owner):
+    # Legacy messages can have no user_id, but still belong to an owned thread.
+    db.query(Message).filter(_chat_scope(owner)).delete(synchronize_session=False)
+    db.query(Thread).filter_by(user_id=owner).delete(synchronize_session=False)
+
+
+register_owned_store(OwnedStore('chat', frozenset({'messages', 'threads'}),
+    _export_chat, _purge_chat, 'conversation history including legacy thread-owned messages',
+    'synthetic-only; production retention pending D03'))
 register_database_store("consent", [ConsentRecord], "processing choices")
 from backend.models.models import WorkItem, NotificationPreference, DeliveryAttempt
 from backend.models.models import MailMessage
@@ -149,6 +188,45 @@ def _purge_export_files(db, owner):
 
 register_database_store('privacy_requests', [PrivacyRequest], 'short-lived private export delivery',
                         before_purge=_purge_export_files)
+
+
+def _export_private_objects(db, owner):
+    """Original retained sources, including explicit unavailable/expired states.
+
+    Export files are derived delivery copies and are not recursively exported.
+    Orphan uploads have no accepted source record; purge still removes them.
+    """
+    import base64
+    from backend.models.models import utcnow
+    from backend.finance.storage import configured_storage
+    result = []
+    for document in db.query(StatementDocument).filter_by(user_id=owner):
+        item = {'document_id': document.id, 'encoding': 'base64'}
+        if document.expires_at <= utcnow():
+            item['state'] = 'expired'
+        else:
+            try:
+                item.update(state='available', content=base64.b64encode(
+                    configured_storage().get(owner, document.storage_key)).decode('ascii'))
+            except FileNotFoundError:
+                item['state'] = 'unavailable'
+        result.append(item)
+    return {'sources': result}
+
+
+def _purge_private_objects(db, owner):
+    from backend.core.config import config
+    from backend.finance.storage import configured_storage
+    # Empty installations do not need keys, but a configured store must fail
+    # closed if keys are unavailable. This also covers objects without DB rows.
+    if config.PRIVATE_STORAGE_ROOT:
+        configured_storage().purge_owner(owner)
+
+
+register_owned_store(OwnedStore('private_objects', frozenset({'private_object_storage'}),
+    _export_private_objects, _purge_private_objects,
+    'retained original statement sources and short-lived export delivery copies',
+    'source/export configuration; orphan objects purged on deletion; D03 pending'))
 
 # Explicitly nonpersonal: deleting an owner must not reset the global spend cap.
 register_owned_store(OwnedStore('operations', frozenset({'operational_counters'}),

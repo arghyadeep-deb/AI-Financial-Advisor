@@ -21,7 +21,7 @@ def backup(source, destination):
             raise ValueError('Backup integrity failure')
 
 def restore(source, destination, journal):
-    if Path(destination).resolve() == journal.path:
+    if journal.path in {Path(source).resolve(), Path(destination).resolve()}:
         raise ValueError('Journal must be outside restore set')
     backup(source, destination)
     engine = create_engine('sqlite:///' + Path(destination).resolve().as_posix())
