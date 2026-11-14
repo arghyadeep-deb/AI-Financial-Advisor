@@ -44,6 +44,8 @@ Run from the `ui2` worktree with the parent `.venv`.
 | `node --test tests/frontend/nothing_to_invest.test.mjs` | 58 passed (after fixing a real gap: unknown-amount dashboards showed saved steps). |
 | `tests/web` first full run in this pass | 168 passed, 16 failed. Causes: tests tied to old copy and to the old Plan layout; a real draft-loss bug on Plan tab switch (fixed); an inline style attribute in the allocation bar (replaced by SVG). |
 | `tests/web` after updating tests and fixes | 184 passed in 11 min 11 s on the final build. |
+| `tests/web` on the merged branch (research, tax, ops2 included) | 197 passed in 11 min 41 s. Then portfolio details and monthly drill-down were added; those test files plus accessibility re-ran green (35 and 24 passed). |
+| Backend `tests --ignore=tests/web` on the merged branch | Passed (exit 0, no failures). |
 | Chrome extension on the running build | Earlier in this work: landing, and a signed-in sweep of all 16 routes in both themes (desktop). Not repeated for this pass's new screens. |
 | Phone widths | Chrome cannot shrink below about 500 px, so phone captures use Playwright at 390 px. 320 px comes from the overflow test only. |
 
@@ -68,3 +70,13 @@ Screenshots (390 px unless noted) in `docs/halo-screenshots/`: `credit_cardFixtu
 ## Process notes
 
 No parallel workers were used; everything ran in one session on Sonnet 5.5. Server: `http://127.0.0.1:8800/app/` serves `frontend/dist`, rebuilt after each batch.
+
+## Final status, 2026-11-15
+
+Built: all Halo routes, credit evidence form, monthly budget and metric drill-down, portfolio per-holding details.
+
+Deliberately not built: allocation-scenario screen (T0705, public recommendation gate closed) and the tax screens (T403/T405/T409, tax API closed by design). Both need an owner decision to open.
+
+Still needs the owner: real bank layout and a redacted sample statement (T201/T205), partner/product approvals (T505/T506), adapter/OCR choice (T1404/T1405), usability and locale sessions (T1006), pilot sign-off (T215/T220), deployment target and budgets, privacy and service terms, tax scope sign-off, licensed research/card data, card artwork.
+
+Codex lanes research, tax and ops2 stopped at a usage limit (resets Nov 16, 12:45 PM); their partial work is merged and tested, remaining items are listed in `specs/progress-{research,tax,ops2}.md`.
