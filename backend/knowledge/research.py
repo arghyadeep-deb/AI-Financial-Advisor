@@ -30,12 +30,8 @@ def ratio(numerator: ResearchFact, denominator: ResearchFact) -> Decimal | None:
 
 
 def discounted_scenario(cashflows: tuple[int, ...], discount: Decimal) -> dict:
-    if not discount.is_finite() or discount <= 0 or any(type(c) is not int for c in cashflows):
-        raise ValueError("positive finite discount and integer paise required")
-    value = sum((Decimal(c) / (1 + discount) ** t for t, c in enumerate(cashflows, 1)), Decimal(0))
-    return {"kind": "assumption_scenario", "value_paise_unrounded": value,
-            "discount": discount, "rule_version": "research.v1",
-            "limitation": "User assumptions; no terminal value or target price"}
+    from engines.research import discounted_cashflows
+    return discounted_cashflows(cashflows, discount)
 
 
 class DisabledMarketAdapter:

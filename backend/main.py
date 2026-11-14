@@ -93,6 +93,7 @@ app.include_router(__import__("backend.controllers.platform_controller", fromlis
 app.include_router(__import__("backend.controllers.statement_controller", fromlist=["router"]).router)
 app.include_router(__import__("backend.controllers.planning_controller", fromlist=["router"]).router)
 app.include_router(__import__("backend.controllers.education_controller", fromlist=["router"]).router)
+app.include_router(__import__("backend.controllers.research_controller", fromlist=["router"]).router)
 app.include_router(__import__("backend.controllers.portfolio_controller", fromlist=["router"]).router)
 app.include_router(__import__("backend.controllers.tax_controller", fromlist=["router"]).router)
 app.include_router(__import__("backend.controllers.household_controller", fromlist=["router"]).router)

@@ -20,6 +20,7 @@ class SourceVersion(BaseModel):
     url: HttpUrl
     jurisdiction: Literal["IN"]
     licence: str = Field(min_length=1)
+    licence_status: Literal["unreviewed", "permitted", "prohibited"] = "unreviewed"
     reviewer: str = Field(min_length=1)
     approved: bool = False
     published: date
@@ -68,13 +69,15 @@ class Registry:
         newest version never resurrects an older approved version.
         """
         return tuple(sorted((v for v in self._latest() if v.owner_id is None and
-            v.approved and v.url.scheme == 'https' and v.url.host in self._hosts and v.topic == topic),
+            v.approved and v.licence_status == 'permitted' and v.url.scheme == 'https' and v.url.host in self._hosts and v.topic == topic),
             key=lambda v: v.source_id))
 
     @traceable(name="knowledge.retrieve")
     def retrieve(self, topic: str, *, owner_id: int, as_of: date) -> tuple[SourceVersion, ...]:
+        if type(owner_id) is not int or owner_id <= 0:
+            raise ValueError("authenticated positive owner required")
         return tuple(v for v in self._latest() if (
-            v.approved and v.url.scheme == "https" and v.url.host in self._hosts
+            v.approved and v.licence_status == 'permitted' and v.url.scheme == "https" and v.url.host in self._hosts
             and v.owner_id in (None, owner_id) and v.topic == topic
             and v.published <= as_of and v.fetched <= as_of
             and v.effective <= as_of < v.expires))

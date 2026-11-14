@@ -11,9 +11,8 @@ GLOSSARY = {
 
 
 def educate(topic: str, registry: Registry, *, owner_id: int, as_of: date):
-    evidence = registry.retrieve(topic, owner_id=owner_id, as_of=as_of)
-    if topic not in GLOSSARY or not evidence:
+    from rag.grounded import grounded_claim
+    if topic not in GLOSSARY:
         return {"status": "unavailable", "reason": "No current reviewed education evidence"}
-    return {"status": "complete", "kind": "generic_education", "text": GLOSSARY[topic],
-            "citations": [{"source_id": v.source_id, "version": v.version,
-                           "hash": v.content_hash, "url": str(v.url)} for v in evidence]}
+    return dict(grounded_claim(topic, GLOSSARY[topic], registry, owner_id=owner_id, as_of=as_of),
+                kind="generic_education")
