@@ -44,7 +44,7 @@ def test_partial_valuation_sources_and_concentration(page, live_url, tracker):
 @pytest.mark.parametrize('status', [404, 503])
 def test_portfolio_unavailable_notice(page, live_url, status):
     signup(page, live_url)
-    page.route('**/portfolio/valuation', lambda route: route.fulfill(status=status, json={'detail': 'Unavailable'}))
+    page.route('**/portfolio/valuation*', lambda route: route.fulfill(status=status, json={'detail': 'Unavailable'}))
     page.get_by_text('More areas', exact=True).click()
     page.get_by_role('link', name='Investment portfolio', exact=True).click()
     expect(page.get_by_text('This feature is not available yet, or the resource is missing or not shared with you.', exact=True)).to_be_visible()

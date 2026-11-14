@@ -136,7 +136,7 @@ function ObservedHoldings() {
 
   useEffect(() => {
     let live = true;
-    void api("/portfolio/valuation").then((r) => {
+    void api("/portfolio/valuation?details=true").then((r) => {
       if (!live) return;
       if (r.ok) setV(r.data); else setFail({ status: r.status, error: r.error });
       setReady(true);
@@ -170,6 +170,7 @@ function ObservedHoldings() {
           <StatBlock size="md" label="Priced so far" value={pz(v.known_subtotal_paise)} note={`${v.priced_positions} of ${v.total_positions} holdings priced`} />
           <StatBlock size="md" label="As of" value={formatDate(v.as_of)} note={v.stale ? "Out of date" : "Dated valuation"} />
         </div>
+        {v.superseded ? <Banner kind="warn" lead="A newer list of holdings exists.">This valuation is for an older revision. Reload to see the latest one.</Banner> : null}
         {v.status !== "complete" ? <p className="pf-obs-rule">A total appears only when every holding has a dated price. A missing price is never counted as zero.</p> : null}
         {classes.length && known ? (
           <div className="pf-alloc" role="group" aria-label="Priced value by asset class">
@@ -190,6 +191,7 @@ function ObservedHoldings() {
             // Engine observation ids enumerate open positions only. Never recompute finance in the browser.
             const missing = !p.closed && (v.missing_price_observations || []).includes(String(openIndex));
             if (!p.closed) openIndex++;
+            const pv = (v.position_valuations || []).find((x: any) => x.instrument_id === p.instrument_id && x.account_ref === p.account_ref);
             return (
               <details key={i} className="pf-obs-item">
                 <summary>{p.instrument_id} • {p.account_ref}</summary>
@@ -197,6 +199,7 @@ function ObservedHoldings() {
                   <p>Holding: {p.units} units • currency: {p.currency} • observed: {formatDate(p.observation_date)} • closed: {String(p.closed)}</p>
                   <p>Quote status: {p.closed ? "closed" : missing ? "unavailable" : "available at valuation date"} • portfolio valuation status: {v.status}</p>
                   <p>Unit price: {pz(p.price_paise)} • price date: {p.price_date ? formatDate(p.price_date) : "unknown"} • source: {p.price_source ?? "unknown"} • version: {p.price_version ?? "unknown"} • expires: {p.price_expires ? formatDate(p.price_expires) : "unknown"}</p>
+                  {pv ? <p>This holding's value: {pv.value_paise === null || pv.value_paise === undefined ? "unknown" : pz(pv.value_paise)}{pv.missing_inputs?.length ? " • missing: " + pv.missing_inputs.join(", ").replace(/_/g, " ") : ""}</p> : null}
                   <p>Cost basis: {pz(p.cost_basis_paise)} • issuer: {p.issuer_id ?? "unknown"} • asset class: {p.asset_class ?? "unknown"}</p>
                 </div>
               </details>
