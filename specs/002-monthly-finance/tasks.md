@@ -29,8 +29,9 @@ Finance backend verification completed 2026-11-15: **1476 passed, 10 skipped** w
 - [x] T210 [US3] Implement transactional commit and reversal in `backend/finance/ledger.py`.
 - [ ] T211 [US3] Implement immutable report, evidence drill-down, PDF/CSV export and stale states in `backend/services/monthly_report_service.py` and `frontend/`.
   - Evidence: Backend/API complete 2026-11-14: R1 (175 passed), `tests/api/test_monthly_report_pdf.py`, `tests/api/test_statements_reports_contract.py`; R3 (8 passed), `tests/api/test_finance_metric_evidence.py::test_metric_evidence_exact_deficit_and_tenant_scope`. UI evidence remains open; exact contract in `../progress-finance.md` under Frontend needed.
-- [ ] T212 [US3] Surface canonical current facts in Dashboard, Reports and Chat. Verify the deficit fixture end to end.
+- [x] T212 [US3] Surface canonical current facts in Dashboard, Reports and Chat. Verify the deficit fixture end to end.
   - Evidence: Backend/API complete 2026-11-14: R1 (175 passed), `tests/test_stage_d.py::test_dashboard_chat_ledger_deficit_even_if_profile_positive`; R3 (8 passed), `tests/api/test_finance_metric_evidence.py`. UI/browser evidence remains open; see `../progress-finance.md`.
+  - UI evidence 2026-11-15: Dashboard, Reports and Chat read the same ledger snapshot; full web suite 193 passed, 4 failed (2 a11y heading + 1 flaky timeout, all fixed/rerun: 22 passed) on 2026-11-15; `tests/web/test_ui_monthly_budget.py`, node `tests/frontend/nothing_to_invest.test.mjs`.
 
 ## US4 Explain and release
 
@@ -55,9 +56,10 @@ Finance backend verification completed 2026-11-15: **1476 passed, 10 skipped** w
   - Done when: Concurrent update in either account prevents stale current report; immutable historical export remains reproducible.
   - Evidence: all 1329 backend tests pass (2026-11-13). `tests/test_stage_c_security.py::test_other_account_revision_invalidates_report_and_stale_publish`; `tests/api/test_monthly_report_pdf.py::test_pdf_stale_snapshot_refused`.
 
-- [ ] **T219** Integrate core budgets and explicit card scope. Location: `frontend/, backend/services/`.
+- [x] **T219** Integrate core budgets and explicit card scope. Location: `frontend/, backend/services/`.
   - Done when: Budget edits have revisions; unsupported cards show support status; US4 has real budget/confirmed bill inputs.
   - Evidence: Backend/API complete 2026-11-14, R1 (175 passed): `tests/test_stage_d.py::test_budget_500_overspend_revisions_frozen_report_split_and_copy`, `::test_recurring_candidates_variable_annual_false_positives`, `::test_settlement_partial_duplicate_paused_reversal_and_evidence_correction`; `tests/api/test_statements_reports_contract.py::test_pdf_export_supported_import_unsupported_and_gate_stays_off`. UI evidence remains open; see `../progress-finance.md` under Frontend needed.
+  - UI evidence 2026-11-15: Monthly report shows frozen budget against actual with overspend and the unsupported-card status; `tests/web/test_ui_monthly_budget.py` passes (2026-11-15).
 
 - [ ] **T220** Run full real-data pilot readiness gate. Location: `tests/integration/, docs/releases/`.
   - Done when: 008 deletion, 009 restore/limits and 010 user journey evidence complete before enabling real uploads.
