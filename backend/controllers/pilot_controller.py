@@ -12,6 +12,7 @@ from backend.finance.importers import mapped
 from backend.integrations.credit_bureau import get_adapter
 from backend.models.models import ManualCreditEntry, StatementAccount, User
 from backend.services import statement_service as service
+from backend.services.credit import CreditEntry, describe as _describe, details as credit_details
 
 router = APIRouter(tags=['Free pilot'])
 CREDIT_STALE_DAYS = 90
@@ -63,31 +64,13 @@ def mapped_upload(account_id: str, payload: MappedUpload, user: User = Depends(g
     return service.describe(service.upload(db, user.id, account.id, mapped.to_canonical(account.token, result)))
 
 
-class CreditEntry(BaseModel):
-    model_config = ConfigDict(extra='forbid')
-    score: StrictInt | None = Field(default=None, ge=300, le=900)   # None = unknown, stays unknown
-    bureau_label: str | None = Field(default=None, min_length=1, max_length=40)
-    as_of: date
-
-
-def _describe(entry):
-    if entry is None:
-        return {'status': 'unknown', 'score': None, 'as_of': None, 'source': None}
-    age = (date.today() - entry.as_of.date()).days
-    status = 'unknown' if entry.score is None else 'stale' if age > CREDIT_STALE_DAYS else 'current'
-    note = 'User-reported and unverified.'
-    if status == 'stale':
-        note += ' Older than %d days; please update it.' % CREDIT_STALE_DAYS
-    return {'id': entry.id, 'status': status, 'score': entry.score, 'bureau_label': entry.bureau_label,
-            'as_of': entry.as_of.date().isoformat(), 'age_days': age, 'source': entry.source, 'note': note}
-
-
 @router.post('/credit/manual', status_code=201)
 def credit_add(payload: CreditEntry, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if payload.as_of > date.today():
         raise HTTPException(422, 'The as-of date cannot be in the future.')
     row = ManualCreditEntry(id=str(uuid4()), user_id=user.id, score=payload.score, bureau_label=payload.bureau_label,
-                            as_of=datetime.combine(payload.as_of, datetime.min.time()), source='user_reported')
+                            as_of=datetime.combine(payload.as_of, datetime.min.time()), source='user_reported',
+                            details=credit_details(payload))
     db.add(row)
     db.commit()
     return _describe(row)

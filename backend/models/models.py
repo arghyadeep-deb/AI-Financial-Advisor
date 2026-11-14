@@ -587,6 +587,7 @@ class ManualCreditEntry(Base):
     bureau_label = Column(String(40), nullable=True)  # free text label, not a verified bureau
     as_of = Column(DateTime, nullable=False)
     source = Column(String(20), nullable=False, default='user_reported')
+    details = Column(JSON, nullable=True)  # dated manual evidence; legacy rows remain unknown
     created_at = Column(DateTime, nullable=False, default=utcnow)
 
 

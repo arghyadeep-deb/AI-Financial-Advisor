@@ -2,9 +2,9 @@
 
 **Planning backlog only.** Build prerequisites and pilot subsets follow [implementation order](../implementation-order.md). Read [spec](spec.md) and [plan](plan.md). Use dependency stages, not numerical task order. A task may cover several requirements; the implementation handoff must complete the requirement-to-test matrix for all requirements.
 
-- [ ] **T1001** Create screen/state inventory and flows. Location: `docs/ux/`. Requirements: F010-FR01, F010-FR02.
+- [x] **T1001** Create screen/state inventory and flows. Location: `docs/ux/`. Requirements: F010-FR01, F010-FR02.
   - Done when: Every enabled feature maps to a screen and all failure/stale states.
-  - Evidence: implementation revision, automated results and applicable browser/operational record; currently pending.
+  - Evidence: 2026-11-14, `docs/ux/screen-state-inventory.md` reviewed against registered backend routes: every enabled/preview domain, common failure/stale/conflict states and core/shared/support flows. Backend acceptance in runs A/B recorded in `../progress-planning-alloc.md`; documentation completion does not claim frontend/browser completion.
 
 - [x] **T1002** Build onboarding and isolated demo. Location: `frontend/`. Requirements: F010-FR01, F010-FR04.
   - Done when: Demo cannot mix with real account; supported formats and privacy visible before upload.
@@ -24,6 +24,6 @@
 
 - [ ] **T1006** Run usability and locale acceptance. Location: `docs/ux/ and evals/ux/`. Requirements: F010-FR04, F010-FR06.
   - Done when: Record real completion results; Hindi/Hinglish release requires amount/evidence parity fixtures.
-  - Evidence: implementation revision, automated results and applicable browser/operational record; currently pending.
+  - Evidence: 2026-11-14, protocol and synthetic reference cases prepared in `docs/ux/planning-alloc-acceptance.md`, `evals/ux/locale-parity-v1.json`. BLOCKED on actual novice completion observations and human locale review; no invented results. T1004 frontend work and exact dependencies in `../progress-planning-alloc.md`.
 
 See [requirement-to-task acceptance mapping](acceptance.md) for complete planned coverage and evidence requirements.
