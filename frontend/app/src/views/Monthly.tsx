@@ -89,12 +89,58 @@ function Entries({ report }: { report: any }) {
   );
 }
 
+const METRIC_LABEL: Record<string, string> = { income_paise: "Money in", spending_paise: "Money out", recognized_surplus_paise: "Left over" };
+
+/** The entries behind one total, fetched page by page from the saved report. Signed amounts are shown as recorded. */
+function MetricEvidence({ report }: { report: any }) {
+  const metrics = Object.keys(METRIC_LABEL).filter((k) => typeof report.snapshot.metrics?.[k] === "number");
+  const [metric, setMetric] = useState(metrics[0] || "");
+  const [rows, setRows] = useState<any[]>([]);
+  const [next, setNext] = useState<number | null>(null);
+  const [total, setTotal] = useState<number | null>(null);
+  const [meta, setMeta] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const live = useIsMounted();
+  async function load(offset: number) {
+    setBusy(true); setErr(null);
+    const r = await api(`/monthly-reports/${report.id}/transactions?metric=${encodeURIComponent(metric)}&offset=${offset}`);
+    if (!live.current) return;
+    setBusy(false);
+    if (!r.ok) { setErr(r.error || "These entries could not be loaded. Please try again."); return; }
+    setRows(offset === 0 ? r.data.sources : [...rows, ...r.data.sources]);
+    setNext(r.data.next_offset ?? null); setTotal(r.data.total_sources ?? null); setMeta(r.data);
+  }
+  if (!metrics.length) return null;
+  return (
+    <div className="mn-stack">
+      <div className="mn-grid">
+        <Field label="Which total?" id="mr-ev-metric"><Select value={metric} onChange={(e) => { setMetric(e.target.value); setRows([]); setMeta(null); setNext(null); setErr(null); }} options={metrics.map((k) => ({ value: k, label: METRIC_LABEL[k] }))} /></Field>
+      </div>
+      <div className="mn-actions"><Button onClick={() => void load(0)} disabled={busy}>{busy && !rows.length ? "Loading…" : "Show the entries behind this total"}</Button></div>
+      <div aria-live="polite">{err ? <Banner kind="bad">{err}</Banner> : null}</div>
+      {meta ? (
+        <div className="mn-stack-sm">
+          <p className="mn-note-2">{METRIC_LABEL[metric]}: {exact(meta.metric?.value_paise)} from {total} {total === 1 ? "entry" : "entries"}. Amounts show their sign as recorded; the list is not a spending total on its own.</p>
+          {meta.stale ? <Banner kind="warn" lead="This report is out of date.">Your entries changed after it was made. Make a new report to see current numbers.</Banner> : null}
+          <Table caption={"Entries behind " + METRIC_LABEL[metric]} minWidth={420} rows={rows} getKey={(r: any) => r.entry_id} columns={[
+            { key: "posting_date", header: "Date", rowHeader: true, render: (r: any) => formatDate(r.posting_date) },
+            { key: "description", header: "Description", render: (r: any) => r.description || "No description" },
+            { key: "amount_paise", header: "Amount", align: "right", render: (r: any) => exact(r.amount_paise) },
+          ]} />
+          {next !== null ? <div><Button onClick={() => void load(next)} disabled={busy}>Show more</Button></div> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function Exports({ report }: { report: any }) {
   const [message, setMessage] = useState<string | null>(null);
   async function download(format: "csv" | "pdf") {
     setMessage(null);
     const blob = await fetchBlob(`/monthly-reports/${report.id}/export.${format}`);
-    if (!blob) { setMessage(format === "pdf" ? "PDF is unavailable for this report. Download the CSV instead." : "CSV could not be downloaded. Please try again."); return; }
+    if (!blob) { setMessage(format === "pdf" ? "A PDF is only available for a current, finished report. If this one is out of date, make a new report, or download the CSV." : "CSV could not be downloaded. Please try again."); return; }
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a"); a.href = url; a.download = `monthly-report.${format}`;
     document.body.appendChild(a); a.click(); a.remove();
@@ -149,7 +195,7 @@ function ReportBody({ report }: { report: any }) {
         {snap.net_worth && snap.net_worth.status === "unavailable" ? <p className="mn-note">Net worth is not shown: it needs dated holdings and debt balances.</p> : null}
       </Section>
       <Section id="mr-budget" title="Budget against actual" hint="Planned spending for this month next to what was spent." stack><BudgetVsActual snap={snap} /></Section>
-      <Section id="mr-entries" title="Entries behind these numbers" hint="Open a row to see where it came from." stack><Entries key={report.id} report={report} /><Exports key={report.id} report={report} /></Section>
+      <Section id="mr-entries" title="Entries behind these numbers" hint="Open a row to see where it came from." stack><Entries key={report.id} report={report} /><MetricEvidence key={"ev" + report.id} report={report} /><Exports key={report.id} report={report} /></Section>
     </>
   );
 }

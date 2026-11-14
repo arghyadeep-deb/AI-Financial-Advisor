@@ -29,8 +29,9 @@ Finance backend verification completed 2026-11-15: **1476 passed, 10 skipped** w
 ## US3 Publish and inspect
 
 - [x] T210 [US3] Implement transactional commit and reversal in `backend/finance/ledger.py`.
-- [ ] T211 [US3] Implement immutable report, evidence drill-down, PDF/CSV export and stale states in `backend/services/monthly_report_service.py` and `frontend/`.
+- [x] T211 [US3] Implement immutable report, evidence drill-down, PDF/CSV export and stale states in `backend/services/monthly_report_service.py` and `frontend/`.
   - Evidence: Backend/API complete 2026-11-14: R1 (175 passed), `tests/api/test_monthly_report_pdf.py`, `tests/api/test_statements_reports_contract.py`; R3 (8 passed), `tests/api/test_finance_metric_evidence.py::test_metric_evidence_exact_deficit_and_tenant_scope`. UI evidence remains open; exact contract in `../progress-finance.md` under Frontend needed.
+  - UI evidence 2026-11-15: Monthly screen has a per-total entry drill-down that follows `next_offset`, a stale-report notice, CSV/PDF downloads and clear PDF-unavailable wording; `tests/web/test_ui_monthly_budget.py::test_metric_evidence_drilldown_pages` (+ a11y) pass. Real bank statements still blocked (T201/T205).
 - [x] T212 [US3] Surface canonical current facts in Dashboard, Reports and Chat. Verify the deficit fixture end to end.
   - Evidence: Backend/API complete 2026-11-14: R1 (175 passed), `tests/test_stage_d.py::test_dashboard_chat_ledger_deficit_even_if_profile_positive`; R3 (8 passed), `tests/api/test_finance_metric_evidence.py`. UI/browser evidence remains open; see `../progress-finance.md`.
   - UI evidence 2026-11-15: Dashboard, Reports and Chat read the same ledger snapshot; full web suite 193 passed, 4 failed (2 a11y heading + 1 flaky timeout, all fixed/rerun: 22 passed) on 2026-11-15; `tests/web/test_ui_monthly_budget.py`, node `tests/frontend/nothing_to_invest.test.mjs`.

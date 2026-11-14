@@ -39,3 +39,26 @@ def test_budget_against_actual_and_fixed_rules_narrative(page, live_url, tracker
 def test_no_budget_says_nothing_to_compare(page, live_url):
     open_monthly(page, live_url, {'status': 'unavailable', 'actual_paise': {}, 'budget': None})
     expect(page.get_by_text('No budget was saved for this month', exact=False)).to_be_visible()
+
+
+def test_metric_evidence_drilldown_pages(page, live_url, tracker):
+    calls = []
+
+    def evidence(route):
+        calls.append(route.request.url)
+        first = 'offset=0' in route.request.url
+        route.fulfill(json={'report_id': 'synthetic-report', 'stale': False, 'total_sources': 2,
+            'next_offset': 100 if first else None,
+            'metric': {'id': 'income_paise', 'value_paise': 4500000, 'evidence_scope': 'complete_snapshot'},
+            'sources': [{'entry_id': 'e1' if first else 'e2', 'posting_date': '2026-01-05',
+                         'description': 'Synthetic salary one' if first else 'Synthetic salary two', 'amount_paise': 2250000}]})
+
+    open_monthly(page, live_url, {'status': 'unavailable', 'actual_paise': {}, 'budget': None})
+    page.route('**/monthly-reports/synthetic-report/transactions**', evidence)
+    page.get_by_role('button', name='Show the entries behind this total').click()
+    expect(page.get_by_text('Synthetic salary one')).to_be_visible()
+    expect(page.get_by_text('the list is not a spending total on its own', exact=False)).to_be_visible()
+    page.get_by_role('button', name='Show more').click()
+    expect(page.get_by_text('Synthetic salary two')).to_be_visible()
+    assert 'metric=income_paise' in calls[0] and 'offset=100' in calls[1], calls
+    assert not tracker['errors'], tracker['errors']
