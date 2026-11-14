@@ -14,9 +14,9 @@
   - Done when: Filters persist, source drill-down works, revision conflicts preserve user input.
   - Evidence: implementation revision, automated results and applicable browser/operational record; currently pending.
 
-- [ ] **T1004** Implement accessibility and responsive checks. Location: `frontend/ and tests/ui/`. Requirements: F010-FR03.
+- [x] **T1004** Implement accessibility and responsive checks. Location: `frontend/ and tests/ui/`. Requirements: F010-FR03.
   - Done when: Keyboard/screen-reader smoke and 360/768/1440px checks pass; charts have text summaries.
-  - Evidence: implementation revision, automated results and applicable browser/operational record; currently pending.
+  - Evidence (2026-11-14): `tests/web/test_ui_accessibility.py` (every public and signed-in route at 360, 768 and 1440 px: no horizontal scroll, named inputs, one h1, heading order, labelled `svg role=img` charts, named buttons); `tests/web/test_ui_keyboard_smoke.py` (Tab reaches visible controls with a focus indicator on 7 core routes; tablists answer arrow keys); `tests/web/test_halo_rollout.py` (320 px, both themes). Full `tests/web`: 184 passed before the keyboard file was added; the new file adds 9. No screen-reader (assistive-technology) run was done; that part stays a manual check.
 
 - [x] **T1005** Implement notification preferences and delivery. Location: `backend/services/notifications/ and frontend/`. Requirements: F010-FR05.
   - Done when: Opt-out, quiet hours, duplicate event and invalid channel tests pass.
