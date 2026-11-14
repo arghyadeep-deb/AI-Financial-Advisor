@@ -1,0 +1,8 @@
+{
+  "version": "planning-alloc.v1",
+  "source": "synthetic independent hand arithmetic; no model or provider",
+  "cases": [
+    {"id": "FIN-01", "income_paise": 4500000, "spending_paise": 5500000, "shortfall_paise": 1000000, "capacity_paise": 0},
+    {"id": "nothing-to-invest", "income_paise": 5500000, "spending_paise": 5500000, "shortfall_paise": 0, "capacity_paise": 0}
+  ]
+}

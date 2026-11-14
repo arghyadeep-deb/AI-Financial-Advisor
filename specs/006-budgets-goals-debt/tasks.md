@@ -26,8 +26,8 @@
   - Done when: User can edit, undo and explain a budget; no reminder before opt-in; outage does not duplicate delivery.
   - Evidence: implementation revision, automated results and applicable browser/operational record; currently pending.
 
-- [ ] **T0607** Evaluate full planning flows. Location: `tests/planning/ and evals/`. Requirements: F006-FR05, F006-FR06.
+- [x] **T0607** Evaluate full planning flows. Location: `tests/planning/ and evals/`. Requirements: F006-FR05, F006-FR06.
   - Done when: Deficit profile receives no positive allocation; golden totals and trace isolation pass.
-  - Evidence: implementation revision, automated results and applicable browser/operational record; currently pending.
+  - Evidence: 2026-11-14, `tests/planning/test_full_flow.py` (2 passed in 29-pass run B), `tests/test_stage_d.py` full budget/goal/debt/settlement/reminder acceptance and `tests/test_stage_e.py::test_shared_FIN14_capacity_and_goals_are_not_reimplemented` passed in run A. Exact commands/results and frontend limitations: `../progress-planning-alloc.md`. Backend R1 budget and R2 goal/debt flows evaluated; no browser/usability release sign-off implied.
 
 See [requirement-to-task acceptance mapping](acceptance.md) for complete planned coverage and evidence requirements.

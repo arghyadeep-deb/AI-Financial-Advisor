@@ -20,15 +20,15 @@
 
 - [ ] **T0705** Create plan snapshots and UI. Location: `backend/models/, backend/controllers/, frontend/`. Requirements: F007-FR05, F007-FR06.
   - Done when: Plan is immutable and stale after any material source revision; users see assumptions before accepting a draft.
-  - Evidence: implementation revision, automated results and applicable browser/operational record; currently pending.
+  - [x] Backend scope. Evidence: 2026-11-14, `tests/test_stage_e.py::test_owned_allocation_fencing_replay_stale_and_gate`, `test_all_material_vectors_and_expiry_invalidate`, `test_missing_current_inputs_or_assumptions_preserve_history`, and `tests/allocation/test_stage_i_history.py` passed in run A. Frontend assumptions-before-confirmation remains pending; exact contract in `../progress-planning-alloc.md`.
 
-- [ ] **T0706** Add stress, baseline and held-out evaluations. Location: `tests/allocation/ and evals/allocation/`. Requirements: F007-FR05.
+- [x] **T0706** Add stress, baseline and held-out evaluations. Location: `tests/allocation/ and evals/allocation/`. Requirements: F007-FR05.
   - Done when: Unseen constraint cases pass; no look-ahead data in backtests; deterministic repeatability documented.
-  - Evidence: implementation revision, automated results and applicable browser/operational record; currently pending.
+  - Evidence: 2026-11-14, `tests/allocation/test_allocation.py::test_independent_cash_cost_stress_goldens`, `test_liquidity_exclusions_integer_rounding`, `tests/test_stage_e.py::test_held_out_rebalance_family` pass in run A (four stored cases repeated). Scope/method/limitations in `evals/allocation/planning-alloc-method.md` and `../progress-planning-alloc.md`; no historical backtest performed, no licensed historical data or calibrated volatility claim. These held-out cases become regression evidence after inspection.
 
-- [ ] **T0707** Prove public recommendation gate. Location: `backend/core/feature_flags and tests/`. Requirements: F007-FR02, F007-FR06.
+- [x] **T0707** Prove public recommendation gate. Location: `backend/core/feature_flags and tests/`. Requirements: F007-FR02, F007-FR06.
   - Done when: API and chat cannot bypass gate; no execution tool exists; record eligibility evidence before launch.
-  - Evidence: implementation revision, automated results and applicable browser/operational record; currently pending.
+  - Evidence: 2026-11-14, `tests/portfolio/test_stage_i_advice_gate.py::test_environment_cannot_enable_named_advice_with_or_without_profile` (both profile states; ordinary/streaming chat and API), `tests/allocation/test_allocation.py::test_guard_gate_and_no_http_surface` pass in run A. Existing feature gate remains hard-false; no execution tool is registered or passed to chat. New `tests/allocation/test_public_gate_contract.py::test_public_gate_is_independent_of_every_environment_switch` passes in all four environments in the final suite (1346 passed, 10 skipped). Public eligibility remains BLOCKED on independent release evidence; see `../progress-planning-alloc.md`.
 
 See [requirement-to-task acceptance mapping](acceptance.md) for complete planned coverage and evidence requirements.
 
