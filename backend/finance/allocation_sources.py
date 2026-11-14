@@ -21,7 +21,7 @@ def synthetic_fixture(version: str = 'v1') -> tuple[AssumptionPack, Registry]:
     pack = AssumptionPack.model_validate_json(json.dumps(data))
     published = date(2026, 1, 1) if version == 'v1' else pack.effective
     source = SourceVersion(source_id=pack.source_id, version=pack.source_version, title="Synthetic allocation fixture ONLY",
-                           url="https://example.test/allocation", jurisdiction="IN", licence="synthetic test fixture",
+                           url="https://example.test/allocation", jurisdiction="IN", licence="synthetic test fixture", licence_status="permitted",
                            reviewer=pack.owner, approved=True, published=published, fetched=published,
                            effective=pack.effective, expires=pack.expires, topic="allocation", text=text,
                            content_hash=digest)

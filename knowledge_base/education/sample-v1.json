@@ -14,7 +14,8 @@
     "expires": "2027-01-01",
     "topic": "emi",
     "text": "An EMI is a scheduled loan payment. It can contain principal and interest; a bank debit alone does not prove the split.",
-    "content_hash": "85ad172949fd8cc60cb57ca6c4676da2375a576c65642d98ca0368b8e37e998b"
+    "content_hash": "85ad172949fd8cc60cb57ca6c4676da2375a576c65642d98ca0368b8e37e998b",
+    "licence_status": "permitted"
   },
   {
     "source_id": "sample-budget",
@@ -31,7 +32,8 @@
     "expires": "2027-01-01",
     "topic": "budget",
     "text": "A budget compares planned income and commitments. Historical surplus alone does not establish investable cash.",
-    "content_hash": "fc68c2bc4d7c63f4bcb8193fc7cbf51d552ddf1a4d8c04870046e235eef1737a"
+    "content_hash": "fc68c2bc4d7c63f4bcb8193fc7cbf51d552ddf1a4d8c04870046e235eef1737a",
+    "licence_status": "permitted"
   },
   {
     "source_id": "sample-risk",
@@ -48,7 +50,8 @@
     "expires": "2027-01-01",
     "topic": "risk",
     "text": "Investment values can fall. Essential near-term goals need liquidity and capacity assessment.",
-    "content_hash": "1fa38e8c08838bd7e0cb5a1039efd2c837396ef7e4f93e652f44ea06977d5993"
+    "content_hash": "1fa38e8c08838bd7e0cb5a1039efd2c837396ef7e4f93e652f44ea06977d5993",
+    "licence_status": "permitted"
   },
   {
     "source_id": "sample-tax_documents",
@@ -65,6 +68,7 @@
     "expires": "2027-01-01",
     "topic": "tax_documents",
     "text": "Tax documents provide evidence for a supported period; they do not by themselves establish a final tax liability.",
-    "content_hash": "4511913304ccd97ef5a2f7f5c40c656c8582241ef9fc75b555b7149e1b446fb0"
+    "content_hash": "4511913304ccd97ef5a2f7f5c40c656c8582241ef9fc75b555b7149e1b446fb0",
+    "licence_status": "permitted"
   }
 ]
