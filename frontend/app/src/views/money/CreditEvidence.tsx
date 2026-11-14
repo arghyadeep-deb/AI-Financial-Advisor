@@ -53,7 +53,7 @@ export function EvidenceFields({ value, onChange }: { value: Evidence; onChange:
           <Field label="Your own reference" id="ce_ref" optional hint="A short label for where you keep the report. Not a link or a file."><TextInput maxLength={80} autoComplete="off" value={value.ref} onChange={(e) => set({ ref: e.target.value })} /></Field>
           <Field label="Something looks wrong" id="ce_note" optional hint="Say what does not match. We keep the note and point you to the bureau's own dispute process."><TextInput maxLength={200} autoComplete="off" value={value.note} onChange={(e) => set({ note: e.target.value })} /></Field>
         </div>
-        <h4 className="cr-more-h">Cards you hold</h4>
+        <h3 className="cr-more-h">Cards you hold</h3>
         {value.cards.length === 0 ? <p className="mn-note">Add a card to record its balance and limit. A blank amount stays unknown, never zero.</p> : null}
         {value.cards.map((c, i) => (
           <fieldset key={i} className="cr-card-row">
