@@ -4,10 +4,23 @@ from sqlalchemy.orm import Session
 from backend.core.dependencies import get_current_user
 from backend.core.database import get_db
 from backend.models.models import User
-from backend.schemas.tax import CaseWrite, ReviewWrite, DraftWrite
+from backend.schemas.tax import CaseWrite, ReviewWrite, DraftWrite, ParsedCaseWrite
 from backend.services import tax_service as tax
 
-router = APIRouter(prefix='/tax', tags=['tax-historical-draft'])
+router = APIRouter(prefix='/tax', tags=['tax-offline-review'], dependencies=[Depends(tax.offline_surface)])
+
+
+@router.post('/cases/parse')
+def parse_case(payload: ParsedCaseWrite, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from fastapi import HTTPException
+    from backend.finance.tax.parser import parse_document
+    tax.gate()
+    try:
+        inputs = parse_document(payload.document_json.encode('utf-8'))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    request = CaseWrite(**payload.model_dump(exclude={'document_json'}), data=inputs)
+    return tax.write_case(db, user.id, request)
 
 
 @router.post('/cases')
@@ -50,7 +63,7 @@ def read_draft(identity: str, user: User = Depends(get_current_user), db: Sessio
 def export(identity: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     content = tax.export(db, user.id, identity)
     return Response(content, media_type='application/json', headers={
-        'Content-Disposition': 'attachment; filename="historical-AY2025-26-DRAFT.json"',
+        'Content-Disposition': 'attachment; filename="tax-review-DRAFT.json"',
         'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
 
 

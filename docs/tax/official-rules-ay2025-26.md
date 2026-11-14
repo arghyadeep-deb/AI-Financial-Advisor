@@ -1,3 +1,5 @@
+> RETIRED 2026-11-15: archival unverified regression context only. Superseded by scope-matrix.md and source-register.md. No scope, official pack or public result is approved. All tax routes refuse non-test environments.
+
 # Official rules for AY 2025-26 (FY 2024-25), individuals, salary only
 
 HISTORICAL rule pack. Not current-year coverage. Figures transcribed by the orchestrator on 2026-11-07 from the Income Tax Department's own pages (read in a browser). The pages carry the notice "contains the provisions of the Income-tax Act, 1961, as amended by the Finance Act, 2026" and a disclaimer that viewers should verify against Acts/Rules/Notifications. Independent tax review is PENDING; nothing here is reviewer-approved.

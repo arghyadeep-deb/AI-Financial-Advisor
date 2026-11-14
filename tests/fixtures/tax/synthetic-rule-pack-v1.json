@@ -1,0 +1,49 @@
+{
+  "currency": "INR",
+  "document_layouts": [
+    "synthetic-salary-v1"
+  ],
+  "effective": "2000-01-01",
+  "expires": "2100-01-01",
+  "non_official": true,
+  "owner": "offline-synthetic-fixtures",
+  "parameter_sources": {
+    "document_layouts": "synthetic:docs/tax/source-register.md#fixture-v1",
+    "effective": "synthetic:docs/tax/source-register.md#fixture-v1",
+    "expires": "synthetic:docs/tax/source-register.md#fixture-v1",
+    "period": "synthetic:docs/tax/source-register.md#fixture-v1",
+    "regime": "synthetic:docs/tax/source-register.md#fixture-v1",
+    "rounding": "synthetic:docs/tax/source-register.md#fixture-v1",
+    "slabs": "synthetic:docs/tax/source-register.md#fixture-v1",
+    "standard_deduction_paise": "synthetic:docs/tax/source-register.md#fixture-v1",
+    "supplement_bps": "synthetic:docs/tax/source-register.md#fixture-v1",
+    "taxpayer_scope": "synthetic:docs/tax/source-register.md#fixture-v1"
+  },
+  "period": "SAMPLE-0001",
+  "production_approved": false,
+  "regime": "sample",
+  "replacement_of": null,
+  "review_status": "unreviewed",
+  "reviewed_on": "1999-12-31",
+  "rounding": "aggregate-half-up-paise",
+  "slabs": [
+    {
+      "rate_bps": 0,
+      "upper_paise": 1000
+    },
+    {
+      "rate_bps": 1000,
+      "upper_paise": 2000
+    },
+    {
+      "rate_bps": 2000,
+      "upper_paise": 100000
+    }
+  ],
+  "source": "invented-test-parameters; not legislation",
+  "standard_deduction_paise": 100,
+  "supplement_bps": 2500,
+  "synthetic_only": true,
+  "taxpayer_scope": "fictional-resident-single-employer-salary",
+  "version": "sample.framework.v1"
+}

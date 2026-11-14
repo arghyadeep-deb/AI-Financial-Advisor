@@ -30,6 +30,10 @@ def round_statutory_ten(paise: int) -> int:
 
 
 def estimate(case: SalaryCase) -> dict:
+    from backend.core.config import config
+    if config.APP_ENV != 'test':
+        return {'status': 'closed', 'tax_paise': None, 'production_approved': False,
+                'filing_enabled': False, 'reasons': ['retired_unverified_regression_engine']}
     p = SALARY_FY2024_25
     reasons = []
     if (case.financial_year, case.assessment_year, case.regime) != (p.financial_year, p.assessment_year, p.regime):
