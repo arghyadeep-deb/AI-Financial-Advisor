@@ -38,6 +38,23 @@ export function formatPaise(paise: unknown, opts: { paise?: boolean; compact?: b
   return formatINR(Number(paise) / 100, opts);
 }
 
+/** Exact paise text with no floating point. Accepts a safe-integer number or a bigint; anything else (null, undefined, a float, a string)
+ *  shows `missing` (default "unknown"), never zero.
+ *  decimals "always": ₹1,234.56 / ₹0.05 (default). "auto": paise only when there are some, ₹1,234 / ₹1,234.56.
+ *  "none": whole rupees, rounded half away from zero, for headline figures: ₹1,235. Negatives get a real minus sign. */
+export function formatPaiseExact(paise: unknown, opts: { decimals?: "always" | "auto" | "none"; missing?: string } = {}): string {
+  let n: bigint;
+  if (typeof paise === "bigint") n = paise;
+  else if (typeof paise === "number" && Number.isSafeInteger(paise)) n = BigInt(paise);
+  else return opts.missing ?? "unknown";
+  const abs = n < 0n ? -n : n;
+  const mode = opts.decimals ?? "always";
+  const rupees = mode === "none" ? (abs + 50n) / 100n : abs / 100n;
+  const withPaise = mode === "always" || (mode === "auto" && abs % 100n !== 0n);
+  const text = groupIndian(String(rupees)) + (withPaise ? "." + String(abs % 100n).padStart(2, "0") : "");
+  return (n < 0n ? MINUS : "") + "₹" + text;
+}
+
 /** formatPercent(48) -> "48%"; formatPercent(6.24, {digits:1}) -> "6.2%"; formatPercent(0.48, {ratio:true}) -> "48%". Negatives use the real minus sign. */
 export function formatPercent(value: unknown, opts: { digits?: number; ratio?: boolean } = {}): string {
   if (isMissing(value)) return "\u2014";

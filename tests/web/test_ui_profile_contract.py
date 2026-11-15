@@ -51,7 +51,7 @@ def test_empty_report_exports_and_pdf_fallback(page, live_url):
     expect(page.get_by_text('No confirmed entries in this month.')).to_be_visible()
     expect(page.get_by_role('button', name='Download CSV')).to_be_visible()
     page.get_by_role('button', name='Download PDF').click()
-    expect(page.get_by_text('PDF is unavailable for this report. Download the CSV instead.')).to_be_visible()
+    expect(page.get_by_text('A PDF is only available for a current, finished report. If this one is out of date, make a new report, or download the CSV.')).to_be_visible()
 
 
 def test_profile_layout_at_requested_sizes(page, live_url):

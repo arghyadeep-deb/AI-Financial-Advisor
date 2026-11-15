@@ -4,7 +4,7 @@ import { formatDate } from "../../format";
 import { Banner, Button, Checkbox, Ledger, Select, Skeleton, StatusDot, Table } from "../../ui";
 import type { Status } from "../../ui";
 import { newKey } from "../money/common";
-import { groupIndian } from "../../format";
+import { formatPaiseExact } from "../../format";
 
 const STATE: Record<string, [string, Status]> = {
   queued: ["Waiting to be read", "neutral"], needs_review: ["Needs your review", "warn"], completed: ["Imported", "ok"], cancelled: ["Cancelled", "neutral"],
@@ -16,11 +16,7 @@ const paise = (value: unknown): bigint | null => {
   if (typeof value === "string" && /^-?\d+$/.test(value)) return BigInt(value);
   return null;
 };
-const exactPaise = (value: bigint | null) => {
-  if (value === null) return "unknown";
-  const digits = (value < 0n ? -value : value).toString().padStart(3, "0");
-  return (value < 0n ? "−" : "") + "₹" + groupIndian(digits.slice(0, -2)) + "." + digits.slice(-2);
-};
+const exactPaise = (value: bigint | null) => formatPaiseExact(value);
 
 function Review({ job, onChange }: { job: any; onChange: () => void }) {
   const [rows, setRows] = useState<any[] | null>(null);

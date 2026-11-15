@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, loadLast, contributionState, runAnalysis } from "../lib";
 import { Banner, Button, Card, EmptyState, Field, PageHeader, Select, StatBlock } from "../ui";
 import { QuotaMeter } from "../charts";
-import { formatDate, formatINR, groupIndian } from "../format";
+import { formatDate, formatINR, formatPaiseExact } from "../format";
 import {
   CashLedger, Disclaimer, HORIZON_LABEL, InvestmentResults, LoadingBody, ProfileMissing, RISK_LABEL, RunBanners, partlyLine, safeAmount, useSaved,
 } from "./analysisShared";
@@ -122,12 +122,7 @@ export function Portfolio() {
 
 /* ---------- observed holdings: declared observations, separate from projections ---------- */
 
-const pz = (p: unknown) => {
-  if (typeof p !== "number" || !Number.isSafeInteger(p)) return "unknown";
-  const amount = BigInt(p);
-  const absolute = amount < 0n ? -amount : amount;
-  return `${amount < 0n ? "−" : ""}₹${groupIndian(String(absolute / 100n))}.${String(absolute % 100n).padStart(2, "0")}`;
-};
+const pz = (p: unknown) => formatPaiseExact(p);
 
 function ObservedHoldings() {
   const [v, setV] = useState<any>(null);

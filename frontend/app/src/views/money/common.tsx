@@ -1,6 +1,6 @@
 // Small helpers shared by the money screens (Profile, Credit, Plan, Monthly, Statements). Local to these screens.
 import { useEffect, useRef, type ReactNode } from "react";
-import { formatPaise } from "../../format";
+import { formatPaiseExact } from "../../format";
 import "./money.css";
 
 /** Ruled section inside one card: title and a one-line reason on the left, the content on the right. */
@@ -23,14 +23,12 @@ export function SectionCard({ children, className }: { children: ReactNode; clas
 
 /** Whole rupees when there are no paise, otherwise exactly what was entered (₹100.01). */
 export function declared(paise: unknown): string {
-  if (typeof paise !== "number" || !Number.isInteger(paise)) return "unknown";
-  return formatPaise(paise, { paise: paise % 100 !== 0 });
+  return formatPaiseExact(paise, { decimals: "auto" });
 }
 
 /** Exact bank amounts: always two decimals so columns line up (₹45,000.00). */
 export function exact(paise: unknown): string {
-  if (typeof paise !== "number" || !Number.isInteger(paise)) return "unknown";
-  return formatPaise(paise, { paise: true });
+  return formatPaiseExact(paise);
 }
 
 export const toPaise = (rupees: number | null): number | null => (rupees === null ? null : Math.round(rupees * 100));

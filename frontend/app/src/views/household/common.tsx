@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
 import { Banner } from "../../ui";
-import { formatPaise } from "../../format";
+import { formatPaiseExact } from "../../format";
 import type { ApiResult } from "../../lib";
 
 /** Paise as exact rupees and paise ("₹1,234.56"). Missing or non-integer is "unknown", never a guess. */
 export function paiseText(p: unknown): string {
-  if (p === null || p === undefined || !Number.isInteger(p)) return "unknown";
-  return formatPaise(p, { paise: true });
+  return formatPaiseExact(p);
 }
 
 export const isUnavailable = (r: { status: number }) => r.status === 404 || r.status === 503;

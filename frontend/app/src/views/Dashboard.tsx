@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, loadLast, contributionState, runAnalysis, state } from "../lib";
 import { Banner, Button, Card, Icon, LinkButton, LoadingSteps, PageHeader, StatusDot, useStepProgress } from "../ui";
 import { QuotaMeter, ScoreScale } from "../charts";
-import { compactInr, formatDate, formatINR } from "../format";
+import { compactInr, formatDate, formatINR, formatPaiseExact } from "../format";
 import {
   CashLedger, Disclaimer, HORIZON_WORD, LoadingBody, NothingToInvest, ProfileMissing, ProjectionBlock, RISK_LABEL, RunBanners, SplitBlock,
   TextList, componentRows, partlyLine, safeAmount, tidy, useSaved, weakest, textOf,
@@ -176,7 +176,7 @@ export function Dashboard() {
   );
 }
 
-const rupees = (paise: number) => (paise < 0 ? "−" : "") + formatINR(Math.abs(paise) / 100);
+const rupees = (paise: number) => formatPaiseExact(paise, { decimals: "none", missing: "—" });
 
 /** The month the declared figures describe, e.g. "November 2026". Falls back to the plain date. */
 function periodOf(asOf: unknown): string {
