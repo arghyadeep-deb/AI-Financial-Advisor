@@ -185,7 +185,7 @@ def test_budget_undo_explanation_and_owner_isolation(page, live_url, tracker, db
     detail = page.locator('details').filter(has=rec(page, '2026-01').first).first
     detail.get_by_label('Compare with a month').select_option(label='2026-01')
     detail.get_by_role('button', name='Compare with this month').click()
-    expect(detail.get_by_text('grocery: allocated ₹5,000.00, actual ₹5,500.00, overspend ₹500.00.', exact=True)).to_be_visible()
+    expect(detail.get_by_text('Grocery: allocated ₹5,000.00, actual ₹5,500.00, overspend ₹500.00.', exact=True)).to_be_visible()
     detail.get_by_label('Allocation').fill('6000')
     detail.get_by_label('Why are you changing this?').fill('Synthetic edit')
     detail.get_by_role('button', name='Save changes').click()

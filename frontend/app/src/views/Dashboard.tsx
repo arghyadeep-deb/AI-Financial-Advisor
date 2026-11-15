@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, loadLast, contributionState, runAnalysis, state } from "../lib";
 import { Banner, Button, Card, Icon, LinkButton, LoadingSteps, PageHeader, StatusDot, useStepProgress } from "../ui";
 import { QuotaMeter, ScoreScale } from "../charts";
-import { compactInr, formatDate, formatINR, formatPaiseExact } from "../format";
+import { compactInr, fitClass, formatDate, formatINR, formatPaiseExact } from "../format";
 import {
   CashLedger, Disclaimer, SourceConflicts, HORIZON_WORD, LoadingBody, NothingToInvest, ProfileMissing, ProjectionBlock, RISK_LABEL, RunBanners, SplitBlock,
   TextList, componentRows, partlyLine, safeAmount, tidy, useSaved, weakest, textOf,
@@ -208,12 +208,12 @@ function Opening({ snap, safe, none, reason, summaryText, partial, priorities, w
         <div className="ui-card-body">
           <p className="dash-eyebrow">{period ? <strong>{period}</strong> : null}{period ? " · " : ""}Declared figures{asOf ? `, as of ${asOf}` : ""}. Not verified against bank statements.</p>
           <h2 id="hero-h" className="dash-h2">Safe to invest each month</h2>
-          <p className="dash-fig">{safe !== null ? formatINR(safe) : "—"}</p>
+          <p className={"dash-fig " + fitClass(safe !== null ? formatINR(safe) : "")}>{safe !== null ? formatINR(safe) : "—"}</p>
           {safe === null ? <p className="dash-unknown">Not worked out yet.</p> : null}
           <dl className="dash-steps" aria-label="From income to the safe amount">
-            {typeof inc === "number" && typeof exp === "number" ? <div><dt>Income − spending</dt><dd className={typeof net === "number" && net < 0 ? "is-neg" : ""}>{typeof net === "number" ? rupees(net) : "—"}</dd><dd className="dash-sub">{formatINR(inc / 100)} − {formatINR(exp / 100)}, as declared</dd></div> : null}
-            {typeof flow === "number" ? <div><dt>After debt payments and reserve top-up</dt><dd>{rupees(flow)}</dd><dd className="dash-sub">Money remaining once commitments are met</dd></div> : null}
-            {typeof gap === "number" ? <div><dt>Emergency-fund gap</dt><dd>{rupees(gap)}</dd><dd className="dash-sub">Six months of expenses, less savings</dd></div> : null}
+            {typeof inc === "number" && typeof exp === "number" ? <div><dt>Income − spending</dt><dd className={(typeof net === "number" && net < 0 ? "is-neg " : "") + fitClass(typeof net === "number" ? rupees(net) : "")}>{typeof net === "number" ? rupees(net) : "—"}</dd><dd className="dash-sub">{formatINR(inc / 100)} − {formatINR(exp / 100)}, as declared</dd></div> : null}
+            {typeof flow === "number" ? <div><dt>After debt payments and reserve top-up</dt><dd className={fitClass(rupees(flow))}>{rupees(flow)}</dd><dd className="dash-sub">Money remaining once commitments are met</dd></div> : null}
+            {typeof gap === "number" ? <div><dt>Emergency-fund gap</dt><dd className={fitClass(rupees(gap))}>{rupees(gap)}</dd><dd className="dash-sub">Six months of expenses, less savings</dd></div> : null}
           </dl>
           {none ? <div className="dash-note"><NothingToInvest snap={snap} reason={reason} /></div> : null}
           {summaryText ? <p className="dash-summary">{summaryText}</p> : null}

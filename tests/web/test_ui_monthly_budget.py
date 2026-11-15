@@ -27,7 +27,7 @@ def test_budget_against_actual_and_fixed_rules_narrative(page, live_url, tracker
               'lines': {'grocery': {'allocated_paise': 500000, 'actual_paise': 550000, 'overspend_paise': 50000}}}
     open_monthly(page, live_url, budget)
     section = page.locator('section').filter(has=page.get_by_role('heading', name='Budget against actual'))
-    expect(section).to_contain_text('grocery')
+    expect(section).to_contain_text('Grocery')
     expect(section).to_contain_text('₹5,000.00')
     expect(section).to_contain_text('₹5,500.00')
     expect(section).to_contain_text('₹500.00')

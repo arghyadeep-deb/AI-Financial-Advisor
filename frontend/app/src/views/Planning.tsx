@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 import { api, loadProfile } from "../lib";
 import { formatDate, formatPercent } from "../format";
 import { Banner, Button, EmptyState, Field, Icon, LinkButton, PageHeader, Select, SkeletonRows, TextInput } from "../ui";
-import { Section, SectionCard, declared, exact, newKey, useIsMounted } from "./money/common";
+import { Section, SectionCard, categoryLabel, declared, exact, newKey, useIsMounted } from "./money/common";
 import { DEFS, SINGULAR, type Kind } from "./planning/defs";
 import { RecordForm, failure, type Lists, type Row } from "./planning/RecordForm";
 import "./money/money.css";
@@ -63,7 +63,7 @@ function PlanOverview({ data }: { data: Record<Kind, Row[]> }) {
 function Facts({ kind, row }: { kind: Kind; row: Row }) {
   const d = row.data;
   const rows: [string, string][] = [];
-  if (kind === "budgets") Object.entries<any>(d.lines || {}).forEach(([k, v]) => rows.push([k, declared(v)]));
+  if (kind === "budgets") Object.entries<any>(d.lines || {}).forEach(([k, v]) => rows.push([categoryLabel(k), declared(v)]));
   else for (const [k, v] of Object.entries<any>(d)) if (k.endsWith("_paise")) { const l = k.replace(/_paise$/, "").replaceAll("_", " "); rows.push([l[0].toUpperCase() + l.slice(1), declared(v)]); }
   return (
     <div className="mn-stack-sm">
@@ -112,7 +112,7 @@ function BudgetTools({ row, onSaved }: { row: Row; onSaved: (r: Row) => void }) 
     const b = r.data.snapshot?.budget;
     if (b?.budget?.id !== row.id || !b.lines) { setMsg(<Banner kind="info">That month's report does not include this budget.</Banner>); return; }
     setMsg(<p className="mn-note-2">Report for {r.data.month}, using version {b.budget.revision} of this budget. These numbers are frozen at the report date{r.data.stale ? ", and the report is now out of date" : ""}{r.data.snapshot.selected_scope_complete ? "" : ". It covers only part of your statements"}. A budget is not investment capacity.</p>);
-    setLines(Object.entries<any>(b.lines).map(([c, v]) => `${c}: allocated ${exact(v.allocated_paise)}, actual ${exact(v.actual_paise)}, overspend ${exact(v.overspend_paise)}.`));
+    setLines(Object.entries<any>(b.lines).map(([c, v]) => `${categoryLabel(c)}: allocated ${exact(v.allocated_paise)}, actual ${exact(v.actual_paise)}, overspend ${exact(v.overspend_paise)}.`));
   }
 
   return (

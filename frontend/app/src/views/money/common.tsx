@@ -31,6 +31,8 @@ export function exact(paise: unknown): string {
   return formatPaiseExact(paise);
 }
 
+/** A budget category key as people read it: "dining_out" -> "Dining Out". */
+export const categoryLabel = (value: string): string => value.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 export const toPaise = (rupees: number | null): number | null => (rupees === null ? null : Math.round(rupees * 100));
 export const fromPaise = (paise: unknown): number | null => (typeof paise === "number" && Number.isFinite(paise) ? paise / 100 : null);
 

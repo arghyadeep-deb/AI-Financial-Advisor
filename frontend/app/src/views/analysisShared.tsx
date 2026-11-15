@@ -31,7 +31,7 @@ export function LoadingBody() {
 /* ---------- text helpers ---------- */
 
 /** Model and rule text: one rupee format, Indian grouping, no "77.0/100" next to a "77". */
-export const tidy = (s: unknown): string => indianizeText(String(s ?? "")).replace(/\b(\d+(?:\.\d+)?)(?=\s*\/\s*100)/g, (m) => String(Math.round(Number(m))));
+export const tidy = (s: unknown): string => indianizeText(String(s ?? "")).replace(/\boutside D05 scope\b/g, "outside what this app covers").replace(/ under D05\b/g, " for now").replace(/\b(\d+(?:\.\d+)?)(?=\s*\/\s*100)/g, (m) => String(Math.round(Number(m))));
 
 export const RISK_LABEL: Record<string, string> = { low: "Low", moderate: "Moderate", high: "High", very_high: "Very high" };
 export const HORIZON_LABEL: Record<string, string> = { short: "Short (under 3 years)", medium: "Medium (3 to 7 years)", long: "Long (7+ years)" };

@@ -105,25 +105,28 @@ const TABS: { tab: Tab; label: string; to: string; icon: IconName }[] = [
   { tab: "ask", label: "Ask", to: "chat", icon: "chat" },
 ];
 
-function PhoneChrome({ route, children }: { route: string; children: ReactNode }) {
+function PhoneTopBar({ route }: { route: string }) {
   const r = ROUTES[route];
   return (
-    <>
-      <header className="ui-topbar">
-        <BrandMark />
-        <span className="ui-topbar-title">{r.title}</span>
-        <IconLink label="Menu" href="#/more" aria-current={route === "more" ? "page" : undefined}><Icon name="menu" size={20} /></IconLink>
-      </header>
-      {children}
-      <nav className="ui-tabbar" aria-label="Primary">
-        {TABS.map((t) => (
-          <a key={t.tab} href={"#/" + t.to} className="ui-tab" aria-current={r.tab === t.tab ? "page" : undefined}>
-            <Icon name={t.icon} size={20} /><span>{t.label}</span>
-          </a>
-        ))}
-        <a href="#/more" className="ui-tab" aria-current={!r.tab ? "page" : undefined}><Icon name="more" size={20} /><span>More</span></a>
-      </nav>
-    </>
+    <header className="ui-topbar">
+      <BrandMark />
+      <span className="ui-topbar-title">{r.title}</span>
+      <IconLink label="Menu" href="#/more" aria-current={route === "more" ? "page" : undefined}><Icon name="menu" size={20} /></IconLink>
+    </header>
+  );
+}
+
+function PhoneTabBar({ route }: { route: string }) {
+  const r = ROUTES[route];
+  return (
+    <nav className="ui-tabbar" aria-label="Primary">
+      {TABS.map((t) => (
+        <a key={t.tab} href={"#/" + t.to} className="ui-tab" aria-current={r.tab === t.tab ? "page" : undefined}>
+          <Icon name={t.icon} size={20} /><span>{t.label}</span>
+        </a>
+      ))}
+      <a href="#/more" className="ui-tab" aria-current={!r.tab ? "page" : undefined}><Icon name="more" size={20} /><span>More</span></a>
+    </nav>
   );
 }
 
@@ -164,14 +167,14 @@ export function Shell({ route, mainRef, children }: { route: string; mainRef: Re
     );
   }
   const main = <main id="main" tabIndex={-1} ref={mainRef} className="ui-main">{children}</main>;
-  if (desktop) {
-    return (
-      <div className="ui-frame ui-frame-desktop">
-        <Sidebar route={route} features={status.features} rulesOnly={status.rulesOnly} />
-        {main}
-      </div>
-    );
-  }
-  return <div className="ui-frame ui-frame-phone"><PhoneChrome route={route}>{main}</PhoneChrome></div>;
+  // <main> keeps the same place in the tree at every width, so turning a tablet or resizing a window across the
+  // desktop breakpoint does not remount the screen (which would drop unsaved drafts and an answer still arriving).
+  return (
+    <div className={"ui-frame " + (desktop ? "ui-frame-desktop" : "ui-frame-phone")}>
+      {desktop ? <Sidebar route={route} features={status.features} rulesOnly={status.rulesOnly} /> : <PhoneTopBar route={route} />}
+      {main}
+      {desktop ? null : <PhoneTabBar route={route} />}
+    </div>
+  );
 }
 

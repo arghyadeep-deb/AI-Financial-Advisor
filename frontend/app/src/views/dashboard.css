@@ -1,7 +1,7 @@
 .dash-h2 { margin: 0; font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; }
 .dash-h3 { margin: 0 0 var(--s-2); }
-.dash-fig { margin: var(--s-2) 0 0; font-family: var(--font-serif); font-weight: 400; font-size: var(--fs-display); line-height: var(--lh-display); font-feature-settings: "tnum" 1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-@media (max-width: 959px) { .dash-fig { font-size: 36px; } }
+.dash-fig { margin: var(--s-2) 0 0; font-family: var(--font-serif); font-weight: 400; font-size: calc(var(--fs-display) * var(--fit, 1)); line-height: var(--lh-display); font-feature-settings: "tnum" 1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@media (max-width: 959px) { .dash-fig { font-size: calc(36px * var(--fit, 1)); } }
 .dash-unknown { margin: var(--s-2) 0 0; color: var(--ink-2); }
 /* Tighter rhythm: the decision figure sits near the top, supporting detail follows at a smaller step. */
 .dash-ledger { margin-top: var(--s-3); max-width: 560px; }
@@ -40,7 +40,7 @@
 .dash-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); margin: var(--s-3) 0 0; }
 .dash-figs div { min-width: 0; padding-top: var(--s-3); border-top: 1px solid var(--border); }
 .dash-figs dt { font-size: var(--fs-label); color: var(--muted); }
-.dash-figs dd { margin: var(--s-1) 0 0; font-family: var(--font-serif); font-size: 28px; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dash-figs dd { margin: var(--s-1) 0 0; font-family: var(--font-serif); font-size: calc(28px * var(--fit, 1)); line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dash-net-neg dd { color: var(--neg); }
 .dash-compare { display: grid; gap: var(--s-3); margin-top: var(--s-5); }
 .dash-compare label { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; gap: var(--s-3); font-size: var(--fs-small); }
@@ -48,7 +48,7 @@
 .dash-compare progress::-webkit-progress-bar { background: var(--raised); border-radius: var(--r-pill); }
 .dash-compare progress::-webkit-progress-value { background: var(--ink-2); border-radius: var(--r-pill); }
 .dash-compare progress::-moz-progress-bar { background: var(--ink-2); }
-@media (max-width: 600px) { .dash-figs { grid-template-columns: minmax(0, 1fr); } .dash-figs dd { font-size: 24px; } }
+@media (max-width: 600px) { .dash-figs { grid-template-columns: minmax(0, 1fr); } .dash-figs dd { font-size: calc(24px * var(--fit, 1)); } }
 .dash-empty-title { margin: 0 0 var(--s-2); }
 .dash-empty p { margin: 0; max-width: 60ch; color: var(--ink-2); }
 
@@ -68,11 +68,11 @@
 .dash-lead .ui-card-body, .dash-next .ui-card-body, .dash-health .ui-card-body { padding: var(--s-4) var(--s-5); }
 .dash-eyebrow { margin: 0 0 var(--s-3); font-size: var(--fs-small); color: var(--ink-2); }
 .dash-eyebrow strong { color: var(--ink); font-weight: 600; }
-.dash-fig { font-size: 56px; letter-spacing: -.03em; font-weight: 500; margin-top: var(--s-1); }
+.dash-fig { font-size: calc(56px * var(--fit, 1)); letter-spacing: -.03em; font-weight: 500; margin-top: var(--s-1); }
 .dash-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--s-3); margin: var(--s-4) 0 0; }
 .dash-steps > div { min-width: 0; padding: var(--s-3) var(--s-4); background: var(--raised); border-radius: var(--r-md); }
 .dash-steps dt { font-size: var(--fs-label); color: var(--ink-2); }
-.dash-steps dd { margin: 2px 0 0; font-size: 20px; line-height: 1.2; font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dash-steps dd { margin: 2px 0 0; font-size: calc(20px * var(--fit, 1)); line-height: 1.2; font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .dash-steps dd.is-neg { color: var(--neg); }
 .dash-steps dd.dash-sub { font-size: var(--fs-label); font-weight: 400; color: var(--muted); margin-top: 4px; }
 .dash-lead .dash-ledger { margin-top: var(--s-4); }
@@ -84,7 +84,7 @@
 .dash-health .dash-link { margin-top: 0; }
 @media (max-width: 959px) {
   .dash-open { grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
-  .dash-fig { font-size: 40px; }
+  .dash-fig { font-size: calc(40px * var(--fit, 1)); }
   .dash-lead .ui-card-body, .dash-next .ui-card-body, .dash-health .ui-card-body { padding: var(--s-4); }
   .dash-steps { grid-template-columns: minmax(0, 1fr); gap: var(--s-2); margin-top: var(--s-3); }
   .dash-steps > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px var(--s-3); padding: var(--s-2) var(--s-3); }

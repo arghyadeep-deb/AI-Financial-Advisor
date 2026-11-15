@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { fitClass } from "../format";
 
 export type CardProps = {
   /** Heading text. Rendered as <h2> by default; pass as="h3" inside a section that already has an h2. */
@@ -50,7 +51,7 @@ export function StatBlock({ label, value, note, size = "lg", strong, status, cla
   return (
     <div className={"ui-stat ui-stat-" + size + (strong ? " ui-stat-strong" : "") + (className ? " " + className : "")}>
       <div className="ui-stat-label">{label}</div>
-      <div className="ui-stat-value">{value}</div>
+      <div className={"ui-stat-value " + fitClass(value)}>{value}</div>
       {note ? <div className="ui-stat-note">{note}</div> : null}
       {status ? <div className="ui-stat-status">{status}</div> : null}
     </div>

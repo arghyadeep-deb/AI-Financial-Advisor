@@ -74,6 +74,13 @@ export function formatNumber(value: unknown, digits = 0): string {
   return (neg ? MINUS : "") + body;
 }
 
+/** Class for a figure whose text is long, so a large amount shrinks to fit on one line instead of breaking in the middle of the number.
+ *  The CSS rule behind it (ui.css) multiplies the figure's own font size. Short text and non-text values get no class. */
+export function fitClass(text: unknown): string {
+  const n = typeof text === "string" || typeof text === "number" ? String(text).length : 0;
+  return n >= 18 ? "fit-4" : n >= 15 ? "fit-3" : n >= 13 ? "fit-2" : n >= 11 ? "fit-1" : "";
+}
+
 /** Regroup a digit string the Indian way: "68921894" -> "6,89,21,894". */
 export function groupIndian(digits: string): string {
   if (digits.length <= 3) return digits;

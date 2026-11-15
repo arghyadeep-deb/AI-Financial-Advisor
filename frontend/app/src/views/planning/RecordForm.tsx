@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { api } from "../../lib";
 import { Banner, Button, Checkbox, Field, MoneyInput, Select, TextInput } from "../../ui";
-import { focusFirst, fromPaise, newKey, toPaise } from "../money/common";
+import { categoryLabel, focusFirst, fromPaise, newKey, toPaise } from "../money/common";
 import { DEFS, SINGULAR, type Def, type Kind } from "./defs";
 
 export type Row = { id: string; revision: number; created_at?: string; data: any };
@@ -10,7 +10,6 @@ export type Lists = { accounts: { id: string; label: string }[]; obligations: { 
 type Vals = Record<string, string | number | boolean | null>;
 type Line = { category: string; amount: number | null };
 const CATEGORIES = ["groceries", "housing", "utilities", "transport", "food", "health", "education", "entertainment", "shopping", "other"];
-const categoryLabel = (value: string) => value.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
 export function failure(r: { status: number; error: string | null }) {
   if ([404, 503].includes(r.status)) return <Banner kind="info">This feature is not available yet, or the resource is missing or not shared with you.</Banner>;

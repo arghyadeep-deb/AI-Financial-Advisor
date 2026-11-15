@@ -65,8 +65,8 @@
 .msg-figures summary { cursor:pointer; min-height:44px; display:list-item; padding-block:10px; font-size:var(--fs-small); }
 .msg-figures ul { list-style:none; margin:0; padding:0; }
 .msg-figures li { padding-block:10px; border-top:1px solid var(--border); }
-.msg-figures li>div { display:flex; justify-content:space-between; gap:20px; font-size:var(--fs-small); }
-.msg-figures strong { font-weight:500; font-variant-numeric:tabular-nums; }
+.msg-figures li>div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 20px; font-size:var(--fs-small); }
+.msg-figures strong { font-weight:500; font-variant-numeric:tabular-nums; white-space:nowrap; margin-left:auto; }
 .msg-figures small { display:block; color:var(--muted); font-size:var(--fs-label); line-height:1.6; margin-top:4px; }
 
 /* Halo pass: the reply reads as a quiet card, the person's message as a lilac pill, the composer stays compact on phones. */

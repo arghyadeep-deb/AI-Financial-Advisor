@@ -212,7 +212,7 @@ function ObservedHoldings() {
               <details key={i} className="pf-obs-item">
                 <summary>{p.instrument_id} • {p.account_ref}</summary>
                 <div className="pf-obs-detail">
-                  <p>Holding: {p.units} units • currency: {p.currency} • observed: {formatDate(p.observation_date)} • closed: {String(p.closed)}</p>
+                  <p>Holding: {p.units} units • {p.currency ?? "currency unknown"} • observed {formatDate(p.observation_date)} • {p.closed ? "position closed" : "still held"}</p>
                   <p>Quote status: {p.closed ? "closed" : missing ? "unavailable" : "available at valuation date"} • portfolio valuation status: {v.status}</p>
                   <p>Unit price: {pz(p.price_paise)} • price date: {p.price_date ? formatDate(p.price_date) : "unknown"} • source: {p.price_source ?? "unknown"} • version: {p.price_version ?? "unknown"} • expires: {p.price_expires ? formatDate(p.price_expires) : "unknown"}</p>
                   {pv ? <p>This holding's value: {pv.value_paise === null || pv.value_paise === undefined ? "unknown" : pz(pv.value_paise)}{pv.missing_inputs?.length ? " • missing: " + pv.missing_inputs.join(", ").replace(/_/g, " ") : ""}</p> : null}

@@ -53,10 +53,11 @@ Screenshots (390 px unless noted) in `docs/halo-screenshots/`: `credit_cardFixtu
 
 ### Not verified (honest gaps)
 
-- No populated-state screenshots of Chat (messages, sources), Reports tabs with data or Planning with records; those paths are covered by tests only.
-- Keyboard order, dialogs and screen-reader behaviour were not re-audited beyond existing tests.
-- Long currency values were checked only through the existing accessibility tests, not by visual review.
-- Dark-mode screenshots exist for few routes; the rest rely on computed contrast and overflow tests.
+Updated after W7 (2026-11-15); see the W7 section below for what was covered.
+
+- Keyboard checks cover Tab order and a visible focus ring only; dialogs and real screen-reader behaviour were not audited.
+- Dark-mode screenshots exist for the W7 combinations listed below, not for every route; the rest rely on computed contrast and the overflow tests.
+- Household, Protection, Stocks, Health, Reminders, Profile, Settings, More and Onboarding were not re-inspected visually in W7.
 - On phones the Portfolio preferences form still sits above the result.
 
 ## Remaining dependencies
@@ -80,3 +81,59 @@ Deliberately not built: allocation-scenario screen (T0705, public recommendation
 Still needs the owner: real bank layout and a redacted sample statement (T201/T205), partner/product approvals (T505/T506), adapter/OCR choice (T1404/T1405), usability and locale sessions (T1006), pilot sign-off (T215/T220), deployment target and budgets, privacy and service terms, tax scope sign-off, licensed research/card data, card artwork.
 
 Codex lanes research, tax and ops2 stopped at a usage limit (resets Nov 16, 12:45 PM); their partial work is merged and tested, remaining items are listed in `specs/progress-{research,tax,ops2}.md`.
+
+## W7 verification, 2026-11-15
+
+Fictional data only. Method: a temporary Playwright script (deleted afterwards) populated each screen through the API or synthetic responses, switched theme and viewport (1440, 390, 320, tall viewports rather than full-page capture), saved PNGs, ran an overflow/clipping/split-amount detector on every capture and a Tab walk with the existing focus detector. Screenshots were then opened and read. Amounts up to Rs 9,99,99,99,999.99 and negatives were used.
+
+### What was looked at (image read, not just loaded)
+
+Populated, with real images read:
+- Planning: obligations (3 records incl. long label and Rs 9,99,99,99,999.99), budgets (2, one expanded with an overspent comparison incl. a huge actual), goals, debts: lists and one record open, 1440/390/320, light and dark (all captured; images read for obligations 320 light, budgets 390 dark and 1440 light).
+- Reports: Summary, Financial health, Investment plan, Ways to improve, Growth outlook with a real rules-only analysis, plus huge-income and huge-deficit variants; images read for Financial health 390 dark, Investment plan 320 light, Growth outlook 390 light and 320 light, Summary 390 light (huge income), no-analysis 390 dark.
+- Chat: thread of five messages with long tokens, figures disclosure with huge and negative amounts, loading, failed send with Retry, "numbers changed" notice, answer with figures: images read for figures 320 light/390 dark, loading 390 light and 1440 light, failed 320 dark, stale 390 dark.
+- Dashboard with source-conflict notices (320 dark), huge-income and huge-deficit dashboards (1440 light, 320 dark).
+- Portfolio partial (390 light) and unavailable (320 dark).
+- Statements import mapping with balance fields, mismatch banner, ambiguous-date notice and verified preview (320 light; the 390/1440 and dark captures passed the detector but were not each read).
+- Monthly report with budget table and entries drill-down (huge amounts, negatives): 320 light and dark, 390 dark, 320 light after the repair.
+- Credit evidence with a card (320 light) and card comparison without a profile (390 dark).
+- Signup with the 18+ checkbox, empty and with the validation message (320 dark).
+
+Captured and passed the automatic detector (no page-level horizontal scroll, no clipped text, no amount broken across lines) but images not individually read: the remaining width/theme combinations of the screens above.
+
+Keyboard: Tab walk (about 30 stops each) on every screen above, populated, with no stop missing a focus ring.
+
+Unavailable states read: Reports with no profile / no saved analysis, Chat with the conversation list failing and no analysis, Portfolio unavailable and 503 (captured, 503 not read), Statements and Monthly with the feature off (captured only), Planning 503 (existing test).
+
+### Found and fixed
+
+| Issue | Fix | Pinned by |
+|---|---|---|
+| Crossing the 960 px breakpoint (tablet rotation, window resize) remounted the screen and dropped unsaved drafts and an in-flight chat reply | `Shell.tsx` keeps `<main>` in the same tree position at every width | `test_resizing_across_the_desktop_breakpoint_keeps_an_unsaved_draft` |
+| Large amounts broke mid-number in the dashboard headline and steps (320 and 1440) | `fitClass` in `format.ts` plus `.fit-*` rules shrink long figures; applied to dashboard figures and `StatBlock` | `test_dashboard_headline_and_steps_keep_big_amounts_on_one_line` |
+| Chat "Figures used" split amounts across lines at 320 | Value on its own line, no wrapping | `test_chat_figures_with_very_large_amounts...` |
+| Report tabs clipped (third tab half cut) on phones | Tabs wrap below 960 px | `test_report_tabs_are_all_reachable...` |
+| Monthly budget and entries tables hid Actual / Amount off screen on phones; mapped-import preview likewise | `Table stack` mode: rows become label-and-value cards below 600 px | `test_monthly_budget_and_entries_show_every_column_on_a_phone` |
+| Import preview ledger forced 11 px page scroll at 320 | Wordy ledger values may wrap (`ui-ledger-wrap`) | `test_import_preview_has_no_sideways_scroll_at_320` |
+| Raw category keys ("dining_out") in the budget table, record summary and comparison | Shared `categoryLabel` ("Dining Out") | same Monthly test; planning test text updated |
+| Internal code "D05" in report text | `tidy` rewrites it to plain words | `test_report_text_does_not_show_internal_decision_codes` |
+| Portfolio holding detail showed `closed: false` / `currency:` field wording | "still held" / "position closed" | `test_portfolio_holding_detail_uses_plain_words` |
+| Score scale "90" and "100" labels collided at 320 | "100" label hidden below 360 px (aria-label still carries the bands) | `test_score_scale_drops_the_crowded_100_label...` |
+
+Keyboard coverage extended in `test_ui_keyboard_smoke.py`: Monthly and Statements routes, Reports tab arrow keys, populated Chat with a failed send, Signup including the 18+ checkbox.
+
+### Found and not fixed
+
+- Native selects truncate long selected labels at 320 (date format, amount mode on the import form).
+- Stacked-table labels are slightly ragged on the left edge on phones.
+- The overspent comparison in Plan is plain text lines with no visual emphasis; "Remove category" sits top-right of its row, not aligned with the inputs.
+- The "Your numbers changed." banner repeats the phrase ("Your numbers changed. Your numbers changed while you were working"); the shared text is pinned by tests, so not touched.
+- "Priced so far: unknown" is lower-case beside "Unknown"; "1 units" is not pluralised.
+- On the dashboard at 320 the three step blocks lay out inconsistently (value beside label versus below it) depending on length.
+- Plan record rows at 320 push the chevron to its own line.
+
+### Not inspected
+
+Images of every width/theme pair; Household, Protection, Stocks, Health, Reminders, Profile, Settings, More, Onboarding; real screen readers; dialogs; Credit cards with a funded profile; any real device.
+
+Screenshots saved: 16 new files in `docs/halo-screenshots/` (names `<screen>_<state>_<width>_<theme>.png`). Some were captured before later repairs and show the earlier state of unrelated details (for example `planning_obligations_open_320_light`).

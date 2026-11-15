@@ -89,10 +89,12 @@
 .ui-stat { display: flex; flex-direction: column; gap: var(--s-1); padding-top: var(--s-4); border-top: 1px solid var(--border); min-width: 0; }
 .ui-stat-strong { border-top-color: var(--border-strong); }
 .ui-stat-label { font-size: 14px; line-height: var(--lh-small); font-weight: 500; color: var(--ink-2); }
+.fit-1 { --fit: .9; } .fit-2 { --fit: .78; } .fit-3 { --fit: .66; } .fit-4 { --fit: .56; }
+.fit-1, .fit-2, .fit-3, .fit-4 { white-space: nowrap; overflow-wrap: normal; }
 .ui-stat-value { font-family: var(--font-serif); font-weight: 400; font-feature-settings: "tnum" 1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.ui-stat-hero .ui-stat-value { font-size: var(--fs-display); line-height: var(--lh-display); }
-.ui-stat-lg .ui-stat-value { font-size: var(--fs-h1); line-height: var(--lh-h1); }
-.ui-stat-md .ui-stat-value { font-size: 24px; line-height: 1.2; }
+.ui-stat-hero .ui-stat-value { font-size: calc(var(--fs-display) * var(--fit, 1)); line-height: var(--lh-display); }
+.ui-stat-lg .ui-stat-value { font-size: calc(var(--fs-h1) * var(--fit, 1)); line-height: var(--lh-h1); }
+.ui-stat-md .ui-stat-value { font-size: calc(24px * var(--fit, 1)); line-height: 1.2; }
 .ui-stat-note { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--ink-2); }
 .ui-stat-status { margin-top: var(--s-1); font-size: var(--fs-small); }
 
@@ -103,6 +105,8 @@
 .ui-ledger-op { width: 1%; min-width: 28px; white-space: nowrap; color: var(--muted); padding-left: var(--ledger-pad) !important; padding-right: var(--s-2) !important; }
 .ui-ledger-label { color: var(--ink-2); padding-right: var(--s-3) !important; }
 .ui-ledger-value { text-align: right !important; color: var(--ink); white-space: nowrap; padding-right: var(--ledger-pad) !important; }
+/* For rows whose values are words or dates rather than money: they may wrap at spaces. */
+.ui-ledger-wrap .ui-ledger-value { white-space: normal; overflow-wrap: anywhere; }
 .ui-ledger-sub > * { border-top: 1px solid var(--border-strong); }
 .ui-ledger-sub .ui-ledger-label, .ui-ledger-sub .ui-ledger-value { color: var(--ink); font-weight: 500; }
 .ui-ledger-total > * { border-top: 1px solid var(--ink); border-bottom: 3px double var(--ink); }
@@ -176,6 +180,21 @@
 .ui-table .ui-table-total th, .ui-table .ui-table-total td { border-top: 1px solid var(--border-strong); border-bottom: 0; font-weight: 600; padding-block: 14px; }
 .ui-table .ui-table-total:hover { background: none; }
 @media (max-width: 959px) { .ui-table td:first-child, .ui-table th:first-child { padding-left: var(--s-4); } .ui-table td:last-child, .ui-table th:last-child { padding-right: var(--s-4); } }
+/* Phone layout for a table with money columns: each row becomes a small card of label and value pairs, so nothing sits off screen. */
+@media (max-width: 599px) {
+  .ui-table.ui-table-stack { min-width: 0; }
+  .ui-table-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ui-table-stack tbody, .ui-table-stack tr { display: block; }
+  .ui-table-stack tbody tr { padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--border); }
+  .ui-table-stack tbody tr:last-child { border-bottom: 0; }
+  .ui-table-stack td, .ui-table-stack tbody th { display: grid; grid-template-columns: max-content minmax(0, 1fr); justify-items: start; gap: 0 var(--s-3); align-items: baseline; padding: 2px 0; border: 0; text-align: left; overflow-wrap: anywhere; }
+  .ui-table-stack td:first-child, .ui-table-stack th:first-child, .ui-table-stack td:last-child, .ui-table-stack th:last-child { padding-inline: 0; }
+  .ui-table-stack td[data-label]::before, .ui-table-stack tbody th[data-label]::before { content: attr(data-label); text-align: left; color: var(--muted); font-size: var(--fs-label); font-weight: 400; }
+  .ui-table-stack .ui-right { text-align: right; justify-items: end; }
+  .ui-table-stack .ui-right::before { justify-self: start; }
+  .ui-table-stack td:not(.ui-right) > *, .ui-table-stack td:not(.ui-right) { text-align: left; }
+  .ui-table-stack td.ui-right { overflow-wrap: normal; }
+}
 .ui-table.ui-table-w600{min-width:600px}
 .ui-table.ui-table-w640{min-width:640px}
 .ui-table.ui-table-w680{min-width:680px}

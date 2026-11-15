@@ -70,3 +70,6 @@
 .ch-trow-val { display: inline-flex; align-items: center; gap: var(--s-3); font-feature-settings: "tnum" 1; }
 .ch-trow-val .ui-status { min-width: 104px; }
 .ch-target { overflow: visible; }
+
+/* On very narrow screens the 90 and 100 boundary labels would touch; the bands and the aria-label still carry the scale. */
+@media (max-width: 359px) { .ch-hide-narrow { display: none; } }

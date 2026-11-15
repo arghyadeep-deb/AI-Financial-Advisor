@@ -46,7 +46,7 @@ export function ScoreScale({ score, grade, className }: ScoreScaleProps) {
         );
       })}
       {[[0, "0", "start"], [50, "50", "middle"], [60, "60", "middle"], [70, "70", "middle"], [80, "80", "middle"], [90, "90", "middle"], [100, "100", "end"]].map(([at, t, a]) => (
-        <text key={String(t)} x={at + "%"} y="102" textAnchor={a as "start" | "middle" | "end"} className="ch-t ch-t-muted">{t}</text>
+        <text key={String(t)} x={at + "%"} y="102" textAnchor={a as "start" | "middle" | "end"} className={"ch-t ch-t-muted" + (at === 100 ? " ch-hide-narrow" : "")}>{t}</text>
       ))}
       {known ? (
         <g>

@@ -3,7 +3,7 @@ import { api } from "../lib";
 import { fetchBlob } from "../legacy/api.js";
 import { formatDate } from "../format";
 import { Banner, Button, Checkbox, EmptyState, Field, Icon, Ledger, LinkButton, PageHeader, Select, SkeletonRows, Table, TextInput } from "../ui";
-import { Section, SectionCard, exact, useIsMounted } from "./money/common";
+import { Section, SectionCard, categoryLabel, exact, useIsMounted } from "./money/common";
 import "./money/money.css";
 
 const SUB = "Totals come only from entries you confirmed. Anything unknown stays unknown.";
@@ -123,7 +123,7 @@ function MetricEvidence({ report }: { report: any }) {
         <div className="mn-stack-sm">
           <p className="mn-note-2">{METRIC_LABEL[metric]}: {exact(meta.metric?.value_paise)} from {total} {total === 1 ? "entry" : "entries"}. Amounts show their sign as recorded; the list is not a spending total on its own.</p>
           {meta.stale ? <Banner kind="warn" lead="This report is out of date.">Your entries changed after it was made. Make a new report to see current numbers.</Banner> : null}
-          <Table caption={"Entries behind " + METRIC_LABEL[metric]} minWidth={420} rows={rows} getKey={(r: any) => r.entry_id} columns={[
+          <Table stack caption={"Entries behind " + METRIC_LABEL[metric]} minWidth={420} rows={rows} getKey={(r: any) => r.entry_id} columns={[
             { key: "posting_date", header: "Date", rowHeader: true, render: (r: any) => formatDate(r.posting_date) },
             { key: "description", header: "Description", render: (r: any) => r.description || "No description" },
             { key: "amount_paise", header: "Amount", align: "right", render: (r: any) => exact(r.amount_paise) },
@@ -162,8 +162,8 @@ function BudgetVsActual({ snap }: { snap: any }) {
   const over = rows.reduce((n, r) => n + (r.overspend_paise || 0), 0);
   return (
     <div className="mn-stack">
-      <Table caption={"Planned and actual spending for " + (b.budget?.data?.month ?? "this month")} minWidth={420} rows={rows} getKey={(r: any) => r.category} columns={[
-        { key: "category", header: "Category", rowHeader: true },
+      <Table stack caption={"Planned and actual spending for " + (b.budget?.data?.month ?? "this month")} minWidth={420} rows={rows} getKey={(r: any) => r.category} columns={[
+        { key: "category", header: "Category", rowHeader: true, render: (r: any) => categoryLabel(r.category) },
         { key: "allocated_paise", header: "Planned", align: "right", render: (r: any) => exact(r.allocated_paise) },
         { key: "actual_paise", header: "Actual", align: "right", render: (r: any) => exact(r.actual_paise) },
         { key: "overspend_paise", header: "Over plan", align: "right", render: (r: any) => (r.overspend_paise ? <span className="mn-neg">{exact(r.overspend_paise)}</span> : "None") },

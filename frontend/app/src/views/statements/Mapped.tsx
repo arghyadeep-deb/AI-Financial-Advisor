@@ -180,13 +180,13 @@ export function Mapped({ accounts, onChange }: { accounts: { id: string; label: 
                   <Checkbox id="mp_order_ok" label="The day and month order is correct" checked={orderOk} onChange={(e) => setOrderOk(e.target.checked)} />
                 </div>
               ) : null}
-              <Ledger caption="What the file contains" rows={[
+              <Ledger className="ui-ledger-wrap" caption="What the file contains" rows={[
                 { label: "Rows", value: String(result.row_count) },
                 { label: "From", value: formatDate(result.start_date) },
                 { label: "To", value: formatDate(result.end_date) },
                 { label: "Months covered", value: Array.isArray(result.months) && result.months.length ? result.months.map(monthLabel).join(", ") : "not available" },
               ]} />
-              <Table caption="Rows as they will be imported" captionHidden minWidth={520} columns={[
+              <Table stack caption="Rows as they will be imported" captionHidden minWidth={520} columns={[
                 { key: "d", header: "Date", render: (x: any) => formatDate(x.posting_date) },
                 { key: "t", header: "Description", render: (x: any) => x.description },
                 { key: "a", header: "Amount", align: "right", render: (x: any) => exact(x.amount_paise) },
