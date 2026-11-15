@@ -1,7 +1,7 @@
-import json
 from decimal import Decimal
 from backend.core.telemetry import traceable
 from utils.llm_brain import call_llm
+from agents._llm_json import call_agent, parse_json_reply
 from intelligence.system_prompts import CREDIT_AGENT_PROMPT
 from rag.rag_pipeline import build_credit_card_context
 from rag.credit_spend import unknown_credit_spend, unknown_reward_estimates
@@ -97,35 +97,19 @@ INSTRUCTIONS:
 Respond in valid JSON only. No extra text. No markdown.
 """
 
-    try:
-        raw_response = call_llm(
-            system_prompt = CREDIT_AGENT_PROMPT,
-            user_message  = user_message,
-            max_tokens    = 2000,
-            agent_name    = "credit_agent"
-        )
-        return _parse_response(raw_response, profile)
-    except Exception as e:
-        fallback = _fallback_response("", profile)
-        fallback["llm_error"] = str(e)
-        fallback["fallback_used"] = True
-        return fallback
+    return call_agent(
+        call_llm,
+        system_prompt = CREDIT_AGENT_PROMPT,
+        user_message  = user_message,
+        max_tokens    = 2000,
+        agent_name    = "credit_agent",
+        parse         = lambda raw: _parse_response(raw, profile),
+        fallback      = lambda: _fallback_response("", profile),
+    )
 
 
 def _parse_response(raw: str, profile: dict) -> dict:
-    try:
-        cleaned = raw.strip()
-        if cleaned.startswith("```"):
-            lines   = cleaned.split("\n")
-            lines   = [l for l in lines if not l.startswith("```")]
-            cleaned = "\n".join(lines)
-        return json.loads(cleaned)
-
-    except json.JSONDecodeError:
-        _fb = _fallback_response(raw, profile)
-        if isinstance(_fb, dict):
-            _fb['parse_error'] = True   # parser fallback is a degraded result
-        return _fb
+    return parse_json_reply(raw, lambda data: data, lambda: _fallback_response(raw, profile))
 
 
 def _fallback_response(raw: str, profile: dict) -> dict:

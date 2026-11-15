@@ -1,6 +1,7 @@
 import json
 from backend.core.telemetry import traceable
 from utils.llm_brain import call_llm
+from agents._llm_json import call_agent, parse_json_reply
 from intelligence.system_prompts import REBALANCE_AGENT_PROMPT
 from rag.retriever import get_portfolio_allocation
 
@@ -77,26 +78,19 @@ RULES:
 Respond in valid JSON only. No extra text. No markdown.
 """
 
-    try:
-        raw_response = call_llm(
-            system_prompt = REBALANCE_AGENT_PROMPT,
-            user_message  = user_message,
-            max_tokens    = 1000,
-            agent_name    = "rebalance_agent"
-        )
-        return _parse_response(
-            raw_response, drift_analysis, needs_rebalancing,
-            method, current_alloc, target_alloc,
-            existing_invest, total_sip, sip_plan
-        )
-    except Exception as e:
-        fallback = _fallback_response(
-            drift_analysis, needs_rebalancing, method,
-            current_alloc, target_alloc, existing_invest, total_sip, sip_plan
-        )
-        fallback["llm_error"] = str(e)
-        fallback["fallback_used"] = True
-        return fallback
+    fallback_args = (
+        drift_analysis, needs_rebalancing, method,
+        current_alloc, target_alloc, existing_invest, total_sip, sip_plan
+    )
+    return call_agent(
+        call_llm,
+        system_prompt = REBALANCE_AGENT_PROMPT,
+        user_message  = user_message,
+        max_tokens    = 1000,
+        agent_name    = "rebalance_agent",
+        parse         = lambda raw: _parse_response(raw, *fallback_args),
+        fallback      = lambda: _fallback_response(*fallback_args),
+    )
 
 
 def _calculate_drift(current_alloc, target_alloc, portfolio_value):
@@ -121,21 +115,10 @@ def _calculate_drift(current_alloc, target_alloc, portfolio_value):
 def _parse_response(raw, drift_analysis, needs_rebalancing,
                     method, current_alloc, target_alloc,
                     portfolio_value, total_sip, sip_plan):
-    try:
-        cleaned = raw.strip()
-        if cleaned.startswith("```"):
-            lines   = cleaned.split("\n")
-            lines   = [l for l in lines if not l.startswith("```")]
-            cleaned = "\n".join(lines)
-        return json.loads(cleaned)
-    except json.JSONDecodeError:
-        _fb = _fallback_response(
-            drift_analysis, needs_rebalancing, method,
-            current_alloc, target_alloc, portfolio_value, total_sip, sip_plan
-        )
-        if isinstance(_fb, dict):
-            _fb['parse_error'] = True   # parser fallback is a degraded result
-        return _fb
+    return parse_json_reply(raw, lambda data: data, lambda: _fallback_response(
+        drift_analysis, needs_rebalancing, method,
+        current_alloc, target_alloc, portfolio_value, total_sip, sip_plan
+    ))
 
 
 def _fallback_response(drift_analysis, needs_rebalancing, method,

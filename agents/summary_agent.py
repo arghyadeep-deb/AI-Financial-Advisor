@@ -1,11 +1,11 @@
 import json
 from decimal import Decimal
-from backend.core.money import format_inr
 from engines.advice import (contribution_eligibility, constrain_narratives,
                             withhold_unsupported_projections, projection_availability,
                             snapshot_from_profile)
 from backend.core.telemetry import traceable
 from utils.llm_brain import call_llm
+from agents._llm_json import call_agent, parse_json_reply, money as _money
 from intelligence.system_prompts import SUMMARY_AGENT_PROMPT
 
 
@@ -17,10 +17,6 @@ def build_summary_context(profile, health_result, investment_result, credit_resu
         "health": health_result, "investment": investment_result,
         "credit": credit_result, "projection": projection_availability(profile),
     }, eligibility)), default=str)
-
-
-def _money(value):
-    return "unavailable" if value is None else format_inr(int(Decimal(str(value)) * 100))
 
 
 def _publish(result, profile, health_result, investment_result, credit_result):
@@ -119,36 +115,25 @@ INSTRUCTIONS:
 Respond in valid JSON only. No extra text. No markdown.
 """
 
-    try:
-        raw_response = call_llm(
-            system_prompt = SUMMARY_AGENT_PROMPT,
-            user_message  = user_message,
-            max_tokens    = 1500,
-            agent_name    = "summary_agent"
-        )
-        return _parse_response(
-            raw_response, profile, health_result, investment_result, credit_result
-        )
-    except Exception as e:
-        fallback = _fallback_response(profile, health_result, investment_result, credit_result)
-        fallback["llm_error"] = str(e)
-        fallback["fallback_used"] = True
-        return fallback
+    return call_agent(
+        call_llm,
+        system_prompt = SUMMARY_AGENT_PROMPT,
+        user_message  = user_message,
+        max_tokens    = 1500,
+        agent_name    = "summary_agent",
+        parse         = lambda raw: _parse_response(
+            raw, profile, health_result, investment_result, credit_result
+        ),
+        fallback      = lambda: _fallback_response(profile, health_result, investment_result, credit_result),
+    )
 
 
 def _parse_response(raw, profile, health_result, investment_result, credit_result):
-    try:
-        cleaned = raw.strip()
-        if cleaned.startswith("```"):
-            lines   = cleaned.split("\n")
-            lines   = [l for l in lines if not l.startswith("```")]
-            cleaned = "\n".join(lines)
-        return _publish(json.loads(cleaned), profile, health_result, investment_result, credit_result)
-    except json.JSONDecodeError:
-        _fb = _fallback_response(profile, health_result, investment_result, credit_result)
-        if isinstance(_fb, dict):
-            _fb['parse_error'] = True   # parser fallback is a degraded result
-        return _fb
+    return parse_json_reply(
+        raw,
+        lambda data: _publish(data, profile, health_result, investment_result, credit_result),
+        lambda: _fallback_response(profile, health_result, investment_result, credit_result),
+    )
 
 
 def _fallback_response(profile, health_result, investment_result, credit_result):

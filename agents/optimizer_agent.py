@@ -1,6 +1,7 @@
 import json
 from backend.core.telemetry import traceable
 from utils.llm_brain import call_llm
+from agents._llm_json import call_agent, parse_json_reply
 from intelligence.system_prompts import OPTIMIZER_AGENT_PROMPT
 
 
@@ -103,49 +104,30 @@ CHECK FOR:
 Respond in valid JSON only. No extra text. No markdown.
 """
 
-    try:
-        raw_response = call_llm(
-            system_prompt = OPTIMIZER_AGENT_PROMPT,
-            user_message  = user_message,
-            max_tokens    = 1500,
-            agent_name    = "optimizer_agent"
-        )
-        return _parse_response(
-            raw_response, profile,
-            remaining_80c, remaining_nps,
-            potential_80c, potential_nps,
-            direct_plan_save, current_alloc, investment_result
-        )
-    except Exception as e:
-        fallback = _fallback_response(
-            profile, remaining_80c, remaining_nps,
-            potential_80c, potential_nps,
-            direct_plan_save, current_alloc, investment_result
-        )
-        fallback["llm_error"] = str(e)
-        fallback["fallback_used"] = True
-        return fallback
+    fallback_args = (
+        profile, remaining_80c, remaining_nps,
+        potential_80c, potential_nps,
+        direct_plan_save, current_alloc, investment_result
+    )
+    return call_agent(
+        call_llm,
+        system_prompt = OPTIMIZER_AGENT_PROMPT,
+        user_message  = user_message,
+        max_tokens    = 1500,
+        agent_name    = "optimizer_agent",
+        parse         = lambda raw: _parse_response(raw, *fallback_args),
+        fallback      = lambda: _fallback_response(*fallback_args),
+    )
 
 
 def _parse_response(raw, profile, remaining_80c, remaining_nps,
                     potential_80c, potential_nps, direct_plan_save,
                     current_alloc, investment_result):
-    try:
-        cleaned = raw.strip()
-        if cleaned.startswith("```"):
-            lines   = cleaned.split("\n")
-            lines   = [l for l in lines if not l.startswith("```")]
-            cleaned = "\n".join(lines)
-        return json.loads(cleaned)
-    except json.JSONDecodeError:
-        _fb = _fallback_response(
-            profile, remaining_80c, remaining_nps,
-            potential_80c, potential_nps,
-            direct_plan_save, current_alloc, investment_result
-        )
-        if isinstance(_fb, dict):
-            _fb['parse_error'] = True   # parser fallback is a degraded result
-        return _fb
+    return parse_json_reply(raw, lambda data: data, lambda: _fallback_response(
+        profile, remaining_80c, remaining_nps,
+        potential_80c, potential_nps,
+        direct_plan_save, current_alloc, investment_result
+    ))
 
 
 def _fallback_response(profile, remaining_80c, remaining_nps,

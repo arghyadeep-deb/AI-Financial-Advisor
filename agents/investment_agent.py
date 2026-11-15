@@ -1,8 +1,8 @@
 import json
 from decimal import Decimal
-from backend.core.money import format_inr
 from backend.core.telemetry import traceable
 from utils.llm_brain import call_llm
+from agents._llm_json import call_agent, parse_json_reply, money
 from intelligence.system_prompts import INVESTMENT_AGENT_PROMPT
 from rag.rag_pipeline import build_investment_context, build_stock_context
 from engines.investment_engine import InvestmentEngine
@@ -367,7 +367,7 @@ PORTFOLIO ALLOCATION:
 {json.dumps(allocation, indent=2)}
 
 SIP PLAN:
-Total Monthly SIP: {"unavailable" if sip_data['total_sip'] is None else format_inr(int(Decimal(str(sip_data['total_sip'])) * 100))}
+Total Monthly SIP: {money(sip_data['total_sip'])}
 {json.dumps(sip_data['sip_plan'], indent=2)}
 
 TAX SAVING PLAN:
@@ -399,35 +399,30 @@ Respond in the exact JSON format from system prompt.
 No extra text. No markdown.
 """
 
-    try:
-        raw_response = call_llm(
-            system_prompt = INVESTMENT_AGENT_PROMPT,
-            user_message  = user_message,
-            max_tokens    = 3000,
-            agent_name    = "investment_agent"
-        )
-
-        return _parse_response(
-            raw         = raw_response,
+    # Keep analysis available when provider keys are invalid or exhausted.
+    return call_agent(
+        call_llm,
+        system_prompt = INVESTMENT_AGENT_PROMPT,
+        user_message  = user_message,
+        max_tokens    = 3000,
+        agent_name    = "investment_agent",
+        parse         = lambda raw: _parse_response(
+            raw         = raw,
             profile     = enriched_profile,
             allocation  = allocation,
             sip_data    = sip_data,
             projections = projections,
             retirement  = retirement,
             inv_engine  = inv_engine
-        )
-    except Exception as e:
-        # Keep analysis available when provider keys are invalid or exhausted.
-        fallback = _fallback_response(
+        ),
+        fallback      = lambda: _fallback_response(
             profile     = enriched_profile,
             allocation  = allocation,
             sip_data    = sip_data,
             projections = projections,
             retirement  = retirement
-        )
-        fallback["llm_error"] = str(e)
-        fallback["fallback_used"] = True
-        return fallback
+        ),
+    )
 
 
 def _parse_response(
@@ -439,15 +434,7 @@ def _parse_response(
     retirement:  dict,
     inv_engine:  InvestmentEngine
 ) -> dict:
-    try:
-        cleaned = raw.strip()
-        if cleaned.startswith("```"):
-            lines   = cleaned.split("\n")
-            lines   = [l for l in lines if not l.startswith("```")]
-            cleaned = "\n".join(lines)
-
-        result = json.loads(cleaned)
-
+    def on_parsed(result: dict) -> dict:
         # Always inject engine numbers for accuracy
         age      = profile.get("age", 30)
         risk     = profile.get("risk_tolerance", "moderate")
@@ -483,11 +470,10 @@ def _parse_response(
 
         return constrain_investment_output(result, profile)
 
-    except json.JSONDecodeError:
-        _fb = _fallback_response(profile, allocation, sip_data, projections, retirement)
-        if isinstance(_fb, dict):
-            _fb['parse_error'] = True   # parser fallback is a degraded result
-        return _fb
+    return parse_json_reply(
+        raw, on_parsed,
+        lambda: _fallback_response(profile, allocation, sip_data, projections, retirement),
+    )
 
 
 def _fallback_response(

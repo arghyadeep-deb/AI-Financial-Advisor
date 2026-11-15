@@ -1,6 +1,7 @@
 import json
 from backend.core.telemetry import traceable
 from utils.llm_brain import call_llm
+from agents._llm_json import call_agent, parse_json_reply
 from intelligence.system_prompts import HEALTH_AGENT_PROMPT
 from rag.rag_pipeline import build_health_context
 from engines.financial_health_engine import FinancialHealthEngine
@@ -282,19 +283,15 @@ INSTRUCTIONS:
 Respond in valid JSON only. No extra text. No markdown.
 """
 
-    try:
-        raw_response = call_llm(
-            system_prompt = HEALTH_AGENT_PROMPT,
-            user_message  = user_message,
-            max_tokens    = 2000,
-            agent_name    = "health_agent"
-        )
-        return _parse_response(raw_response, profile, engine_result, improvements, budget)
-    except Exception as e:
-        fallback = _fallback_response(profile, engine_result, improvements, budget)
-        fallback["llm_error"] = str(e)
-        fallback["fallback_used"] = True
-        return fallback
+    return call_agent(
+        call_llm,
+        system_prompt = HEALTH_AGENT_PROMPT,
+        user_message  = user_message,
+        max_tokens    = 2000,
+        agent_name    = "health_agent",
+        parse         = lambda raw: _parse_response(raw, profile, engine_result, improvements, budget),
+        fallback      = lambda: _fallback_response(profile, engine_result, improvements, budget),
+    )
 
 
 def _parse_response(
@@ -304,15 +301,7 @@ def _parse_response(
     improvements:  list,
     budget:        dict
 ) -> dict:
-    try:
-        cleaned = raw.strip()
-        if cleaned.startswith("```"):
-            lines   = cleaned.split("\n")
-            lines   = [l for l in lines if not l.startswith("```")]
-            cleaned = "\n".join(lines)
-
-        result = json.loads(cleaned)
-
+    def on_parsed(result: dict) -> dict:
         # Always inject engine scores for accuracy
         result["overall_score"]      = engine_result["overall_score"]
         result["grade"]              = engine_result["grade"]
@@ -322,11 +311,10 @@ def _parse_response(
         result["detailed_warnings"]  = _generate_detailed_warnings(profile, engine_result)
         return result
 
-    except json.JSONDecodeError:
-        _fb = _fallback_response(profile, engine_result, improvements, budget)
-        if isinstance(_fb, dict):
-            _fb['parse_error'] = True   # parser fallback is a degraded result
-        return _fb
+    return parse_json_reply(
+        raw, on_parsed,
+        lambda: _fallback_response(profile, engine_result, improvements, budget),
+    )
 
 
 def _fallback_response(

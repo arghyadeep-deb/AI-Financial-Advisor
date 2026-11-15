@@ -99,7 +99,7 @@ Round 1 returned 7 findings, all confirmed and fixed, each with a regression tes
 6. Chat checks only semantic contradictions (surplus during deficit, etc.), not the general unsupported-amount check.
 7. Login throttle is per email: an attacker can lock a victim out (residual DoS); per-IP limiting needs proxy config.
 8. Output guard (this round): summaries naming specific products, claiming investable surplus with no affordable contribution, or quoting a SIP above the affordable amount are now rejected; the allowed-amount set no longer includes simulation figures or halves. Known limit: amounts are matched to the allowed set, not to their meaning (e.g. quoting income as surplus within Rs 1 of a real figure).
-9. `mcp_tools/` is not imported anywhere and was not touched.
+9. `mcp_tools/` was not imported anywhere and has since been removed.
 
 ## 6. Baseline note
 B2 (default-secret forgery) and B8 (ignored form values) passed trivially against `818b219` in my harness: B2 because
