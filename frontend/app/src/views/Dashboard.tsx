@@ -4,7 +4,7 @@ import { Banner, Button, Card, Icon, LinkButton, LoadingSteps, PageHeader, Statu
 import { QuotaMeter, ScoreScale } from "../charts";
 import { compactInr, formatDate, formatINR, formatPaiseExact } from "../format";
 import {
-  CashLedger, Disclaimer, HORIZON_WORD, LoadingBody, NothingToInvest, ProfileMissing, ProjectionBlock, RISK_LABEL, RunBanners, SplitBlock,
+  CashLedger, Disclaimer, SourceConflicts, HORIZON_WORD, LoadingBody, NothingToInvest, ProfileMissing, ProjectionBlock, RISK_LABEL, RunBanners, SplitBlock,
   TextList, componentRows, partlyLine, safeAmount, tidy, useSaved, weakest, textOf,
 } from "./analysisShared";
 import "./dashboard.css";
@@ -49,6 +49,7 @@ export function Dashboard() {
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [changed, setChanged] = useState(false);
   const step = useStepProgress(busy);
   const running = useRef(false);
 
@@ -62,8 +63,14 @@ export function Dashboard() {
   async function run() {
     if (running.current) return;
     running.current = true;
-    setBusy(true); setErr(null);
+    setBusy(true); setErr(null); setChanged(false);
     const r = await runAnalysis("full");
+    if (r.staleSnapshot) {
+      // The numbers moved on. The snapshot is reloaded; show the new figures and offer the run again.
+      await refresh();
+      running.current = false; setBusy(false); setChanged(true);
+      return;
+    }
     if (!r.ok) { running.current = false; setBusy(false); setErr(r.error); return; }
     await loadLast(true);
     await refresh();
@@ -121,6 +128,7 @@ export function Dashboard() {
         {reentry ? <Banner kind="warn" action={<a href="#/profile">Fix profile</a>}>Some saved values need to be re-entered before analysis can run.</Banner> : null}
         <div aria-live="polite">
           {err ? <Banner kind="bad">{err}</Banner> : null}
+          {changed ? <Banner kind="info" lead="Your numbers changed." action={<Button size="sm" onClick={run}>Try again</Button>}>Something you saved moved the figures while this was running, so we reloaded them. Nothing was lost; run the analysis again to use the new numbers.</Banner> : null}
         </div>
         {busy ? <Card><LoadingSteps current={step} /></Card> : null}
 
@@ -148,6 +156,7 @@ export function Dashboard() {
         ) : found ? (
           <>
             <RunBanners resp={last} onRefresh={run} refreshing={busy} />
+            <SourceConflicts snap={snap} />
             <Opening snap={snap} safe={safe} none={none} reason={inv.contribution?.reason} summaryText={summaryText} partial={last.status === "degraded" || last.status === "partial"}
               priorities={safe === null ? [] : shownPriorities} wins={safe === null ? [] : shownWins}
               health={<HealthBrief known={known} hl={hl} rows={rows} weak={weak} />} />

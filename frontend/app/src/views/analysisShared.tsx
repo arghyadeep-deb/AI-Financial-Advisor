@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Banner, Card, EmptyState, Ledger, LinkButton, SkeletonRows, StatusDot, StatusLine, Table, type LedgerRow, type Status } from "../ui";
 import { ProjectionChart, ScoreScale, StackedBar, TargetRow, type StackedItem, type Tone } from "../charts";
-import { compactInr, formatINR, formatNumber, formatPaise, formatDate, indianizeText } from "../format";
+import { compactInr, formatINR, formatNumber, formatPaise, formatPaiseExact, formatDate, indianizeText } from "../format";
 import { contributionReason, contributionState, loadLast, loadProfile } from "../lib";
+import { loadSnapshot } from "../snapshot";
 import "./analysis.css";
 
 /* ---------- loading the saved profile and the last saved analysis ---------- */
@@ -14,7 +15,7 @@ export type Saved = { profile: any; last: any };
 export function useSaved() {
   const [data, setData] = useState<Saved | null>(null);
   const refresh = useCallback(async () => {
-    const [profile, last] = await Promise.all([loadProfile(true), loadLast(true)]);
+    const [profile, last] = await Promise.all([loadProfile(true), loadLast(true), loadSnapshot()]);
     const next = { profile, last };
     setData((previous) => previous?.last?.stale && !last?.found ? { profile, last: previous.last } : next);
     return next;
@@ -103,6 +104,33 @@ export function NothingToInvest({ snap, reason }: { snap: any; reason?: string }
       Your current numbers leave no money to invest, so no allocation, projection or card recommendation is shown. {snap?.shortfall_paise > 0 ? "Close the gap first, then re-run the analysis." : "Review the cash-flow details, then re-run the analysis when they change."}
       {reason ? " " + tidy(reason) : ""}
     </Banner>
+  );
+}
+
+/* ---------- two sources disagree: both values side by side, never added together ---------- */
+
+const CONFLICT_METRIC: Record<string, string> = { income_paise: "Income", expenses_paise: "Spending" };
+const monthName = (period: unknown): string => {
+  const m = typeof period === "string" ? /^(\d{4})-(\d{2})$/.exec(period) : null;
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, 1).toLocaleDateString("en-IN", { month: "long", year: "numeric" }) : "";
+};
+
+/** One compact notice per figure whose declared value and account-entry value differ. */
+export function SourceConflicts({ snap }: { snap: any }) {
+  const rows = (Array.isArray(snap?.source_conflicts) ? snap.source_conflicts : []).filter((r: any) => r && r.conflict === true && CONFLICT_METRIC[r.metric]);
+  if (!rows.length) return null;
+  return (
+    <div className="an-banners">
+      {rows.map((r: any) => {
+        const month = monthName(r.period);
+        const used = r.used_source === "ledger" ? "your account entries" : "the figure you declared";
+        return (
+          <Banner key={r.metric} kind="warn" lead={`${CONFLICT_METRIC[r.metric]} differs between two sources.`}>
+            You declared {formatPaiseExact(r.profile_paise, { missing: "unknown" })}; your account entries{month ? ` for ${month}` : ""} show {formatPaiseExact(r.ledger_paise, { missing: "unknown" })}. We use {used}. The two are never added together.
+          </Banner>
+        );
+      })}
+    </div>
   );
 }
 

@@ -70,7 +70,7 @@ export async function api(path, { method = "GET", body, raw, contentType, auth =
 export const CHAT_TIMEOUT_MS = Number(globalThis.__CHAT_TIMEOUT_MS) || 90000;
 export const CHAT_TIMEOUT_TEXT = "The advisor took too long to answer. Your message was kept; press Retry.";
 
-export async function streamChat({ message, threadId, clientMessageId, onChunk, signal }) {
+export async function streamChat({ message, threadId, clientMessageId, onChunk, signal, expectedSnapshotId }) {
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; controller.abort(); }, CHAT_TIMEOUT_MS);
@@ -81,7 +81,7 @@ export async function streamChat({ message, threadId, clientMessageId, onChunk, 
     res = await fetch(BASE + "/chat/stream", {
       method: "POST", signal: controller.signal,
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, Accept: "text/event-stream" },
-      body: JSON.stringify({ message, thread_id: threadId || null, client_message_id: clientMessageId || uid() }),
+      body: JSON.stringify({ message, thread_id: threadId || null, client_message_id: clientMessageId || uid(), ...(expectedSnapshotId ? { expected_snapshot_id: expectedSnapshotId } : {}) }),
     });
   } catch (e) {
     if (timedOut) return finish({ ok: false, error: CHAT_TIMEOUT_TEXT, retryable: true, timeout: true });
@@ -91,6 +91,7 @@ export async function streamChat({ message, threadId, clientMessageId, onChunk, 
   if (!res.ok || !res.body) {
     let data = null;
     try { data = await res.json(); } catch (e) { /* ignore */ }
+    if (res.status === 409 && data?.detail?.code === "stale_snapshot") return finish({ ok: false, stale: true, error: "Your numbers changed since this page loaded.", retryable: false });
     return finish({ ok: false, error: errorText(data, res.status), retryable: res.status >= 500 });
   }
   const reader = res.body.getReader();

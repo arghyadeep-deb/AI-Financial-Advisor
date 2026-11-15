@@ -73,7 +73,7 @@ export function Portfolio() {
     <section className="ui-card pf-hero" aria-label="Monthly amount you can invest">
       <div className="ui-card-body pf-hero-body">
         <div className="pf-hero-fig">
-          <div className="pf-hero-label">{scenario ? "Safe to invest, with these preferences" : "Safe to invest, from your saved profile"}</div>
+          <div className="pf-hero-label">{scenario ? "What-if, not saved: safe to invest with these preferences" : "Safe to invest, from your saved profile"}</div>
           <p className="pf-hero-num"><span className="pf-hero-big">{safe !== null ? formatINR(safe) : "—"}</span><span className="pf-hero-unit">a month</span></p>
           <p className="pf-hero-note">An estimate from your declared numbers. Fixed rules set it. It is never above what is left after bills.</p>
         </div>
@@ -124,6 +124,14 @@ export function Portfolio() {
 
 const pz = (p: unknown) => formatPaiseExact(p);
 
+const STATUS_SENTENCE: Record<string, string> = {
+  complete: "Complete: every holding has a dated price, so a total is shown.",
+  partial: "Partial: some holdings have no usable price or date, or the list is out of date, so no total is shown. Figures below cover priced holdings only.",
+  unavailable: "Not available: no holding has a dated price yet, so no value is shown.",
+};
+const MISSING_WORD: Record<string, string> = { price: "price", price_paise: "price", price_date: "price date", price_source: "price source", price_version: "price version", price_expires: "price expiry date", price_expiry: "price expiry date", currency: "currency", currency_mismatch: "currency does not match", future_price: "price dated in the future", expired_price: "price has expired" };
+const missingWords = (codes: unknown): string => (Array.isArray(codes) ? codes : []).map((c) => MISSING_WORD[String(c)] ?? String(c).replace(/_/g, " ")).join(", ");
+
 function ObservedHoldings() {
   const [v, setV] = useState<any>(null);
   const [fail, setFail] = useState<{ status: number; error: string | null } | null>(null);
@@ -165,6 +173,19 @@ function ObservedHoldings() {
           <StatBlock size="md" label="Priced so far" value={pz(v.known_subtotal_paise)} note={`${v.priced_positions} of ${v.total_positions} holdings priced`} />
           <StatBlock size="md" label="As of" value={formatDate(v.as_of)} note={v.stale ? "Out of date" : "Dated valuation"} />
         </div>
+        <p className="pf-obs-status">{STATUS_SENTENCE[v.status] ?? "Status not available."}</p>
+        {(v.position_valuations || []).some((x: any) => x.missing_inputs?.length) ? (
+          <div className="pf-obs-missing">
+            <h3 className="pf-h3">Holdings missing information</h3>
+            <ul className="an-list">
+              {(v.position_valuations || []).filter((x: any) => x.missing_inputs?.length).map((x: any, i: number) => (
+                <li key={i}>{x.instrument_id} • {x.account_ref}: no value shown, missing {missingWords(x.missing_inputs)}.</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        <p className="pf-obs-returns">{typeof v.performance_status === "string" && !v.performance_status.startsWith("unavailable") ? "Returns: " + v.performance_status : "Returns: not available. A return needs dated cash flows and valuations for each holding, and we do not have them, so we show none and make no comparison with an index."}</p>
+        <p className="pf-obs-note">These are the holdings you declared, shown as observed. A what-if on this page is a separate, unsaved calculation and never changes them. Nothing here is advice to buy or sell.</p>
         {v.superseded ? <Banner kind="warn" lead="A newer list of holdings exists.">This valuation is for an older revision. Reload to see the latest one.</Banner> : null}
         {v.status !== "complete" ? <p className="pf-obs-rule">A total appears only when every holding has a dated price. A missing price is never counted as zero.</p> : null}
         {classes.length && known ? (
@@ -211,7 +232,6 @@ function ObservedHoldings() {
             <p>Concentration scope: {v.concentration_scope}. No low-risk claim. {v.concentration_method}</p>
             <p>Issuer HHI: {v.issuer_hhi ?? "unknown"} • largest issuer share: {v.largest_issuer_share ?? "unknown"}</p>
             <p>Unclassified value: {pz(v.unknown_class_paise)} • unknown issuer value: {pz(v.unknown_issuer_paise)}</p>
-            <p>{v.performance_status}</p>
             {[["Asset class", v.asset_class_paise], ["Issuer", v.issuer_paise]].flatMap(([label, amounts]: any) =>
               Object.entries(amounts || {}).map(([name, amount]) => <p key={label + name}>{label} {name}: {pz(amount)}</p>))}
           </div>

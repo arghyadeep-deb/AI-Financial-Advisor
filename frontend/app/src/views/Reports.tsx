@@ -3,7 +3,7 @@ import { contributionState } from "../lib";
 import { Card, EmptyState, Ledger, LinkButton, PageHeader } from "../ui";
 import { formatDate, formatINR } from "../format";
 import {
-  Disclaimer, HealthResults, InvestmentResults, LoadingBody, NothingToInvest, ProfileMissing, ProjectionBlock, ProjectionUnavailable, RunBanners, TextList, partlyLine, safeAmount, textOf, tidy, useSaved,
+  Disclaimer, SourceConflicts, HealthResults, InvestmentResults, LoadingBody, NothingToInvest, ProfileMissing, ProjectionBlock, ProjectionUnavailable, RunBanners, TextList, partlyLine, safeAmount, textOf, tidy, useSaved,
 } from "./analysisShared";
 import "./reports.css";
 
@@ -63,6 +63,7 @@ export function Reports() {
       <PageHeader title="Reports" subtitle={ranOn ? `${sub} Last run ${ranOn}.` : sub} status={partlyLine(last)} />
       <div className="an-stack">
         <RunBanners resp={last} />
+        <SourceConflicts snap={snap} />
         <ReportDetails last={last} profile={profile} snap={snap} />
         <div className="rp-tabs" role="tablist" aria-label="Report sections">
           {TABS.map((t, i) => (

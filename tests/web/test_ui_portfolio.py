@@ -88,3 +88,67 @@ def test_legacy_zero_capacity_hides_investment_instructions(page, live_url):
 
 
 
+
+
+def synthetic_valuation(**over):
+    body = {'status': 'partial', 'holdings_revision': 1, 'as_of': '2026-11-15', 'observation_date': '2026-11-15', 'stale': False,
+            'total_positions': 2, 'priced_positions': 1, 'total_value_paise': None, 'known_subtotal_paise': 24690,
+            'dated_total_value_paise': None, 'asset_class_paise': {'equity': 24690}, 'issuer_paise': {}, 'coverage': ['owner_confirmed_unverified', 'inventory_incomplete'],
+            'verification': 'owner_confirmed_unverified', 'concentration_scope': 'priced subset only', 'concentration_method': 'Synthetic method.',
+            'performance_status': 'unavailable: dated flows/valuations and corporate-action support required',
+            'missing_price_observations': ['1'], 'superseded': False,
+            'position_valuations': [
+                {'instrument_id': 'SyntheticA', 'account_ref': 'SYNTH_PF', 'value_paise': 24690, 'missing_inputs': []},
+                {'instrument_id': 'SyntheticMissing', 'account_ref': 'SYNTH_PF', 'value_paise': None, 'missing_inputs': ['price', 'price_date']}],
+            'observations': [
+                {'account_ref': 'SYNTH_PF', 'instrument_id': 'SyntheticA', 'units': '2', 'currency': 'INR', 'observation_date': '2026-11-15', 'closed': False, 'price_paise': 12345, 'price_date': '2026-11-15', 'price_source': 'synthetic_fixture', 'price_version': 1, 'asset_class': 'equity', 'issuer_id': 'SyntheticIssuer'},
+                {'account_ref': 'SYNTH_PF', 'instrument_id': 'SyntheticMissing', 'units': '1', 'currency': 'INR', 'observation_date': '2026-11-15', 'closed': False}]}
+    body.update(over)
+    return body
+
+
+def open_portfolio(page, live_url, valuation):
+    page.route('**/portfolio/valuation*', lambda route: route.fulfill(json=valuation))
+    signup(page, live_url)
+    page.evaluate("location.hash = '#/portfolio'")
+    return page.locator('section.ui-card').filter(has=page.get_by_role('heading', name='Observed holdings', exact=True))
+
+
+def test_partial_coverage_in_words_with_missing_inputs_and_plain_returns_line(page, live_url):
+    area = open_portfolio(page, live_url, synthetic_valuation())
+    expect(area).to_contain_text('Partial: some holdings have no usable price or date')
+    expect(area).to_contain_text('SyntheticMissing • SYNTH_PF: no value shown, missing price, price date.')
+    expect(area).to_contain_text('Returns: not available.')
+    expect(area).to_contain_text('make no comparison with an index')
+    expect(area).to_contain_text('Nothing here is advice to buy or sell.')
+    expect(area.get_by_text('unavailable: dated flows', exact=False)).to_have_count(0)
+    expect(area.get_by_text('Unknown', exact=True)).to_be_visible()   # the total is unknown, not zero
+
+
+def test_unavailable_valuation_says_so_and_shows_no_zero_total(page, live_url):
+    area = open_portfolio(page, live_url, synthetic_valuation(status='unavailable', priced_positions=0, known_subtotal_paise=None, asset_class_paise={}, position_valuations=[]))
+    expect(area).to_contain_text('Not available: no holding has a dated price yet')
+    expect(area.get_by_text('Unknown', exact=True)).to_be_visible()
+    expect(area.get_by_text('₹0.00', exact=False)).to_have_count(0)
+
+
+def test_superseded_valuation_is_flagged(page, live_url):
+    area = open_portfolio(page, live_url, synthetic_valuation(superseded=True))
+    expect(area).to_contain_text('A newer list of holdings exists.')
+
+
+def test_what_if_is_labelled_unsaved_and_observed_holdings_stay_separate(page, live_url, tracker):
+    from tests.web.test_ui import save_profile
+    page.route('**/portfolio/valuation*', lambda route: route.fulfill(json=synthetic_valuation()))
+    signup(page, live_url)
+    save_profile(page)
+    page.evaluate("location.hash = '#/portfolio'")
+    area = page.locator('section.ui-card').filter(has=page.get_by_role('heading', name='Observed holdings', exact=True))
+    expect(area).to_contain_text('Partial:')
+    page.get_by_role('button', name='Try these preferences').click()
+    expect(page.get_by_text('What-if result')).to_be_visible(timeout=60000)
+    expect(page.get_by_text('Your saved profile and saved results are unchanged.', exact=False)).to_be_visible()
+    # The what-if sits outside the observed card, and the observed card is unchanged by it.
+    assert area.get_by_text('What-if result').count() == 0
+    expect(area).to_contain_text('Partial:')
+    expect(area).to_contain_text('A what-if on this page is a separate, unsaved calculation')

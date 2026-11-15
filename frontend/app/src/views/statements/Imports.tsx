@@ -10,6 +10,16 @@ const STATE: Record<string, [string, Status]> = {
   queued: ["Waiting to be read", "neutral"], needs_review: ["Needs your review", "warn"], completed: ["Imported", "ok"], cancelled: ["Cancelled", "neutral"],
   quarantined: ["Stopped for safety", "bad"], reversed: ["Undone", "neutral"], failed: ["Failed", "bad"],
 };
+// What each category is called on screen. Which ones fit money in or out mirrors the server's rule; the server still checks it.
+const CATEGORY: Record<string, string> = {
+  unknown: "Not sure yet", income: "Income", purchase: "Purchase", fee: "Bank fee", interest: "Interest", loan_principal: "Loan repayment",
+  borrowing: "Borrowed money", investment: "Investment", disposal: "Sale of an asset", withdrawal: "Cash withdrawal", transfer: "Transfer between my own accounts",
+  card_settlement: "Card bill payment", refund: "Refund", reimbursement: "Reimbursement", unsplit_debt: "Debt payment (not split)",
+};
+const MONEY_IN_ONLY = new Set(["income", "borrowing", "disposal", "refund", "reimbursement"]);
+const MONEY_OUT_ONLY = new Set(["purchase", "fee", "interest", "loan_principal", "investment", "unsplit_debt"]);
+const categoryChoices = (amount: bigint | null, current: string) => Object.keys(CATEGORY).filter((c) => c === current
+  || (amount === null ? !MONEY_IN_ONLY.has(c) && !MONEY_OUT_ONLY.has(c) : amount > 0n ? !MONEY_OUT_ONLY.has(c) : !MONEY_IN_ONLY.has(c)));
 const op = (rev: number, reason: string) => ({ expected_revision: rev, idempotency_key: newKey() + newKey(), reason });
 const paise = (value: unknown): bigint | null => {
   if (typeof value === "number" && Number.isSafeInteger(value)) return BigInt(value);
@@ -22,6 +32,7 @@ function Review({ job, onChange }: { job: any; onChange: () => void }) {
   const [rows, setRows] = useState<any[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [choice, setChoice] = useState<Record<string, string>>({});
+  const [cat, setCat] = useState<Record<string, string>>({});
   const [ack, setAck] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -29,7 +40,7 @@ function Review({ job, onChange }: { job: any; onChange: () => void }) {
   const [conflicted, setConflicted] = useState(false);
   useEffect(() => {
     let active = true;
-    setRows(null); setErr(null); setDigest(null); setConflicted(false); setChoice({});
+    setRows(null); setErr(null); setDigest(null); setConflicted(false); setChoice({}); setCat({});
     (async () => {
       const all: any[] = [];
       const ids = new Set<string>();
@@ -70,10 +81,11 @@ function Review({ job, onChange }: { job: any; onChange: () => void }) {
 
   async function confirm() {
     setMsg(null); setBusy(true);
-    const decisions = rows!.filter((r) => choice[r.id] && choice[r.id] !== "keep").map((r) => {
-      const v = choice[r.id];
-      // The backend requires the row's category on every decision; send the category the row already shows.
-      return v.startsWith("m:") ? { row_id: r.id, category: r.category, match_entry_id: v.slice(2) } : { row_id: r.id, category: r.category, distinct: true };
+    const decisions = rows!.filter((r) => (choice[r.id] && choice[r.id] !== "keep") || (cat[r.id] && cat[r.id] !== r.category)).map((r) => {
+      const v = choice[r.id] || "keep";
+      // The backend requires a category on every decision: the one chosen here, else the one the row already shows.
+      const category = cat[r.id] || r.category;
+      return v.startsWith("m:") ? { row_id: r.id, category: r.category, match_entry_id: v.slice(2) } : v === "distinct" ? { row_id: r.id, category, distinct: true } : { row_id: r.id, category };
     });
     const d = await api(`/statement-imports/${job.id}/resume`, { method: "POST", body: { ...op(job.revision, "Reviewed and confirmed by the account owner"), decisions, reviewed_row_ids: rows!.map((r) => r.id), review_digest: digest, acknowledge_unverified: ack } });
     setBusy(false);
@@ -98,9 +110,12 @@ function Review({ job, onChange }: { job: any; onChange: () => void }) {
         { key: "d", header: "Date", render: (r: any) => formatDate(r.posting_date) },
         { key: "t", header: "Description", render: (r: any) => r.description },
         { key: "a", header: "Amount", align: "right", render: (r: any) => exactPaise(paise(r.amount_paise)) },
-        { key: "c", header: "Category", render: (r: any) => r.category },
+        { key: "c", header: "Category", render: (r: any) => (
+          <Select aria-label={"Category for row " + r.source_row} value={cat[r.id] || r.category} disabled={(choice[r.id] || "keep").startsWith("m:")}
+            onChange={(e) => setCat((c) => ({ ...c, [r.id]: e.target.value }))}
+            options={categoryChoices(paise(r.amount_paise), r.category).map((c) => ({ value: c, label: CATEGORY[c] ?? c.replace(/_/g, " ") }))} />) },
         { key: "x", header: "Decision", render: (r: any) => (
-          <Select aria-label={"Decision for row " + r.source_row} value={choice[r.id] || "keep"} onChange={(e) => setChoice((c) => ({ ...c, [r.id]: e.target.value }))}>
+          <Select aria-label={"Decision for row " + r.source_row} value={choice[r.id] || "keep"} onChange={(e) => { const v = e.target.value; setChoice((c) => ({ ...c, [r.id]: v })); if (v.startsWith("m:")) setCat((c) => { const n = { ...c }; delete n[r.id]; return n; }); }}>
             <option value="keep">Add as new entry</option>
             {(r.candidate_entry_ids || []).map((id: string) => <option key={id} value={"m:" + id}>Same as an existing entry</option>)}
             {(r.candidate_entry_ids || []).length ? <option value="distinct">Different from those entries</option> : null}

@@ -33,6 +33,9 @@
 /* Holdings: summary first, detail on request. */
 .pf-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--s-3); margin-bottom: var(--s-3); }
 .pf-obs-rule { margin: 0 0 var(--s-4); font-size: var(--fs-small); color: var(--ink-2); }
+.pf-obs-status, .pf-obs-returns, .pf-obs-note { margin: 0 0 var(--s-3); font-size: var(--fs-small); color: var(--ink-2); }
+.pf-obs-status { color: var(--ink); font-weight: 500; }
+.pf-obs-missing { margin: 0 0 var(--s-4); }
 .pf-h3 { margin: var(--s-5) 0 var(--s-2); font-size: var(--fs-small); font-weight: 600; color: var(--ink-2); }
 .pf-alloc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); }
 .pf-alloc-row { display: flex; justify-content: space-between; gap: var(--s-3); text-transform: capitalize; font-variant-numeric: tabular-nums; }

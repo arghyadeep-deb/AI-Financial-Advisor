@@ -36,10 +36,12 @@ export function section(name) {
   return (l && l.results && l.results[name]) || null;
 }
 
-export async function runAnalysis(type, scenario) {
+export async function runAnalysis(type, scenario, expectedSnapshotId, isCurrent) {
   const body = { analysis_type: type };
+  if (expectedSnapshotId) body.expected_snapshot_id = expectedSnapshotId;
   if (scenario) body.scenario = scenario;
   const r = await api("/analysis", { method: "POST", body });
+  if (isCurrent && !isCurrent(r)) return r;               // a late reply for an older request or older numbers must not touch newer state
   if (r.ok && !r.data.is_scenario) state.last = null;      // reload from the server next time
   if (r.ok && r.data.is_scenario) state.scenario = r.data;
   return r;

@@ -104,6 +104,8 @@ def test_profile_status_precedes_load_for_new_and_returning_account(page, live_u
 def test_saved_profile_status_then_profile_load(page, live_url):
     signup(page, live_url)
     save_profile(page)
+    # The Dashboard's own status->profile chain can still be in flight here; count only the Profile screen's requests.
+    page.wait_for_load_state('networkidle')
     requests = []
     page.on('request', lambda r: requests.append(urlsplit(r.url).path) if r.method == 'GET' and (r.url.endswith('/profile') or r.url.endswith('/profile/status')) else None)
     page.get_by_role('link', name='Profile', exact=False).first.click()

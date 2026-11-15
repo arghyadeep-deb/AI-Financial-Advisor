@@ -9,6 +9,12 @@ def rec(page, text):
     return page.locator('.mn-disc-title').filter(has_text=re.compile('^' + re.escape(text) + '$'))
 
 
+def saved_and_collapsed(page, detail):
+    """A saved record is re-created from the server's answer, which closes its disclosure.
+    Clicking the title before that happens toggles the old, still-open element, so wait for the real signal."""
+    expect(detail).not_to_have_attribute('open', '')
+
+
 def create_obligation(page, live_url):
     signup(page, live_url)
     page.get_by_role('link', name='Budget plan', exact=True).click()
@@ -146,7 +152,7 @@ def test_save_preserves_other_drafts_and_lost_response_retry_is_idempotent(page,
     assert len(rows) == 1
 
 
-def test_budget_undo_explanation_and_owner_isolation(page, live_url, tracker, db_engine, synthetic):
+def seed_budget(page, live_url, tracker, db_engine):
     from sqlalchemy.orm import Session
     from backend.models.models import User
     from backend.schemas import planning as p
@@ -168,6 +174,12 @@ def test_budget_undo_explanation_and_owner_isolation(page, live_url, tracker, db
         ledger.split(db, owner.id, entry.id, Split(expected_revision=entry.revision, idempotency_key='split-budget', reason='Synthetic grocery', components=[{'category': 'purchase', 'amount_paise': -550000, 'budget_category': 'grocery'}]))
         row = store.write(db, owner.id, 'budget', write(p.BudgetWrite, {'month': '2026-01', 'lines': {'grocery': 500000}}))
         report = reports.create(db, owner.id, ReportCreate(month='2026-01', account_ids=[account.id], expected_vector=reports.vector(db, owner.id)))
+    return email, row, report
+
+
+def test_budget_undo_explanation_and_owner_isolation(page, live_url, tracker, db_engine, synthetic):
+    email, row, report = seed_budget(page, live_url, tracker, db_engine)
+    headers = {'Authorization': 'Bearer ' + tracker['token']}
     page.get_by_role('link', name='Budget plan', exact=True).click()
     rec(page, '2026-01').first.click()
     detail = page.locator('details').filter(has=rec(page, '2026-01').first).first
@@ -177,9 +189,11 @@ def test_budget_undo_explanation_and_owner_isolation(page, live_url, tracker, db
     detail.get_by_label('Allocation').fill('6000')
     detail.get_by_label('Why are you changing this?').fill('Synthetic edit')
     detail.get_by_role('button', name='Save changes').click()
+    saved_and_collapsed(page, detail)
     rec(page, '2026-01').first.click()
     page.get_by_label('Reason for undo').fill('Restore prior allocation')
     page.get_by_role('button', name='Undo last budget edit').click()
+    saved_and_collapsed(page, detail)
     rec(page, '2026-01').first.click()
     expect(page.get_by_label('Allocation').first).to_have_value('5,000')
     for revision, amount in [(1, 500000), (2, 600000), (3, 500000)]:
@@ -193,3 +207,99 @@ def test_budget_undo_explanation_and_owner_isolation(page, live_url, tracker, db
     other_headers = {'Authorization': 'Bearer ' + tracker['token']}
     assert page.request.get(live_url + '/budgets/' + row['id'] + '?revision=1', headers=other_headers).status == 404
     assert page.request.get(live_url + '/monthly-reports/' + report['id'], headers=other_headers).status == 404
+
+
+def open_budget(page):
+    page.get_by_role('link', name='Budget plan', exact=True).click()
+    rec(page, '2026-01').first.click()
+    return page.locator('details').filter(has=rec(page, '2026-01').first).first
+
+
+def edit_allocation(detail, amount):
+    detail.get_by_label('Allocation').fill(amount)
+    detail.get_by_label('Why are you changing this?').fill('Synthetic edit')
+    detail.get_by_role('button', name='Save changes').click()
+
+
+def server_lines(page, live_url, tracker, row_id):
+    headers = {'Authorization': 'Bearer ' + tracker['token']}
+    data = page.request.get(live_url + '/budgets', headers=headers).json()[0]
+    return data['revision'], data['data']['lines']['grocery']
+
+
+def test_budget_save_is_not_visible_until_the_delayed_response_lands(page, live_url, tracker, db_engine, synthetic):
+    """A slow save keeps the old row (still open, button busy) until the server answers; a click then toggles it, so tests must wait on the answer."""
+    import threading
+    _, row, _ = seed_budget(page, live_url, tracker, db_engine)
+    gate = threading.Event()
+    def slow(route):
+        if route.request.method == 'PUT':
+            gate.wait(10)
+        route.continue_()
+    page.route('**/budgets/*', slow)
+    detail = open_budget(page)
+    edit_allocation(detail, '6000')
+    expect(detail.get_by_role('button', name='Saving…')).to_be_visible()
+    expect(detail).to_have_attribute('open', '')
+    gate.set()
+    saved_and_collapsed(page, detail)
+    assert server_lines(page, live_url, tracker, row['id']) == (2, 600000)
+    rec(page, '2026-01').first.click()
+    expect(page.get_by_label('Allocation').first).to_have_value('6,000')
+
+
+def test_budget_undo_double_click_applies_once_and_stale_revision_is_refused(page, live_url, tracker, db_engine, synthetic):
+    _, row, _ = seed_budget(page, live_url, tracker, db_engine)
+    headers = {'Authorization': 'Bearer ' + tracker['token']}
+    detail = open_budget(page)
+    edit_allocation(detail, '6000')
+    saved_and_collapsed(page, detail)
+    rec(page, '2026-01').first.click()
+    puts = []
+    def count(route):
+        if route.request.method == 'PUT':
+            puts.append(route.request.post_data_json)
+        route.continue_()
+    page.route('**/budgets/*', count)
+    page.get_by_label('Reason for undo').fill('Restore prior allocation')
+    undo = page.get_by_role('button', name='Undo last budget edit')
+    undo.dblclick()
+    saved_and_collapsed(page, detail)
+    assert server_lines(page, live_url, tracker, row['id']) == (3, 500000)
+    assert 1 <= len(puts) <= 2 and len({p['idempotency_key'] for p in puts}) == 1
+    # Another session saves while this screen still shows revision 3: the undo must be refused, never applied.
+    rec(page, '2026-01').first.click()
+    page.get_by_label('Reason for undo').fill('Stale undo')
+    changed = page.request.put(live_url + '/budgets/' + row['id'], headers=headers, data={'data': {'month': '2026-01', 'lines': {'grocery': 700000}, 'archived': False}, 'expected_revision': 3, 'reason': 'Other session', 'idempotency_key': 'other-session-edit'})
+    assert changed.status == 200
+    page.get_by_role('button', name='Undo last budget edit').click()
+    expect(page.get_by_role('alert').filter(has_text='Conflict')).to_be_visible()
+    assert server_lines(page, live_url, tracker, row['id']) == (4, 700000)
+
+
+def test_budget_request_in_flight_survives_tab_switch_and_navigation(page, live_url, tracker, db_engine, synthetic):
+    import threading
+    _, row, _ = seed_budget(page, live_url, tracker, db_engine)
+    gate = threading.Event()
+    def slow(route):
+        if route.request.method == 'PUT':
+            gate.wait(10)
+        route.continue_()
+    page.route('**/budgets/*', slow)
+    detail = open_budget(page)
+    edit_allocation(detail, '6000')
+    expect(detail.get_by_role('button', name='Saving…')).to_be_visible()
+    # Switching Plan tabs while the save is in flight must not drop it or the open form.
+    page.get_by_role('tab', name=re.compile('^Obligations')).click()
+    page.get_by_role('tab', name=re.compile('^Budgets')).click()
+    expect(detail.get_by_label('Allocation')).to_have_value('6,000')
+    # Navigating away and back while it is pending must not break the late answer.
+    page.get_by_role('link', name='Dashboard', exact=True).click()
+    gate.set()
+    page.get_by_role('link', name='Budget plan', exact=True).click()
+    expect(rec(page, '2026-01').first).to_be_visible()
+    rec(page, '2026-01').first.click()
+    detail = page.locator('details').filter(has=rec(page, '2026-01').first).first
+    expect(detail.get_by_label('Allocation')).to_have_value('6,000')
+    assert server_lines(page, live_url, tracker, row['id']) == (2, 600000)
+    assert page.locator('[role=alert]').filter(has_text='Conflict').count() == 0

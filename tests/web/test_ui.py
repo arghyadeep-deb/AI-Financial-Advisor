@@ -72,6 +72,7 @@ def signup(page, live_url):
     page.fill("#full_name", "Test User")
     page.fill("#email", email)
     page.fill("#password", PASSWORD)
+    page.get_by_label("I confirm I am 18 or older").check()
     page.click("button[type=submit]")
     expect(page.get_by_role("heading", name="Your profile")).to_be_visible()
     return email
@@ -486,6 +487,9 @@ def test_mapped_csv_preview_problems_block_import_then_confirm_works(page, live_
     expect(page.get_by_text("Text starting with = + - or @ was made safe.")).to_be_visible()
     expect(page.get_by_role("cell", name="₹1,00,000.50")).to_be_visible()
     expect(page.get_by_role("cell", name="'=HYPERLINK(1)")).to_be_visible()            # neutralised, shown as plain text
+    expect(page.get_by_text("Check the day and month order.")).to_be_visible()          # 01/10 and 02/10 read validly both ways
+    expect(page.get_by_role("button", name="Import 2 rows for review")).to_be_disabled()
+    page.get_by_label("The day and month order is correct").check()
     page.get_by_role("button", name="Import 2 rows for review").click()
     expect(page.get_by_text("Imported. Review the rows")).to_be_visible()
     expect(page.get_by_text("Waiting to be read")).to_be_visible()
@@ -631,6 +635,7 @@ def test_long_name_does_not_break_the_shell(page, live_url, tracker):
     page.fill("#full_name", long_name)
     page.fill("#email", email)
     page.fill("#password", PASSWORD)
+    page.get_by_label("I confirm I am 18 or older").check()
     page.click("button[type=submit]")
     expect(page.get_by_role("heading", name="Your profile")).to_be_visible()
     over = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")

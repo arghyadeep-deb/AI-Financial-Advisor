@@ -5,6 +5,7 @@ import { formatDate, formatINR, formatNumber, indianizeText } from "../format";
 import { Banner, Button, EmptyState, Icon, PageHeader, SkeletonRows, StatusDot } from "../ui";
 import { whenDate } from "./settings/when";
 import { newKey } from "./household/common";
+import { SNAPSHOT_CHANGED_TEXT, currentSnapshotId, loadSnapshot, snapshotEpoch } from "../snapshot";
 import "./chat/chat.css";
 
 type Thread = { id: number; title: string; created_at?: string };
@@ -79,6 +80,7 @@ export function Chat() {
 
   const pending = useRef<{ text: string; cid: string } | null>(null);
   const seq = useRef(0);               // the newest history request wins; late replies for another thread are dropped
+  const mounted = useRef(true);
   const touched = useRef(false);       // the person already started or switched: never auto-open over it
   const counter = useRef(0);
   const logRef = useRef<HTMLDivElement>(null);
@@ -114,7 +116,7 @@ export function Chat() {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const [items] = await Promise.all([loadThreads(), loadLast()]);
+      const [items] = await Promise.all([loadThreads(), loadLast(), loadSnapshot()]);
       if (!alive) return;
       setAnalysed(!!(state.last && state.last.found));
       if (items.length && !touched.current) void openThread(items[0].id);
@@ -122,6 +124,7 @@ export function Chat() {
     return () => { alive = false; seq.current++; };
   }, [loadThreads, openThread]);
 
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { const el = logRef.current; if (el) el.scrollTop = el.scrollHeight; }, [messages, opening]);
 
   function newChat() {
@@ -137,11 +140,25 @@ export function Chat() {
     setBusy(true); setRetryable(false); setError(null);
     const userKey = nextKey(), replyKey = nextKey();
     setMessages((ms) => [...ms, { key: userKey, role: "user", content: text }, { key: replyKey, role: "assistant", content: "", streaming: true }]);
+    const epoch = snapshotEpoch();
     const res = await streamChat({
-      message: text, threadId, clientMessageId: cid,
+      message: text, threadId, clientMessageId: cid, expectedSnapshotId: currentSnapshotId(),
       onChunk: (t: string) => setMessages((ms) => ms.map((m) => (m.key === replyKey ? { ...m, content: m.content + t } : m))),
     });
+    if (!mounted.current) return;
     setBusy(false);
+    // The numbers moved on: either the server said so (409) or the snapshot changed while the reply was coming.
+    // Take the exchange out of the log, keep what was typed, reload, and offer the same question again.
+    if (res.stale || (res.ok && epoch !== snapshotEpoch())) {
+      pending.current = null;
+      await loadSnapshot();
+      if (!mounted.current) return;
+      setMessages((ms) => ms.filter((m) => m.key !== replyKey && m.key !== userKey));
+      setDraft(text);
+      setRetryable(false);
+      setError(<Banner kind="info" lead="Your numbers changed." action={<Button size="sm" onClick={() => { setDraft(""); void submitRef.current(text, newKey()); }}>Ask again</Button>}>{SNAPSHOT_CHANGED_TEXT} That answer was not used. Your question is still in the box.</Banner>);
+      return;
+    }
     if (res.threadId) setThreadId(res.threadId);
     if (res.ok) {
       pending.current = null;
@@ -167,6 +184,9 @@ export function Chat() {
       setRetryable(!!res.retryable);
     }
   }
+
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
 
   function send(e?: FormEvent) {
     e?.preventDefault();

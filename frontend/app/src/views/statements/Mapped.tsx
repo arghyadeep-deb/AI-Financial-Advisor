@@ -8,7 +8,7 @@ import { exact } from "../money/common";
 const PROBLEM: Record<string, string> = {
   invalid_date: "The date does not match the date format you chose.",
   future_date: "The date is in the future.",
-  invalid_amount: "The amount is not a valid number with at most 2 decimals (or it is zero, or both debit and credit are filled).",
+  invalid_amount: "The amount is not a valid number with at most 2 decimals. It may be zero, empty, negative in a debit or credit column (use a positive number there), or both debit and credit may be filled.",
   invalid_description: "The description is empty or too long.",
   duplicate_reference: "This reference number appears more than once.",
   missing_columns: "This row has fewer columns than the mapping needs.",
@@ -16,6 +16,13 @@ const PROBLEM: Record<string, string> = {
   possible_duplicate_of_line: "Looks the same as an earlier row (same date, amount and text). Check it is a real repeat.",
   formula_like_text_neutralised: "Text starting with = + - or @ was made safe.",
 };
+/** Whole-request problems the server reports as a code (422). Row problems use PROBLEM above. */
+const REQUEST_PROBLEM: Record<string, string> = {
+  invalid_balance: "One of the balances is not a valid amount. Use digits with at most 2 decimals, for example 12,500.75.",
+  missing_balance: "Enter both the opening and the closing balance, or leave both empty.",
+};
+const BALANCE_SHAPE = /^-?(\d+|\d{1,3}(,\d{2,3})+)(\.\d{1,2})?$/;
+const monthLabel = (m: string) => { const [y, mo] = m.split("-").map(Number); return new Date(y, mo - 1, 1).toLocaleDateString("en-IN", { month: "long", year: "numeric" }); };
 const DATE_FORMATS = [["%d/%m/%Y", "31/12/2025 (day/month/year)"], ["%d-%m-%Y", "31-12-2025"], ["%Y-%m-%d", "2025-12-31"], ["%m/%d/%Y", "12/31/2025 (month/day/year)"]];
 const DELIMS = [[",", "Comma ( , )"], [";", "Semicolon ( ; )"], ["\t", "Tab"]];
 const MODES = [["signed", "One amount column (negative = money out)"], ["debit_credit", "Separate debit and credit columns"]];
@@ -61,13 +68,16 @@ export function Mapped({ accounts, onChange }: { accounts: { id: string; label: 
   const [msgKind, setMsgKind] = useState<"bad" | "warn">("bad");
   const [result, setResult] = useState<any>(null);
   const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState("");
+  const [closing, setClosing] = useState("");
+  const [orderOk, setOrderOk] = useState(false);
 
   const cells = text ? headerCells(text, delim) : [];
   const colOpts = (withNone?: boolean) => [
     ...(withNone ? [{ value: "", label: "None" }] : []),
     ...cells.map((c, i) => ({ value: String(i), label: "Column " + (i + 1) + (header && c.trim() ? ": " + c.trim().slice(0, 30) : "") })),
   ];
-  const clearResult = () => { setResult(null); setMsg(null); };
+  const clearResult = () => { setResult(null); setMsg(null); setOrderOk(false); };
 
   async function pickFile(f: File | undefined) {
     clearResult(); setText("");
@@ -84,17 +94,21 @@ export function Mapped({ accounts, onChange }: { accounts: { id: string; label: 
   const body = () => {
     const m: Record<string, unknown> = { delimiter: delim, has_header: header, date_column: num("date"), date_format: fmt, description_column: num("desc"), reference_column: num("ref"), amount_mode: mode };
     if (mode === "signed") m.amount_column = num("amount"); else { m.debit_column = num("debit"); m.credit_column = num("credit"); }
-    return { csv_text: text, mapping: m };
+    const out: Record<string, unknown> = { csv_text: text, mapping: m };
+    if (opening.trim() !== "" && closing.trim() !== "") { out.opening_rupees = opening.trim(); out.closing_rupees = closing.trim(); }
+    return out;
   };
   const url = (what: string) => `/statement-accounts/${acct}/${what}`;
 
   async function preview() {
     clearResult();
     if (!text) { setMsg("Choose a CSV file first."); setMsgKind("bad"); return; }
+    if ((opening.trim() === "") !== (closing.trim() === "")) { setMsg(REQUEST_PROBLEM.missing_balance); setMsgKind("bad"); return; }
+    if ([opening, closing].some((b) => b.trim() !== "" && !BALANCE_SHAPE.test(b.trim()))) { setMsg(REQUEST_PROBLEM.invalid_balance); setMsgKind("bad"); return; }
     setBusy(true);
     const r = await api(url("mapped-preview"), { method: "POST", body: body() });
     setBusy(false);
-    if (!r.ok) { setMsg(r.error); setMsgKind("bad"); return; }
+    if (!r.ok) { setMsg(REQUEST_PROBLEM[r.data?.detail?.code] ?? r.error); setMsgKind("bad"); return; }
     setResult(r.data);
   }
 
@@ -103,7 +117,7 @@ export function Mapped({ accounts, onChange }: { accounts: { id: string; label: 
     const u = await api(url("mapped-uploads"), { method: "POST", body: { ...body(), confirm: true, expected_rows: result.row_count } });
     setBusy(false);
     if (u.ok) { toast("Imported. Review the rows in the list below before anything counts."); setResult(null); onChange(); }
-    else { setMsg(u.error); setMsgKind("bad"); }
+    else { setMsg(REQUEST_PROBLEM[u.data?.detail?.code] ?? u.error); setMsgKind("bad"); }
   }
 
   const col = (k: string, label: string, none?: boolean) => (
@@ -135,6 +149,14 @@ export function Mapped({ accounts, onChange }: { accounts: { id: string; label: 
             <Field label="How amounts are shown" id="mp_mode"><Select options={opt(MODES)} value={mode} onChange={(e) => { setMode(e.target.value); clearResult(); }} /></Field>
             {mode === "signed" ? col("amount", "Amount column") : <>{col("debit", "Debit column (money out)")}{col("credit", "Credit column (money in)")}</>}
           </div>
+          <div className="mn-grid">
+            <Field label="Opening balance in rupees (optional)" id="mp_open" hint="Use this and the closing balance to check the rows add up.">
+              <input id="mp_open" className="ui-input" type="text" inputMode="decimal" autoComplete="off" value={opening} onChange={(e) => { setOpening(e.target.value); clearResult(); }} />
+            </Field>
+            <Field label="Closing balance in rupees (optional)" id="mp_close" hint="Enter both balances, or leave both empty.">
+              <input id="mp_close" className="ui-input" type="text" inputMode="decimal" autoComplete="off" value={closing} onChange={(e) => { setClosing(e.target.value); clearResult(); }} />
+            </Field>
+          </div>
           <div className="mn-actions"><Button variant="secondary" loading={busy && !result} loadingLabel="Checking…" onClick={() => void preview()}>Preview</Button></div>
         </div>
       ) : null}
@@ -142,13 +164,27 @@ export function Mapped({ accounts, onChange }: { accounts: { id: string; label: 
       {result ? (
         <div className="mn-stack">
           <Problems list={result.errors || []} kind="bad" />
-          <Problems list={result.warnings || []} kind="warn" />
+          <Problems list={(result.warnings || []).filter((w: Problem) => w.code !== "balance_mismatch")} kind="warn" />
           {result.ok ? (
             <>
+              {result.balance_check === "verified" ? <Banner kind="ok" lead="Balances check out.">The opening balance plus every row equals the closing balance you entered.</Banner> : null}
+              {result.balance_check === "mismatch" ? (
+                <Banner kind="bad" lead="The balances do not match the rows.">
+                  The opening balance plus the rows comes to {exact(Math.abs(result.difference_paise))} {result.difference_paise > 0 ? "more" : "less"} than the closing balance you entered. This file cannot be imported until that is fixed: check the balances you typed, the column choices and the date range.
+                </Banner>
+              ) : null}
+              {result.balance_check === "unverified" ? <p className="mn-note">No balances were entered, so the rows have not been checked against a closing balance.</p> : null}
+              {result.date_order_ambiguous ? (
+                <div className="mn-stack-sm">
+                  <Banner kind="warn" lead="Check the day and month order.">Every date in this file could be read either way round. You chose {DATE_FORMATS.find(([v]) => v === fmt)?.[1] ?? fmt}. The first row reads as {formatDate(result.rows?.[0]?.posting_date)}. Make sure that is right before importing.</Banner>
+                  <Checkbox id="mp_order_ok" label="The day and month order is correct" checked={orderOk} onChange={(e) => setOrderOk(e.target.checked)} />
+                </div>
+              ) : null}
               <Ledger caption="What the file contains" rows={[
                 { label: "Rows", value: String(result.row_count) },
                 { label: "From", value: formatDate(result.start_date) },
                 { label: "To", value: formatDate(result.end_date) },
+                { label: "Months covered", value: Array.isArray(result.months) && result.months.length ? result.months.map(monthLabel).join(", ") : "not available" },
               ]} />
               <Table caption="Rows as they will be imported" captionHidden minWidth={520} columns={[
                 { key: "d", header: "Date", render: (x: any) => formatDate(x.posting_date) },
@@ -156,7 +192,7 @@ export function Mapped({ accounts, onChange }: { accounts: { id: string; label: 
                 { key: "a", header: "Amount", align: "right", render: (x: any) => exact(x.amount_paise) },
               ]} rows={result.rows} getKey={(_x, i) => i} />
               {result.row_count > result.rows.length ? <p className="mn-note">Showing the first {result.rows.length} rows. Every row was checked.</p> : null}
-              <div className="mn-actions"><Button variant="primary" loading={busy} loadingLabel="Importing…" onClick={() => void confirm()}>{"Import " + result.row_count + " rows for review"}</Button></div>
+              <div className="mn-actions"><Button variant="primary" loading={busy} loadingLabel="Importing…" disabled={result.balance_check === "mismatch" || (result.date_order_ambiguous && !orderOk)} onClick={() => void confirm()}>{"Import " + result.row_count + " rows for review"}</Button></div>
             </>
           ) : null}
         </div>

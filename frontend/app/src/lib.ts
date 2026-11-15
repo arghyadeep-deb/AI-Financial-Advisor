@@ -2,6 +2,7 @@
 import { api as rawApi, session as rawSession } from "./legacy/api.js";
 import { state as rawState, resetState as rawReset, loadProfile as rawLoadProfile, loadLast as rawLoadLast, runAnalysis as rawRun } from "./legacy/state.js";
 import { currentTheme as rawTheme, toggleTheme as rawToggle, themePreference as rawPreference, setThemePreference as rawSetPreference, subscribeTheme as rawSubscribe } from "./legacy/theme.js";
+import { SNAPSHOT_CHANGED_TEXT, currentSnapshotId, isStaleSnapshot, loadSnapshot, snapshotEpoch } from "./snapshot";
 import { money as rawMoney, num as rawNum } from "./legacy/dom.js";
 
 export type ApiResult<T = any> = { ok: boolean; status: number; data: T; error: string | null };
@@ -17,7 +18,29 @@ export const loadProfile = rawLoadProfile as (force?: boolean) => Promise<any>;
 export const ANALYSIS_EVENT = "advisor:analysis";
 const announce = () => { try { window.dispatchEvent(new Event(ANALYSIS_EVENT)); } catch { /* ignore */ } };
 export const loadLast = (async (force?: boolean) => { const r = await rawLoadLast(force); announce(); return r; }) as (force?: boolean) => Promise<any>;
-export const runAnalysis = (async (type: string, scenario?: unknown) => { const r = await rawRun(type, scenario); announce(); return r; }) as (type: string, scenario?: unknown) => Promise<ApiResult>;
+export type RunResult = ApiResult & { staleSnapshot?: boolean; superseded?: boolean };
+const runSeq = { saved: 0, scenario: 0 };
+/**
+ * Runs an analysis against the snapshot the page knows. A 409 stale_snapshot reloads the snapshot and says so.
+ * A reply that belongs to an older request, or that landed after the numbers moved on, is discarded untouched.
+ */
+export const runAnalysis = (async (type: string, scenario?: unknown): Promise<RunResult> => {
+  const kind = scenario ? "scenario" : "saved";
+  const mine = ++runSeq[kind];
+  const epoch = snapshotEpoch();
+  const expected = currentSnapshotId();
+  const isCurrent = (r: ApiResult) => mine === runSeq[kind] && (isStaleSnapshot(r.status, r.data) || epoch === snapshotEpoch());
+  const r = await rawRun(type, scenario, expected || undefined, isCurrent) as ApiResult;
+  if (mine !== runSeq[kind]) return { ok: false, status: 0, data: null, error: null, superseded: true };
+  if (isStaleSnapshot(r.status, r.data)) {
+    await loadSnapshot();
+    return { ...r, error: SNAPSHOT_CHANGED_TEXT, staleSnapshot: true };
+  }
+  if (epoch !== snapshotEpoch()) return { ok: false, status: 0, data: null, error: SNAPSHOT_CHANGED_TEXT, staleSnapshot: true, superseded: true };
+  announce();
+  if (r.ok) void loadSnapshot();
+  return r;
+});
 export const currentTheme = rawTheme as () => "light" | "dark";
 export const toggleTheme = rawToggle as () => "light" | "dark";
 export type ThemePreference = "system" | "light" | "dark";
