@@ -24,13 +24,15 @@ Finance backend verification completed 2026-11-15: **1476 passed, 10 skipped** w
   - Done when: Independent dated-flow examples; missing basis, no-solution and unsupported corporate action cases are unavailable.
   - Evidence: 2026-11-14, R1 (175 passed), `tests/test_stage_e.py::test_returns_independent_dated_examples_and_abstention`, `tests/portfolio/test_metrics.py::test_missing_basis_actions_classification_never_low_risk`; R2 (154 passed), `tests/portfolio/test_returns_contract.py` (14 tests). Supported comparable-flow conventional XIRR only; unsupported methods/evidence are withheld. Contract in `consumer-contract.md`.
 
-- [ ] **T309** Version valuation sources and downstream invalidation. Location: `backend/services/`.
+- [x] **T309** Version valuation sources and downstream invalidation. Location: `backend/services/`.
   - Done when: Price/holding correction invalidates affected plans/net worth; no fabricated quote fallback.
   - Evidence: Backend source revisions and actual 007 invalidation verified 2026-11-14: R1 (175 passed), `tests/test_stage_e.py::test_owned_allocation_fencing_replay_stale_and_gate`, `::test_all_material_vectors_and_expiry_invalidate`; R4 (14 passed), `tests/contracts/test_portfolio_consumers.py::test_consumers_source_revision_correction_and_historical_snapshot`. The 011 handoff token invalidates, but automatic 011 integration remains with that lane; no affected portfolio-backed net-worth store exists yet. See `consumer-contract.md` and `../progress-finance.md`.
+  - Evidence (2026-11-15): `tests/contracts/test_portfolio_consumers.py::test_source_date_future_and_correction_invalidate_without_fabricated_quote`, `::test_networth_reconciliation_blocks_duplicates_and_never_adds`, `::test_networth_reconciliation_ambiguous_and_partial` (35 passed with the existing contract/metrics/drill-down/returns tests; command in `../progress-finance.md` style, worktree venv). Net-worth invalidation is satisfied through the retained 011 handoff token; no portfolio-backed net-worth store exists by design (deferred, see `consumer-contract.md`).
 
 - [ ] **T310** Verify 007/011 snapshot consumers and UI. Location: `tests/contracts/, frontend/`.
   - Done when: Source date, partial coverage, returns method and projection distinction visible; public advice gate enforced.
   - Evidence: Backend consumer contracts verified 2026-11-14: R2 (154 passed) and R4 (14 passed), `tests/contracts/test_portfolio_consumers.py`; R1 (175 passed), `tests/portfolio/test_stage_i_acceptance.py`, `tests/portfolio/test_stage_i_advice_gate.py`. Actual 007 consumer tested; 011 automatic ingestion and UI evidence remain open with exact handoff in `consumer-contract.md` and `../progress-finance.md`.
+  - Backend scope complete (2026-11-15): source date, partial coverage, returns-method absence, projection separation, public gate and the 011 identity/duplicate gate (`portfolio_service.networth_reconciliation`) are tested in `tests/contracts/test_portfolio_consumers.py`. Remaining, not ticked: UI verification that source date, coverage status, `returns_method`, and hypothetical-vs-observed separation are visible (frontend lane), and automatic 011 ingestion (deferred by design).
 
 See [requirement-to-task acceptance mapping](acceptance.md) for complete planned coverage and evidence requirements.
 

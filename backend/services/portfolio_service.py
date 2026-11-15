@@ -155,6 +155,49 @@ def consumer_stale(db, owner, snapshot):
             or current['as_of'] != snapshot['as_of'] or current['status'] != snapshot['status'])
 
 
+def position_key(item):
+    return f"{item['account_ref']}/{item['instrument_id']}"
+
+
+def networth_reconciliation(snapshot, declared_references, identity_map=None):
+    """Identity gate before any 011 net-worth use of a portfolio handoff.
+
+    Pure check; it never adds a value. ``identity_map`` is the owner's explicit
+    ``{'account/instrument': declared_reference | None}``: a reference means the
+    declared net-worth book already holds that asset (counted there only); None
+    means the owner confirmed it is distinct. Unmapped positions, ambiguous
+    mappings, and partial/unavailable snapshots stay blocked. The result never
+    carries an addition amount, so the same asset cannot be counted twice.
+    """
+    identity_map = identity_map or {}
+    declared = set(declared_references)
+    keys = [position_key(o) for o in snapshot['observations']]
+    for key, ref in identity_map.items():
+        if key not in keys or (ref is not None and ref not in declared):
+            raise HTTPException(422, 'Identity map names an unknown portfolio position or declared reference.')
+    targets = [r for r in identity_map.values() if r is not None]
+    ambiguous = {r for r in targets if targets.count(r) > 1}
+    positions = {}
+    for key in keys:
+        if key not in identity_map:
+            state = 'identity_unreconciled'
+        elif identity_map[key] is None:
+            state = 'owner_confirmed_distinct'
+        elif identity_map[key] in ambiguous:
+            state = 'ambiguous_identity'
+        else:
+            state = 'duplicate_of_declared'
+        positions[key] = state
+    blocked = []
+    if snapshot['status'] != 'complete':
+        blocked.append('portfolio_coverage_' + snapshot['status'])
+    blocked += sorted({'identity_unreconciled' for s in positions.values() if s in
+                       ('identity_unreconciled', 'ambiguous_identity')})
+    return {'positions': positions, 'blocked_reasons': blocked,
+            'net_worth_addition_paise': None, 'source_revision_vector': snapshot['source_revision_vector'],
+            'notice': 'Portfolio value is observed and unverified; it is never added automatically.'}
+
+
 def scenario(db, owner, payload):
     current = get(db, owner, 'holdings')
     if current.revision != payload.expected_revision:
