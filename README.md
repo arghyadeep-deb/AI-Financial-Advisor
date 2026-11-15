@@ -44,8 +44,8 @@ The codebase follows a layered architecture with clear separation of concerns:
 
 ## Live Deployment Links
 
-### Frontend (plain HTML/CSS/JS)
-- Lives in `frontend/static/` and is served by the API itself at `/app` (no build step, no separate frontend server).
+### Frontend (React, built with Vite)
+- Source in `frontend/app/`; `npm ci && npm run build` there writes `frontend/dist/`, which the API serves at `/app` (the Docker image and CI build it). If `frontend/dist` is missing the API still runs and logs that the UI is not served.
 - The old hosted Streamlit app was replaced; it is no longer maintained.
 
 ### Backend (Render Deployment)
@@ -199,7 +199,6 @@ AI-Financial-Advisor/
 ├── frontend/
 ├── intelligence/
 ├── knowledge_base/
-├── mcp_tools/
 ├── memory/
 ├── rag/
 ├── utils/
@@ -293,7 +292,7 @@ uvicorn backend.main:app --reload
 - Swagger: `http://127.0.0.1:8000/docs`
 - ReDoc: `http://127.0.0.1:8000/redoc`
 
-> The web UI is in `frontend/static/` and is served at `/app/`.
+> The web UI is built from `frontend/app/` into `frontend/dist/` and served at `/app/`. Swagger/ReDoc are disabled when `APP_ENV` is production-like (the Docker image defaults to `APP_ENV=production`).
 
 ---
 

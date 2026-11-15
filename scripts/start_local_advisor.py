@@ -41,12 +41,16 @@ def main():
     logs.mkdir(exist_ok=True)
     log = logs / 'server.log'
     flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP if os.name == 'nt' else 0
+    env = os.environ.copy()
+    dotenv = ROOT / '.env'
+    if 'APP_ENV' not in env and not (dotenv.is_file() and 'APP_ENV=' in dotenv.read_text(encoding='utf-8', errors='ignore')):
+        env['APP_ENV'] = 'development'       # local launcher: explicit, so the "APP_ENV not set" warning stays quiet
     with log.open('ab') as output:
         process = subprocess.Popen(
             [sys.executable, '-u', '-m', 'uvicorn', 'backend.main:app',
              '--host', '127.0.0.1', '--port', '8800'],
             cwd=ROOT, stdin=subprocess.DEVNULL, stdout=output, stderr=output,
-            creationflags=flags, close_fds=True,
+            creationflags=flags, close_fds=True, env=env,
         )
     print('Starting Advisor...')
     for _ in range(45):

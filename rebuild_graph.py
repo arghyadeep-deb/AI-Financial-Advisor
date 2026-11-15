@@ -123,7 +123,7 @@ def build_graph():
     saved = store.save(builder)
 
     if saved:
-        print(f"  ✅ Saved to .cache/knowledge_graph.pkl")
+        print(f"  ✅ Saved to .cache/knowledge_graph.json")
     else:
         print(f"  ⚠️  Cache save failed — graph built but not cached")
 
@@ -284,7 +284,7 @@ if __name__ == "__main__":
     print(f"\n  Stats:")
     print(f"    Nodes : {stats['total_nodes']}")
     print(f"    Edges : {stats['total_edges']}")
-    print(f"    Cache : .cache/knowledge_graph.pkl")
+    print(f"    Cache : .cache/knowledge_graph.json")
 
     print(f"\n  Next steps:")
     print(f"    python main.py              → start backend")

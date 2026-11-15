@@ -22,9 +22,27 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
+from backend.controllers.analysis_controller import router as analysis_router
+from backend.controllers.auth_controller import router as auth_router
+from backend.controllers.chat_controller import router as chat_router
+from backend.controllers.education_controller import router as education_router
+from backend.controllers.household_controller import router as household_router
+from backend.controllers.mfa_controller import router as mfa_router
+from backend.controllers.pilot_controller import router as pilot_router
+from backend.controllers.planning_controller import router as planning_router
+from backend.controllers.platform_controller import router as platform_router
+from backend.controllers.portfolio_controller import router as portfolio_router
+from backend.controllers.profile_controller import router as profile_router
+from backend.controllers.research_controller import router as research_router
+from backend.controllers.statement_controller import router as statement_router
+from backend.controllers.support_controller import router as support_router
+from backend.controllers.tax_controller import router as tax_router
+from backend.controllers.thread_controller import router as thread_router
+from backend.controllers.transaction_controller import router as transaction_router
 from backend.core import errors
 from backend.core.config import config
 
@@ -35,6 +53,10 @@ log = logging.getLogger("advisor")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if "APP_ENV" not in os.environ:
+        log.warning("APP_ENV is not set: running as %r (production checks are %s). Set APP_ENV=production "
+                    "for any deployed instance.", config.APP_ENV,
+                    "ON" if config.is_production_like else "OFF")
     # Refuse unsafe production configuration before serving anything.
     config.validate()
     if config._ephemeral_key:
@@ -46,13 +68,19 @@ async def lifespan(app: FastAPI):
     yield
 
 
+def docs_urls(production_like: bool) -> dict:
+    """Interactive API docs and the schema are for development only."""
+    if production_like:
+        return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    return {"docs_url": "/docs", "redoc_url": "/redoc", "openapi_url": "/openapi.json"}
+
+
 app = FastAPI(
     title="AI Financial Advisor API",
     description="Intelligent financial advisory platform for Indian investors",
     version="1.1.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
     lifespan=lifespan,
+    **docs_urls(config.is_production_like),
 )
 
 app.add_middleware(
@@ -72,44 +100,21 @@ def health():
     return {"status": "ok", "service": "AI Financial Advisor API", "version": app.version}
 
 
-from backend.controllers.auth_controller import router as auth_router          # noqa: E402
-from backend.controllers.profile_controller import router as profile_router    # noqa: E402
-from backend.controllers.analysis_controller import router as analysis_router  # noqa: E402
-from backend.controllers.chat_controller import router as chat_router          # noqa: E402
-from backend.controllers.thread_controller import router as thread_router      # noqa: E402
-
-app.include_router(auth_router)
-app.include_router(__import__('backend.controllers.mfa_controller', fromlist=['router']).router)
-app.include_router(profile_router)
-app.include_router(analysis_router)
-app.include_router(chat_router)
-app.include_router(thread_router)
-
-
 @app.get("/")
 def root():
     return {"message": "AI Financial Advisor API is running"}
-app.include_router(__import__("backend.controllers.platform_controller", fromlist=["router"]).router)
-app.include_router(__import__("backend.controllers.statement_controller", fromlist=["router"]).router)
-app.include_router(__import__("backend.controllers.planning_controller", fromlist=["router"]).router)
-app.include_router(__import__("backend.controllers.education_controller", fromlist=["router"]).router)
-app.include_router(__import__("backend.controllers.research_controller", fromlist=["router"]).router)
-app.include_router(__import__("backend.controllers.portfolio_controller", fromlist=["router"]).router)
-app.include_router(__import__("backend.controllers.tax_controller", fromlist=["router"]).router)
-app.include_router(__import__("backend.controllers.household_controller", fromlist=["router"]).router)
-app.include_router(__import__("backend.controllers.transaction_controller", fromlist=["router"]).router)
-app.include_router(__import__("backend.controllers.pilot_controller", fromlist=["router"]).router)
-app.include_router(__import__("backend.controllers.support_controller", fromlist=["router"]).router)
 
 
-# ── Web UI: the React build (frontend/dist) when present, else the plain files in frontend/static ────
-from fastapi import Request                                # noqa: E402
-from fastapi.staticfiles import StaticFiles               # noqa: E402
+for _router in (
+    auth_router, mfa_router, profile_router, analysis_router, chat_router, thread_router,
+    platform_router, statement_router, planning_router, education_router, research_router,
+    portfolio_router, tax_router, household_router, transaction_router, pilot_router, support_router,
+):
+    app.include_router(_router)
 
-_STATIC_DIR = os.path.join(ROOT_DIR, "frontend", "static")
-_DIST_DIR = os.path.join(ROOT_DIR, "frontend", "dist")          # the React build (npm run build in frontend/app)
-if os.path.isfile(os.path.join(_DIST_DIR, "index.html")):
-    _STATIC_DIR = _DIST_DIR
+
+# ── Web UI: the React build in frontend/dist (npm run build in frontend/app), served at /app ────
+_DIST_DIR = os.path.join(ROOT_DIR, "frontend", "dist")
 _UI_CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
            "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
@@ -125,5 +130,8 @@ async def ui_security_headers(request: Request, call_next):
     return response
 
 
-if os.path.isdir(_STATIC_DIR):
-    app.mount("/app", StaticFiles(directory=_STATIC_DIR, html=True), name="web-ui")
+if os.path.isfile(os.path.join(_DIST_DIR, "index.html")):
+    app.mount("/app", StaticFiles(directory=_DIST_DIR, html=True), name="web-ui")
+else:
+    log.error("Web UI not served: %s is missing. Build it with `npm ci && npm run build` in frontend/app "
+              "(the API itself still works).", os.path.join(_DIST_DIR, "index.html"))

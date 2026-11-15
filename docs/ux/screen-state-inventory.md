@@ -1,6 +1,6 @@
 # Screen and state inventory (T1001)
 
-Source of truth for what each screen shows and how it fails. A screen is only listed as enabled if the feature is on by default in the free pilot. Anything behind a sandbox flag appears only when its backend flag is on and otherwise shows the "not available yet" notice. Updated 2026-11-08 against `frontend/static/js/main.js`.
+Source of truth for what each screen shows and how it fails. A screen is only listed as enabled if the feature is on by default in the free pilot. Anything behind a sandbox flag appears only when its backend flag is on and otherwise shows the "not available yet" notice. Updated 2026-11-08 against the former plain-JS UI (`frontend/static`, since removed in favour of `frontend/app`).
 
 Common states for every signed-in screen: **loading** (page renders after its first request), **session ended** (401 -> back to log in with a message), **offline / server error** (red banner with the server text or "Cannot reach the server"), **nothing yet** (an empty-state illustration with the next step), **feature unavailable** (blue notice; other tools keep working).
 

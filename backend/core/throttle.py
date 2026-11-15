@@ -4,7 +4,7 @@ Counters are keyed by a SHA-256 digest of the normalised email so unknown
 accounts are throttled exactly like known ones (no enumeration signal) and
 no raw email is stored in this table.  Residual risk: an attacker can lock a
 known victim email for ``LOGIN_LOCK_SECONDS`` (temporary denial of service);
-the lock is short and a per-IP layer belongs to the 009 edge/WAF work.
+the lock is short; auth_controller also applies a generous per-IP admission limit.
 """
 import hashlib
 from datetime import datetime, timedelta, timezone

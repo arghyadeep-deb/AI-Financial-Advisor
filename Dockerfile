@@ -9,6 +9,8 @@ RUN npm run build
 
 FROM python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+# Production-like unless a deployment explicitly overrides it (docs disabled, strict config checks).
+ENV APP_ENV=production
 WORKDIR /app
 COPY backend_requirements.txt .
 RUN pip install --no-cache-dir -r backend_requirements.txt

@@ -106,6 +106,12 @@ class Config:
     LOGIN_MAX_FAILURES   = _int("LOGIN_MAX_FAILURES", 5)
     LOGIN_WINDOW_SECONDS = _int("LOGIN_WINDOW_SECONDS", 900)
     LOGIN_LOCK_SECONDS   = _int("LOGIN_LOCK_SECONDS", 900)
+    # Per-client-IP admission limits for the unauthenticated auth endpoints. Deliberately generous
+    # relative to LOGIN_MAX_FAILURES (they only stop one address spraying many accounts).
+    AUTH_IP_WINDOW_SECONDS = _int("AUTH_IP_WINDOW_SECONDS", 900)
+    AUTH_IP_LOGIN_LIMIT    = _int("AUTH_IP_LOGIN_LIMIT", 100)
+    AUTH_IP_SIGNUP_LIMIT   = _int("AUTH_IP_SIGNUP_LIMIT", 30)
+    AUTH_IP_RESET_LIMIT    = _int("AUTH_IP_RESET_LIMIT", 30)
 
     # ── LLM Keys ──────────────────────────────────────────────────────────
     GROQ_KEYS = [
@@ -177,6 +183,9 @@ class Config:
                 and 1 <= self.EXPORT_TTL_SECONDS <= 3600 and 1 <= self.STATEMENT_MAX_BYTES <= 10*1024*1024
                 and 1 <= self.STATEMENT_MAX_ROWS <= 10000 and 1 <= self.STATEMENT_TIMEOUT_SECONDS <= 30):
             raise ConfigError("Invalid retention or parser bounds")
+        if not (1 <= self.AUTH_IP_WINDOW_SECONDS <= 86400 and
+                all(1 <= v <= 10**6 for v in (self.AUTH_IP_LOGIN_LIMIT, self.AUTH_IP_SIGNUP_LIMIT, self.AUTH_IP_RESET_LIMIT))):
+            raise ConfigError("Invalid per-IP auth throttle bounds")
         if self.BILLING_MODE != "free_pilot":
             raise ConfigError("Only BILLING_MODE=free_pilot is supported; paid billing is deferred")
         if self.is_production_like and self.SYNTHETIC_STATEMENTS_ENABLED:

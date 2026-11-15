@@ -1,4 +1,4 @@
-"""Browser tests for the plain HTML/CSS/JS frontend (frontend/static), served by the real FastAPI app on a live
+"""Browser tests for the React frontend (frontend/dist, built from frontend/app), served by the real FastAPI app on a live
 local port against an isolated database, with every model provider disabled (conftest).  Run:
     pytest tests/web -q          (needs: pip install pytest-playwright; playwright install chromium)
 """

@@ -1,6 +1,10 @@
-from fastapi import APIRouter, Depends, Response
+import hashlib
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
+from backend.core import throttle
+from backend.core.config import config
 from backend.core.database import get_db
 from backend.core.dependencies import AuthContext, get_auth_context
 from backend.schemas.schemas import (
@@ -13,13 +17,30 @@ from backend.schemas.mfa import MfaChallengeResponse
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
-@router.post("/signup", response_model=AuthResponse)
+def _ip_admission(bucket: str, limit_name: str):
+    """Per-client-IP attempt limit, stored under a hash of the IP (the raw address is never persisted)."""
+    def dependency(request: Request, db: Session = Depends(get_db)) -> None:
+        # request.client.host only: X-Forwarded-For is client-controlled and ignored. Behind a reverse
+        # proxy every user shares the proxy address; a trusted-proxy setting belongs to deployment.
+        source = request.client.host if request.client else "unknown"
+        key = f"auth-ip:{bucket}:" + hashlib.sha256(source[:256].encode()).hexdigest()
+        window = config.AUTH_IP_WINDOW_SECONDS
+        if not throttle.consume_attempt(db, key, max_attempts=getattr(config, limit_name),
+                                        window_seconds=window, lock_seconds=window):
+            retry = throttle.seconds_locked(db, key) or window
+            raise HTTPException(429, "Too many requests. Try again later.", headers={"Retry-After": str(retry)})
+    return dependency
+
+
+@router.post("/signup", response_model=AuthResponse,
+             dependencies=[Depends(_ip_admission("signup", "AUTH_IP_SIGNUP_LIMIT"))])
 def signup(payload: SignupRequest, db: Session = Depends(get_db)):
     """Register a new user. Returns a short-lived access token."""
     return AuthService(db).signup(payload.email, payload.full_name, payload.password)
 
 
-@router.post("/login", response_model=AuthResponse | MfaChallengeResponse)
+@router.post("/login", response_model=AuthResponse | MfaChallengeResponse,
+             dependencies=[Depends(_ip_admission("login", "AUTH_IP_LOGIN_LIMIT"))])
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
     """Login with email and password. Failures are generic and rate limited."""
     return AuthService(db).login(payload.email, payload.password)
@@ -32,7 +53,8 @@ def logout(ctx: AuthContext = Depends(get_auth_context), db: Session = Depends(g
     return Response(status_code=204)
 
 
-@router.post("/password-reset/request", response_model=MessageOnly, status_code=202)
+@router.post("/password-reset/request", response_model=MessageOnly, status_code=202,
+             dependencies=[Depends(_ip_admission("reset", "AUTH_IP_RESET_LIMIT"))])
 def request_password_reset(payload: PasswordResetRequest, db: Session = Depends(get_db)):
     """Always answers identically, whether or not the account exists."""
     AuthService(db).request_reset(payload.email)
