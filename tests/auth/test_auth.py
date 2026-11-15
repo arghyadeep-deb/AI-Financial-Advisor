@@ -19,7 +19,7 @@ PW = "Correct-Horse-9"
 
 def signup(client, email=None, password=PW):
     email = email or f"u-{uuid.uuid4().hex[:8]}@example.com"
-    r = client.post("/auth/signup", json={"email": email, "full_name": "Test User", "password": password})
+    r = client.post("/auth/signup", json={"adult_confirmed": True, "email": email, "full_name": "Test User", "password": password})
     assert r.status_code == 200, r.text
     return email, r.json()
 
@@ -60,7 +60,7 @@ def test_identical_passwords_get_different_argon2_hashes_and_key_is_not_used_for
 
 def test_weak_or_common_passwords_rejected_at_signup(client):
     for pw in ("short", "password123", "x" * 129):
-        r = client.post("/auth/signup", json={"email": f"{uuid.uuid4().hex[:6]}@example.com",
+        r = client.post("/auth/signup", json={"adult_confirmed": True, "email": f"{uuid.uuid4().hex[:6]}@example.com",
                                               "full_name": "Weak One", "password": pw})
         assert r.status_code == 422
 

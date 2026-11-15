@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { api, session, state } from "../lib";
-import { Banner, Button, Field, Ledger, TextInput } from "../ui";
+import { Banner, Button, Checkbox, Field, Ledger, TextInput } from "../ui";
 import { LANDING_SCENARIO as sample, money } from "./landing/storyScenario";
 import "./auth.css";
 
@@ -49,6 +49,9 @@ export function Auth({ mode }: { mode: "login" | "signup" }) {
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
   const [showPw, setShowPw] = useState(false);
+  const [adult, setAdult] = useState(false);
+  const [adultErr, setAdultErr] = useState<string | null>(null);
+  const adultRef = useRef<HTMLInputElement>(null);
   const refs = {
     full_name: useRef<HTMLInputElement>(null),
     email: useRef<HTMLInputElement>(null),
@@ -69,13 +72,15 @@ export function Auth({ mode }: { mode: "login" | "signup" }) {
     if (signup && name.trim().length < 2) local.full_name = "Enter your name (at least 2 characters).";
     if (!email.trim()) local.email = "Enter your email.";
     if (!password) local.password = signup ? "Choose a password." : "Enter your password.";
+    // Pilot rule: a self-declaration only, never checked. It is sent and recorded server-side as unverified.
+    if (signup && !adult) { setAdultErr("Tick the box to confirm you are 18 or older."); if (!Object.keys(local).length) { show({}); requestAnimationFrame(() => adultRef.current?.focus()); return; } }
     if (Object.keys(local).length) { show(local); return; }
 
     setBusy(true);
     setMsg(null);
     setErrors({});
-    const body: Record<string, string> = { email: email.trim(), password };
-    if (signup) body.full_name = name.trim();
+    const body: Record<string, string | boolean> = { email: email.trim(), password };
+    if (signup) { body.full_name = name.trim(); body.adult_confirmed = true; }
     const r = await api(signup ? "/auth/signup" : "/auth/login", { method: "POST", body, auth: false });
     setBusy(false);
     if (!r.ok) {
@@ -125,6 +130,14 @@ export function Auth({ mode }: { mode: "login" | "signup" }) {
                 <button type="button" className="au-pw-toggle" aria-pressed={showPw} onClick={() => setShowPw((v) => !v)}>{showPw ? "Hide password" : "Show password"}</button>
               </div>
             </Field>
+            {signup ? (
+              <div>
+                <Checkbox ref={adultRef} id="adult_confirm" required label="I confirm I am 18 or older" checked={adult}
+                  hint="We record this as your own statement, with the date. We do not check it."
+                  onChange={(e) => { setAdult(e.target.checked); if (e.target.checked) setAdultErr(null); }} />
+                <div className="ui-error" aria-live="polite">{adultErr ? <span>{adultErr}</span> : null}</div>
+              </div>
+            ) : null}
             <Button variant="primary" block type="submit" loading={busy} loadingLabel={signup ? "Creating account" : "Logging in"}>{signup ? "Create account" : "Log in"}</Button>
           </form>
           <div className="au-links">

@@ -16,7 +16,8 @@ from sqlalchemy.orm import Session
 from backend.core import auth as authlib
 from backend.core import throttle
 from backend.core.config import config
-from backend.models.models import AuthSession, PasswordResetToken, User
+from backend.models.models import AuthSession, PasswordResetToken, User, utcnow
+from backend.services.household_service import ADULT_SIGNUP_ASSURANCE, ADULT_SIGNUP_STATEMENT_VERSION
 
 log = logging.getLogger("advisor.auth")
 
@@ -86,7 +87,10 @@ class AuthService:
         return res.rowcount or 0
 
     # ── signup ────────────────────────────────────────────────────────────
-    def signup(self, email: str, full_name: str, password: str) -> dict:
+    def signup(self, email: str, full_name: str, password: str, adult_confirmed: bool) -> dict:
+        if adult_confirmed is not True:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                "You must confirm that you are 18 or older to create an account.")
         email = email.strip().lower()
         validate_new_password(password, email)
         existing = self.db.query(User).filter(func.lower(User.email) == email).first()
@@ -96,7 +100,9 @@ class AuthService:
             raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered. Please login instead.")
         user = User(email=email, full_name=full_name.strip(),
                     hashed_password=authlib.hash_password(password),
-                    password_scheme=authlib.SCHEME_ARGON2, password_changed_at=_now())
+                    password_scheme=authlib.SCHEME_ARGON2, password_changed_at=_now(),
+                    adult_declared_at=utcnow(), adult_statement_version=ADULT_SIGNUP_STATEMENT_VERSION,
+                    adult_assurance=ADULT_SIGNUP_ASSURANCE)
         self.db.add(user)
         try:
             self.db.commit()

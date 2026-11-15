@@ -15,7 +15,7 @@ DEFICIT = {"age": 30, "employment_type": "salaried", "monthly_income": 45000, "m
 
 @pytest.fixture
 def account(client):
-    body = client.post("/auth/signup", json={"email": f"g-{uuid.uuid4().hex[:8]}@example.com",
+    body = client.post("/auth/signup", json={"adult_confirmed": True, "email": f"g-{uuid.uuid4().hex[:8]}@example.com",
                                              "full_name": "Gate User", "password": PW}).json()
     h = {"Authorization": f"Bearer {body['access_token']}"}
     assert client.post("/profile", json=DEFICIT, headers=h).status_code == 200

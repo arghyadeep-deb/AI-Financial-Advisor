@@ -24,7 +24,7 @@ def mfa_config(monkeypatch):
 
 
 def signup(client, email='mfa@example.com'):
-    r = client.post('/auth/signup', json={'email': email, 'full_name': 'Fictional', 'password': PW})
+    r = client.post('/auth/signup', json={'adult_confirmed': True, 'email': email, 'full_name': 'Fictional', 'password': PW})
     assert r.status_code == 200, r.text
     return r.json()
 

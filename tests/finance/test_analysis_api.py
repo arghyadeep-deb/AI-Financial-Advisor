@@ -15,7 +15,7 @@ R = 100
 
 
 def user(client):
-    body = client.post("/auth/signup", json={"email": f"f-{uuid.uuid4().hex[:8]}@example.com",
+    body = client.post("/auth/signup", json={"adult_confirmed": True, "email": f"f-{uuid.uuid4().hex[:8]}@example.com",
                                              "full_name": "Fin User", "password": PW}).json()
     return {"Authorization": f"Bearer {body['access_token']}"}, body["user_id"]
 

@@ -57,7 +57,7 @@ def test_fixed_templates(template, variables):
 
 def test_recovery_queued_encrypted_and_delivered_once(client, caplog):
     from backend.models.models import PasswordResetToken
-    client.post('/auth/signup', json={'email': 'reset@example.com', 'full_name': 'Test', 'password': 'Fictional-pass-987'})
+    client.post('/auth/signup', json={'adult_confirmed': True, 'email': 'reset@example.com', 'full_name': 'Test', 'password': 'Fictional-pass-987'})
     assert client.post('/auth/password-reset/request', json={'email': 'reset@example.com'}).status_code == 202
     with client.session_factory() as db:
         msg = db.query(MailMessage).one()

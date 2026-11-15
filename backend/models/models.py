@@ -28,6 +28,10 @@ class User(Base):
     password_changed_at = Column(DateTime, nullable=True)
     is_active       = Column(Boolean,  default=True)
     created_at      = Column(DateTime, default=utcnow)
+    # Signup self-declaration; NULL for accounts created before it was collected.
+    adult_declared_at = Column(DateTime, nullable=True)
+    adult_statement_version = Column(String(40), nullable=True)
+    adult_assurance = Column(String(30), nullable=True)
 
     profile         = relationship("FinancialProfile", back_populates="user", uselist=False)
     financial_state = relationship("FinancialState",   back_populates="user", uselist=False)

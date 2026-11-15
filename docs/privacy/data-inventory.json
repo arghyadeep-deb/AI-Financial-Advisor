@@ -651,7 +651,7 @@
       "surface": "users",
       "kind": "table",
       "owner": "identity-security",
-      "purpose": "account lifecycle or digested abuse prevention",
+      "purpose": "account lifecycle or digested abuse prevention; includes the unverified adult self-declaration recorded at signup",
       "retention": {
         "status": "proposed_local_default",
         "trigger": "account_deletion",

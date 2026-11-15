@@ -14,6 +14,8 @@ from backend.models.models import (HouseholdRevision, Household, HouseholdMember
 
 ADULT_STATEMENT_VERSION = 'adult-self-declaration.v1'
 ADULT_STATEMENT = 'I declare that I am at least 18 years old.'
+ADULT_SIGNUP_STATEMENT_VERSION = 'adult-signup-self-declaration.v1'
+ADULT_SIGNUP_ASSURANCE = 'self_declared_unverified'
 
 
 def declare_adult(row):

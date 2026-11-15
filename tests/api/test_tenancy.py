@@ -32,7 +32,7 @@ def routes():
 
 def signup(client):
     email = f"t-{uuid.uuid4().hex[:8]}@example.com"
-    body = client.post("/auth/signup", json={"email": email, "full_name": "Tenant T", "password": PW}).json()
+    body = client.post("/auth/signup", json={"adult_confirmed": True, "email": email, "full_name": "Tenant T", "password": PW}).json()
     return {"Authorization": f"Bearer {body['access_token']}"}
 
 

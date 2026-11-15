@@ -83,7 +83,7 @@ def test_exported_wrapper_is_given_input_output_redactors(monkeypatch):
 
 
 def test_http_error_responses_and_logs_do_not_echo_request_content(client, caplog):
-    body = client.post("/auth/signup", json={"email": f"t-{uuid.uuid4().hex[:6]}@example.com",
+    body = client.post("/auth/signup", json={"adult_confirmed": True, "email": f"t-{uuid.uuid4().hex[:6]}@example.com",
                                              "full_name": "Test User", "password": "Correct-Horse-9"}).json()
     h = {"Authorization": f"Bearer {body['access_token']}"}
     with caplog.at_level(logging.DEBUG):

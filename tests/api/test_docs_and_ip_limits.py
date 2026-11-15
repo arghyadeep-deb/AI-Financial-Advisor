@@ -37,7 +37,7 @@ def test_signup_and_reset_have_their_own_ip_limits(client, monkeypatch):
     monkeypatch.setattr(config, "AUTH_IP_SIGNUP_LIMIT", 2)
     codes = [client.post("/auth/password-reset/request", json={"email": f"r{i}@example.com"}).status_code for i in range(3)]
     assert codes == [202, 202, 429]
-    codes = [client.post("/auth/signup", json={"email": f"s{i}@example.com", "full_name": "S S", "password": PW}).status_code
+    codes = [client.post("/auth/signup", json={"adult_confirmed": True, "email": f"s{i}@example.com", "full_name": "S S", "password": PW}).status_code
              for i in range(3)]
     assert codes == [200, 200, 429]
     # buckets are independent: login is still open

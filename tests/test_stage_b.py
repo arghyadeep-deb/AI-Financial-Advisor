@@ -8,7 +8,7 @@ import pytest
 from datetime import timedelta
 
 def signup(db, name="fictional"):
-    result = AuthService(db).signup(name + "@example.test", name, "Safe-fictional-pass-987")
+    result = AuthService(db).signup(name + "@example.test", name, "Safe-fictional-pass-987", adult_confirmed=True)
     return db.get(User, result["user_id"])
 
 def test_session_password_controls(db_engine):
@@ -87,7 +87,7 @@ def test_notifications(db_engine):
 
 def test_account_api(client):
     def auth(email):
-        response = client.post('/auth/signup', json={'email': email, 'full_name': 'Fictional User', 'password': 'Fictional-safe-pass-987'})
+        response = client.post('/auth/signup', json={'adult_confirmed': True, 'email': email, 'full_name': 'Fictional User', 'password': 'Fictional-safe-pass-987'})
         assert response.status_code == 200, response.text
         return {'Authorization': 'Bearer ' + response.json()['access_token']}
     a, b = auth('a@example.com'), auth('b@example.com')

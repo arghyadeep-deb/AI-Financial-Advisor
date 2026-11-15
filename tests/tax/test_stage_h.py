@@ -46,7 +46,7 @@ def test_migration_storage_immutable_privacy_and_recovery(db_engine):
     assert {c['name'] for c in inspect(db_engine).get_columns('tax_revisions')} == set(TaxRevision.__table__.columns.keys())
     cfg = _alembic_cfg(str(db_engine.url))
     command.downgrade(cfg, '0141')
-    command.upgrade(cfg, '0150')
+    command.upgrade(cfg, 'head')  # ORM seeding needs the current users columns (0290)
 
     with Session(db_engine) as db:
         seed(db)
@@ -316,7 +316,7 @@ def test_tax_privacy_delete_restore_and_metadata(db_engine, tmp_path, monkeypatc
     events.clear()
     password = 'Safe-fictional-pass-987'
     with Session(db_engine) as db:
-        credentials = AuthService(db).signup('tax-h@synthetic.test', 'Fictional', password)
+        credentials = AuthService(db).signup('tax-h@synthetic.test', 'Fictional', password, adult_confirmed=True)
         owner = db.get(User, credentials['user_id'])
         saved = tax.write_case(db, owner.id, CaseWrite(**operation(data=inputs())))
         tax.review(db, owner.id, saved['case_id'], ReviewWrite(**operation(1, confirmed=True)))

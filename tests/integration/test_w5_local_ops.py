@@ -249,7 +249,7 @@ def test_logs_request_metadata_health_and_telemetry_carry_no_personal_or_financi
     marker, secret_query = 'zz-fictional-name-4417', 'zz-secret-query-9921'
     email = f'{marker}@example.com'
     caplog.set_level(logging.DEBUG)
-    signup = client.post('/auth/signup', json={'email': email, 'full_name': 'Zz Fictional Marker', 'password': PASSWORD})
+    signup = client.post('/auth/signup', json={'adult_confirmed': True, 'email': email, 'full_name': 'Zz Fictional Marker', 'password': PASSWORD})
     assert signup.status_code == 200
     headers = {'Authorization': 'Bearer ' + signup.json()['access_token'], 'X-Request-ID': 'w5-req-1'}
     client.get(f'/profile?note={secret_query}', headers=headers)

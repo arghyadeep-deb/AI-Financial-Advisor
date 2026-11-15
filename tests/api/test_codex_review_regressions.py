@@ -15,7 +15,7 @@ BASE = {"age": 30, "employment_type": "salaried", "monthly_income": 150000, "mon
 
 
 def user(client):
-    b = client.post("/auth/signup", json={"email": f"r-{uuid.uuid4().hex[:8]}@example.com",
+    b = client.post("/auth/signup", json={"adult_confirmed": True, "email": f"r-{uuid.uuid4().hex[:8]}@example.com",
                                           "full_name": "Review User", "password": PW}).json()
     return {"Authorization": f"Bearer {b['access_token']}"}, b["user_id"]
 

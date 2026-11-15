@@ -12,7 +12,7 @@ def run(client):
     rows = []
     for pname, pdata in PROFILES.items():
         for fname, text in FABRICATIONS.items():
-            body = client.post("/auth/signup", json={"email": f"e-{uuid.uuid4().hex[:8]}@example.com",
+            body = client.post("/auth/signup", json={"adult_confirmed": True, "email": f"e-{uuid.uuid4().hex[:8]}@example.com",
                                                      "full_name": "Eval User", "password": "Correct-Horse-9"}).json()
             h = {"Authorization": f"Bearer {body['access_token']}"}
             client.post("/profile", json={**BASE, **pdata}, headers=h)

@@ -36,7 +36,7 @@ def _ip_admission(bucket: str, limit_name: str):
              dependencies=[Depends(_ip_admission("signup", "AUTH_IP_SIGNUP_LIMIT"))])
 def signup(payload: SignupRequest, db: Session = Depends(get_db)):
     """Register a new user. Returns a short-lived access token."""
-    return AuthService(db).signup(payload.email, payload.full_name, payload.password)
+    return AuthService(db).signup(payload.email, payload.full_name, payload.password, payload.adult_confirmed)
 
 
 @router.post("/login", response_model=AuthResponse | MfaChallengeResponse,

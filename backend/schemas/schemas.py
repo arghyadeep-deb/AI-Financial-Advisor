@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Dict, List, Optional
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, StrictBool, field_validator
 
 from backend.core.money import MoneyError, parse_rupees
 
@@ -27,6 +27,16 @@ class SignupRequest(BaseModel):
     # Strength rules (length, common passwords) live in AuthService so the
     # same policy applies to signup and reset.
     password:  str = Field(min_length=1, max_length=128)
+    # Pilot adult self-declaration (unverified, no identity documents). It must
+    # be exactly true; the service re-checks so direct callers cannot skip it.
+    adult_confirmed: StrictBool
+
+    @field_validator('adult_confirmed')
+    @classmethod
+    def _adult_must_be_true(cls, v):
+        if v is not True:
+            raise ValueError('You must confirm that you are 18 or older to create an account.')
+        return v
 
 
 class LoginRequest(BaseModel):

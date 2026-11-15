@@ -208,7 +208,7 @@ def test_migration_roundtrip_model_sync_and_populated_refusal(tmp_path):
     assert {c['name'] for c in inspect(engine).get_columns('portfolio_revisions')} == set(PortfolioRevision.__table__.columns.keys())
     command.downgrade(cfg, '0110')
     assert 'portfolio_revisions' not in inspect(engine).get_table_names()
-    command.upgrade(cfg, '0120')
+    command.upgrade(cfg, 'head')  # ORM seeding needs the current users columns (0290)
     with Session(engine) as db:
         seed(db)
         store.write(db, 1, 'holdings', book())
@@ -456,7 +456,7 @@ def test_private_export_delete_restore_and_metadata_only_telemetry(db_engine, tm
     from backend.core.telemetry import events, ALLOWED_META_KEYS
     from backend.models.models import User
     with Session(db_engine) as db:
-        credentials = AuthService(db).signup('owner-e@example.test', 'Synthetic', 'Safe-fictional-pass-987')
+        credentials = AuthService(db).signup('owner-e@example.test', 'Synthetic', 'Safe-fictional-pass-987', adult_confirmed=True)
         owner = db.get(User, credentials['user_id'])
         store.write(db, owner.id, 'holdings', book())
         store.write(db, owner.id, 'suitability', SuitabilityWrite(expected_revision=0, idempotency_key=uuid4().hex,

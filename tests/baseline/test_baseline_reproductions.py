@@ -34,7 +34,7 @@ def api():
 
 def _signup(api, password="Correct-Horse-9"):
     email = f"u{next(_counter)}-{uuid.uuid4().hex[:6]}@example.com"
-    r = api.post("/auth/signup", json={"email": email, "full_name": "Test User", "password": password})
+    r = api.post("/auth/signup", json={"adult_confirmed": True, "email": email, "full_name": "Test User", "password": password})
     assert r.status_code == 200, r.text
     body = r.json()
     return email, body, {"Authorization": f"Bearer {body['access_token']}"}

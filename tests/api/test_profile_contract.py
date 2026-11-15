@@ -17,7 +17,7 @@ BASE = {
 
 
 def account(client):
-    response = client.post("/auth/signup", json={
+    response = client.post("/auth/signup", json={"adult_confirmed": True, 
         "email": f"profile-contract-{uuid.uuid4().hex}@example.com",
         "full_name": "Synthetic Profile", "password": "Correct-Horse-9",
     })

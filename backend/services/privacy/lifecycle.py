@@ -128,7 +128,8 @@ def export_owned(db, user, password):
     AuthService(db).reauthenticate(user, password)
     validate_coverage()
     # Immediate authenticated response contract: never stored as a public file/link.
-    return {'format_version': 1, 'account': {'id': user.id, 'email': user.email, 'full_name': user.full_name},
+    return {'format_version': 1, 'account': {'id': user.id, 'email': user.email, 'full_name': user.full_name,
+                        'adult_declaration': {'declared_at': user.adult_declared_at, 'statement_version': user.adult_statement_version, 'assurance': user.adult_assurance}},
             'stores': {name: store.export(db, user.id) for name, store in _registry.items()}}
 
 def delete_owned(db, user, password, journal):
@@ -152,6 +153,7 @@ def delete_owned(db, user, password, journal):
             store.purge(db, user.id)
         user.email = 'deleted-' + str(user.id) + '@invalid.example'
         user.full_name = 'Deleted account'
+        user.adult_declared_at = user.adult_statement_version = user.adult_assurance = None
         user.hashed_password = '!deleted'
         db.commit()
         journal.event(user.id, 'live_complete')
@@ -180,6 +182,7 @@ def resume_delete(db, owner, journal):
         if user:
             user.email = 'deleted-' + str(owner) + '@invalid.example'
             user.full_name = 'Deleted account'
+            user.adult_declared_at = user.adult_statement_version = user.adult_assurance = None
             user.hashed_password = '!deleted'
         db.commit()
         journal.event(owner, 'live_complete')

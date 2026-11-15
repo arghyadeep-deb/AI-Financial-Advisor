@@ -9,7 +9,7 @@ from tests.test_stage_b import signup
 
 
 def auth(client, email='lifecycle@example.com'):
-    result = client.post('/auth/signup', json={'email': email, 'full_name': 'Synthetic Person',
+    result = client.post('/auth/signup', json={'adult_confirmed': True, 'email': email, 'full_name': 'Synthetic Person',
                           'password': 'Fictional-safe-pass-987'})
     assert result.status_code == 200, result.text
     return {'Authorization': 'Bearer ' + result.json()['access_token']}

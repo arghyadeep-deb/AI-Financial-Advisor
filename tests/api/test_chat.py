@@ -15,7 +15,7 @@ DEFICIT = {"age": 30, "employment_type": "salaried", "monthly_income": 45000, "m
 
 @pytest.fixture
 def me(client):
-    body = client.post("/auth/signup", json={"email": f"c-{uuid.uuid4().hex[:8]}@example.com",
+    body = client.post("/auth/signup", json={"adult_confirmed": True, "email": f"c-{uuid.uuid4().hex[:8]}@example.com",
                                              "full_name": "Chat User", "password": PW}).json()
     h = {"Authorization": f"Bearer {body['access_token']}"}
     assert client.post("/profile", json=DEFICIT, headers=h).status_code == 200
@@ -126,7 +126,7 @@ def test_interrupted_stream_stores_no_assistant_message_and_retry_completes(clie
 
 
 def test_chat_without_profile_asks_for_one_instead_of_inventing_numbers(client, monkeypatch):
-    body = client.post("/auth/signup", json={"email": f"n-{uuid.uuid4().hex[:8]}@example.com",
+    body = client.post("/auth/signup", json={"adult_confirmed": True, "email": f"n-{uuid.uuid4().hex[:8]}@example.com",
                                              "full_name": "No Profile", "password": PW}).json()
     h = {"Authorization": f"Bearer {body['access_token']}"}
     grant_model(client, h)

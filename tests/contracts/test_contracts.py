@@ -14,7 +14,7 @@ PROFILE = {"age": 30, "employment_type": "salaried", "monthly_income": 90000, "m
 
 
 def test_every_surface_reports_the_same_contribution(client, monkeypatch):
-    body = client.post("/auth/signup", json={"email": f"k-{uuid.uuid4().hex[:8]}@example.com",
+    body = client.post("/auth/signup", json={"adult_confirmed": True, "email": f"k-{uuid.uuid4().hex[:8]}@example.com",
                                              "full_name": "Contract User", "password": PW}).json()
     h = {"Authorization": f"Bearer {body['access_token']}"}
     assert client.post("/profile", json=PROFILE, headers=h).status_code == 200
@@ -42,7 +42,7 @@ def test_every_surface_reports_the_same_contribution(client, monkeypatch):
 
 
 def test_declared_portfolio_is_never_replaced_by_a_projection(client):
-    body = client.post("/auth/signup", json={"email": f"p-{uuid.uuid4().hex[:8]}@example.com",
+    body = client.post("/auth/signup", json={"adult_confirmed": True, "email": f"p-{uuid.uuid4().hex[:8]}@example.com",
                                              "full_name": "Port User", "password": PW}).json()
     h = {"Authorization": f"Bearer {body['access_token']}"}
     client.post("/profile", json=PROFILE, headers=h)

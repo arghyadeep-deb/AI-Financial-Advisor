@@ -187,3 +187,60 @@ def test_api_mapped_row_limit_and_size_limit(client, monkeypatch):
     monkeypatch.setattr(config, 'STATEMENT_MAX_BYTES', 20)
     r = client.post(path + '/mapped-preview', headers=a, json=_signed_body())
     assert r.status_code == 422 and r.json()['detail']['code'] == 'file_too_large'
+
+
+# ---- API end to end: a balance mismatch can never reach the ledger ------------------------------------------
+def _process_all(db_engine):
+    from backend.services import statement_service
+    from backend.workers import queue
+    with Session(db_engine) as db:
+        while (claimed := queue.claim(db, kind='statement')):
+            statement_service.process_claimed(db, *claimed)
+
+
+def _review_payload(client, headers, import_id, **extra):
+    from uuid import uuid4
+    from tests.helpers_statement_receipt import statement_review_receipt
+    receipt = statement_review_receipt(client, import_id, headers=headers)
+    rev = client.get(f'/statement-imports/{import_id}', headers=headers).json()['revision']
+    return {'expected_revision': rev, 'idempotency_key': str(uuid4()), 'reason': 'Synthetic verification',
+            **receipt, **extra}
+
+
+def test_api_mismatching_mapped_upload_is_held_and_never_publishes(client, db_engine):
+    """Direct API (no browser): upload is accepted, but the parser re-reconciles the canonical header, so the
+    import is parked as balance_mismatch and every publish attempt is refused. Ledger stays empty."""
+    a = auth(client, 'w4mm@example.com')
+    path = f"/statement-accounts/{account(client, a, 'W4_MM')['id']}"
+    bad = _signed_body(opening_rupees='1.00', closing_rupees='2.00')
+    preview = client.post(path + '/mapped-preview', headers=a, json=bad).json()
+    assert preview['balance_check'] == 'mismatch'
+    up = client.post(path + '/mapped-uploads', headers=a, json={**bad, 'confirm': True, 'expected_rows': 3})
+    assert up.status_code == 202, up.text                      # accepted for staging only
+    import_id = up.json()['id']
+    _process_all(db_engine)
+    job = client.get(f'/statement-imports/{import_id}', headers=a).json()
+    assert job['state'] == 'needs_review' and job['error_code'] == 'balance_mismatch', job
+    for ack in (False, True):                                    # acknowledging "unverified" must not bypass it
+        r = client.post(f'/statement-imports/{import_id}/resume', headers=a,
+                        json=_review_payload(client, a, import_id, acknowledge_unverified=ack))
+        assert r.status_code == 409, r.text
+    assert client.get('/ledger', headers=a).json() == []
+
+
+def test_api_mapped_upload_without_balances_is_unverified_and_publishable_only_with_acknowledgement(client, db_engine):
+    a = auth(client, 'w4unk@example.com')
+    path = f"/statement-accounts/{account(client, a, 'W4_UK')['id']}"
+    up = client.post(path + '/mapped-uploads', headers=a, json=_signed_body(confirm=True, expected_rows=3))
+    assert up.status_code == 202, up.text
+    import_id = up.json()['id']
+    _process_all(db_engine)
+    job = client.get(f'/statement-imports/{import_id}', headers=a).json()
+    assert job['state'] == 'needs_review' and job['error_code'] == 'unverified_balance'
+    assert job['difference_paise'] is None                       # unknown, not zero
+    refused = client.post(f'/statement-imports/{import_id}/resume', headers=a, json=_review_payload(client, a, import_id))
+    assert refused.status_code == 409 and client.get('/ledger', headers=a).json() == []
+    ok = client.post(f'/statement-imports/{import_id}/resume', headers=a,
+                     json=_review_payload(client, a, import_id, acknowledge_unverified=True))
+    assert ok.status_code == 200, ok.text
+    assert len(client.get('/ledger', headers=a).json()) == 3

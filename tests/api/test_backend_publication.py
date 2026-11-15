@@ -21,7 +21,7 @@ UNSAFE = "Start SIP immediately"
 
 
 def account(client, mode="zero"):
-    body = client.post("/auth/signup", json={"email": f"publication-{uuid.uuid4().hex}@example.com",
+    body = client.post("/auth/signup", json={"adult_confirmed": True, "email": f"publication-{uuid.uuid4().hex}@example.com",
         "full_name": "Synthetic Owner", "password": "Correct-Horse-9"}).json()
     headers = {"Authorization": f"Bearer {body['access_token']}"}
     # Model paths need the model_inference choice; these tests check what the model output may publish.
