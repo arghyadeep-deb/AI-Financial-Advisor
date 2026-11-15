@@ -42,3 +42,16 @@ Mail: Resend (free tier) behind a provider interface; domain pending. MFA: TOTP,
 - Providers stay unselected; live integrations disabled; research claims unverified until checked against official documentation or a quote; no further provider decision needed from the owner now.
 - Frontend: core journeys (onboarding, upload, transaction review, monthly report, manual credit) proceed as APIs stabilize, tested in the browser. The owner's visual reference is for final styling only. Advanced/deferred features stay hidden.
 - Independent review and real-data release gates are preserved; passing isolated lane tests is not evidence that the merged app works (run integration tests on the combined branch before and after merging).
+
+## 2026-11-15 delegated development work queue
+
+The owner asked Codex to approve/set work Claude can do independently. Development
+authorisation and conservative defaults are recorded in
+`../docs/claude-work-authorisation-2026-11-15.md` (pointer to the canonical parent
+project handoff). Local logical commits, independent Codex slices and reviewed
+local integration are authorised; push, paid services and deployment are not.
+Continue T114, genuine T309/T310 gaps, budget-undo reliability, generic imports,
+local operations/privacy preparation, draft policy text and relevant UI verification.
+Local fictional-data operation and zero new provider spending remain the scope.
+No real bank support, final retention policy, domain review or release gate is
+approved by this entry. Existing D04 historical scope is retained, not re-certified.
