@@ -94,6 +94,10 @@ class FinanceSnapshot:
     coverage: str = "profile_aggregates"
     metric_provenance: Dict[str, str] = field(default_factory=dict)
     source_revision_vector: Dict[str, Any] = field(default_factory=dict)
+    # T114 contract additions: all optional so stored legacy snapshots still load.
+    snapshot_id: str = ""                          # fingerprint of facts + source vector + rule versions
+    rule_versions: Dict[str, str] = field(default_factory=dict)
+    source_conflicts: List[Dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         d = dict(self.__dict__)

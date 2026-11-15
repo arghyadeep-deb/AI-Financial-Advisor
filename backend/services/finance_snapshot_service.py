@@ -3,13 +3,66 @@
 Historical observed flows never establish positive investment capacity. Profile
 values remain labelled declarations; reports never claim verified net worth.
 """
+import hashlib
+import json
 from dataclasses import replace
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from backend.models.models import MonthlyReport
 from backend.services.profile_service import ProfileService, snapshot_for, ProfileIncomplete
 from backend.services import monthly_report_service as reports
-from engines.cashflow import FinanceSnapshot, build_snapshot, emergency_gap_paise, EMERGENCY_MONTHS
+from fastapi import HTTPException
+from engines.cashflow import (FinanceSnapshot, build_snapshot, emergency_gap_paise, EMERGENCY_MONTHS,
+                              RULE_VERSION as CASHFLOW_RULE_VERSION)
+from engines.precedence import Candidate, resolve, RULE_VERSION as PRECEDENCE_RULE_VERSION
+
+CONTRACT_VERSION = 'finance-snapshot.v1'
+_FINGERPRINT_EXCLUDED = {'snapshot_id', 'created_at', 'as_of'}
+
+
+def fingerprint(snapshot):
+    """Stable ID of the facts, source revision vector and rule versions (not wall-clock time)."""
+    data = snapshot.to_dict() if hasattr(snapshot, 'to_dict') else dict(snapshot)
+    body = {k: v for k, v in data.items() if k not in _FINGERPRINT_EXCLUDED}
+    raw = json.dumps(body, sort_keys=True, separators=(',', ':'), default=str)
+    return 'fs1-' + hashlib.sha256(raw.encode()).hexdigest()[:32]
+
+
+def require_current_snapshot(db, owner, expected_snapshot_id):
+    """Refuse a request made against an out-of-date snapshot instead of silently applying it."""
+    if not expected_snapshot_id:
+        return
+    snap = current_snapshot(db, owner)
+    current = snap.snapshot_id if snap else None
+    if expected_snapshot_id != current:
+        raise HTTPException(409, {'code': 'stale_snapshot', 'expected_snapshot_id': expected_snapshot_id,
+                                  'current_snapshot_id': current,
+                                  'message': 'The financial snapshot changed. Reload it and try again.'})
+
+
+def _ledger_conflicts(profile, facts, report):
+    """Profile declarations versus observed ledger facts: reported side by side, never summed."""
+    rows = []
+    for metric, declared, observed in (
+            ('income_paise', getattr(profile, 'monthly_income_paise', None), facts['income_paise']),
+            ('expenses_paise', getattr(profile, 'monthly_expenses_paise', None), facts['spending_paise'])):
+        picked = resolve([Candidate('user_declared', declared), Candidate('ledger', observed)])
+        rows.append({'metric': metric, 'period': report.month, 'ledger_paise': observed,
+                     'ledger_source_type': 'ledger', 'ledger_source_id': report.id,
+                     'profile_paise': declared, 'profile_source_type': 'user_declared',
+                     'profile_source_id': getattr(profile, 'revision', None) if profile else None,
+                     'used_paise': picked.value_paise, 'used_source': picked.source,
+                     'conflict': picked.conflict, 'combined': False,
+                     'status': 'profile_unknown' if declared is None else
+                               'conflict' if picked.conflict else 'agree'})
+    return rows
+
+
+def _seal(snapshot):
+    versions = {'cashflow': CASHFLOW_RULE_VERSION, 'precedence': PRECEDENCE_RULE_VERSION,
+                **snapshot.rule_versions}
+    sealed = replace(snapshot, rule_versions=versions)
+    return replace(sealed, snapshot_id=fingerprint(sealed))
 
 
 def partial_profile_snapshot(profile):
@@ -64,11 +117,19 @@ def current_snapshot(db, owner):
     report = db.query(MonthlyReport).filter_by(user_id=owner).order_by(
         MonthlyReport.month.desc(), MonthlyReport.created_at.desc(), MonthlyReport.id.desc()).first()
     if report is None:
-        return base
+        return _seal(base) if base is not None else None
     view = reports.read(db, owner, report.id)
     facts = report.snapshot['metrics']
     if base is None:
-        base = build_snapshot({'income_paise': 0, 'expenses_paise': 0}, owner_id=owner)
+        # No profile: balances and the reserve are UNKNOWN, never zero.
+        base = replace(build_snapshot({'income_paise': 0, 'expenses_paise': 0}, owner_id=owner),
+            savings_paise=None, investments_paise=None, debt_balance_paise=None, emergency_gap_paise=None,
+            reserve_funding_paise=None, monthly_debt_payment_paise=None, credit_score=None, profile_revision=None,
+            emergency_target_paise=facts['spending_paise']*EMERGENCY_MONTHS,
+            missing_inputs=['profile', 'existing_savings', 'existing_investments', 'existing_debts', 'credit_score'],
+            metric_provenance={'emergency_gap': 'unavailable', 'investments': 'unavailable',
+                               'credit_score': 'unavailable'},
+            source_revision_vector={'profile_revision': None})
     today = datetime.now(ZoneInfo('Asia/Kolkata')).date()
     historic = report.month != today.strftime('%Y-%m')
     verified = report.snapshot['selected_scope_complete'] and facts['classification_complete']
@@ -81,7 +142,7 @@ def current_snapshot(db, owner):
         labels.append('partial_or_unverified')
     reason = ('Observed ledger month ' + report.month + ' (' + ', '.join(labels) +
               '). Historical surplus does not establish future income, eligible liquid cash or investment capacity.')
-    return replace(base, income_paise=facts['income_paise'], expenses_paise=facts['spending_paise'],
+    return _seal(replace(base, income_paise=facts['income_paise'], expenses_paise=facts['spending_paise'],
         surplus_paise=facts['recognized_surplus_paise'], shortfall_paise=facts['shortfall_paise'],
         flow_capacity_paise=None, available_contribution_paise=0 if facts['shortfall_paise'] else None,
         contribution_status='none' if facts['shortfall_paise'] else 'unavailable',
@@ -91,4 +152,6 @@ def current_snapshot(db, owner):
                            'emergency_gap': 'profile_estimate_not_ledger_verified',
                            'available_contribution': 'unavailable_from_historical_surplus'},
         source_revision_vector={'profile_revision': base.profile_revision, 'ledger_report_id': report.id,
-                                'accounts': report.vector, 'planning': report.snapshot.get('planning_vector', {})})
+                                'accounts': report.vector, 'planning': report.snapshot.get('planning_vector', {})},
+        rule_versions={'ledger_report': report.rule_version},
+        source_conflicts=_ledger_conflicts(profile, facts, report)))

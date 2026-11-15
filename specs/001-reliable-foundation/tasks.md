@@ -35,6 +35,7 @@ Prerequisites are the [spec](spec.md), [plan](plan.md), and [review checklist](.
 - [ ] **T114** Define versioned API/snapshot money and source-precedence contract. Location: `backend/schemas/, tests/contracts/`.
   - Done when: Same snapshot yields same totals in API, UI, chat and export; manual versus ledger conflict is explicit.
   - Evidence: pending implementation and independent verification.
+  - Backend scope complete 2026-11-15 (contract: `snapshot-contract.md`; `tests/contracts/test_snapshot_contract.py` four tests: envelope/conflicts, unknown-not-zero, same snapshot across API/analysis/chat/CSV export, stale `expected_snapshot_id` 409). NOT ticked: UI verification remains (same `snapshot_id` shown, `source_conflicts` rendered, `expected_snapshot_id` sent and `409 stale_snapshot` handled, late async responses with a non-current `snapshot_id` discarded).
 
 - [x] **T115** Prove financial boundary and migration coverage. Location: `tests/finance/, tests/migrations/`.
   - Done when: NaN/overflow/rounding and corrupted legacy projected values cannot become verified facts.

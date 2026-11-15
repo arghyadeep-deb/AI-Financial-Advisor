@@ -10,6 +10,7 @@ from backend.core.dependencies import get_current_user
 from backend.models.models import Message, Thread, User
 from backend.schemas.schemas import ChatRequest, ChatResponse
 from backend.services.chat_service import ChatService
+from backend.services.finance_snapshot_service import require_current_snapshot
 from backend.core.limits import reserve
 from backend.core.config import config
 
@@ -45,6 +46,7 @@ def chat(
     unavailable and a deterministic reply built from your verified numbers was
     returned instead.
     """
+    require_current_snapshot(db, current_user.id, payload.expected_snapshot_id)
     _reserve_chat(db, current_user.id, payload)
     service = ChatService(db)
     thread_id = service.get_or_create_thread(
@@ -74,6 +76,7 @@ def chat_stream(
 
     The same ``client_message_id`` rule as POST /chat applies.
     """
+    require_current_snapshot(db, current_user.id, payload.expected_snapshot_id)
     _reserve_chat(db, current_user.id, payload)
     service = ChatService(db)
     thread_id = service.get_or_create_thread(

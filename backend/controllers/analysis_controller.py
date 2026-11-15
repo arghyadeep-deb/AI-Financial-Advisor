@@ -34,6 +34,8 @@ def run_analysis(
     ``status`` is complete | degraded | partial | failed | superseded; check it
     rather than assuming success.
     """
+    from backend.services.finance_snapshot_service import require_current_snapshot
+    require_current_snapshot(db, current_user.id, payload.expected_snapshot_id)
     reserve(db, current_user.id, "analysis", 1, config.ANALYSIS_DAILY_LIMIT)
     db.commit()  # bound attempted expensive work, including failed attempts
     scenario = payload.scenario.model_dump(exclude_unset=True) if payload.scenario else None

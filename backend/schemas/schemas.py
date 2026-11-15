@@ -189,6 +189,8 @@ class AnalysisRequest(BaseModel):
     # Present => scenario run: uses these values on top of the saved profile
     # and leaves the saved profile (and its revision) untouched.
     scenario: Optional[ScenarioOverrides] = None
+    # Optional stale-snapshot guard: the snapshot_id the client is looking at.
+    expected_snapshot_id: Optional[str] = Field(default=None, min_length=8, max_length=64)
 
     model_config = ConfigDict(json_schema_extra={"example": {"analysis_type": "full"}})
 
@@ -218,6 +220,8 @@ class ChatRequest(BaseModel):
     # returns the stored turn instead of creating a duplicate (FR-007).
     client_message_id: Optional[str] = Field(default=None, min_length=8, max_length=64,
                                              pattern=r"^[A-Za-z0-9._:-]+$")
+    # Optional stale-snapshot guard: refused with 409 if the snapshot has changed.
+    expected_snapshot_id: Optional[str] = Field(default=None, min_length=8, max_length=64)
 
     model_config = ConfigDict(json_schema_extra={
         "example": {"message": "Explain my health score", "thread_id": None,

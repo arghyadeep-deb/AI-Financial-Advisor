@@ -17,9 +17,11 @@ def category_suggestions(user: User = Depends(get_current_user), db: Session = D
 
 @router.get('/finance-snapshot')
 def snapshot(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    from backend.services.finance_snapshot_service import current_snapshot
+    from backend.services.finance_snapshot_service import current_snapshot, CONTRACT_VERSION
     value = current_snapshot(db, user.id)
-    return {'found': value is not None, 'snapshot': value.to_dict() if value else None}
+    return {'contract_version': CONTRACT_VERSION, 'found': value is not None,
+            'snapshot_id': value.snapshot_id if value else None,
+            'snapshot': value.to_dict() if value else None}
 
 
 @router.get('/planning/vector')
