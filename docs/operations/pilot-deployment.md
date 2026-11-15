@@ -23,4 +23,4 @@ Status: DRAFT. Tested locally on 2026-11-08 with throwaway values on one machine
 
 ## Run locally (development)
 
-`uvicorn backend.main:app` then open `http://127.0.0.1:8000/app/`. For the sandboxes set `SYNTHETIC_STATEMENTS_ENABLED=true` in a non-production `APP_ENV`.
+`uvicorn backend.main:app --no-proxy-headers` then open `http://127.0.0.1:8000/app/`. For the sandboxes set `SYNTHETIC_STATEMENTS_ENABLED=true` in a non-production `APP_ENV`.

@@ -32,3 +32,32 @@ def restore(source, destination, journal):
                 resume_delete(db, owner, journal)
     finally:
         engine.dispose()
+
+
+BACKUP_PATTERN = 'backup-*.sqlite'
+
+
+def prune_backups(directory, retention_days, *, now=None, journal=None, dry_run=False):
+    """Delete local drill backups older than `retention_days` (Config.BACKUP_RETENTION_DAYS).
+
+    Only regular, non-symlink files named `backup-*.sqlite` directly inside
+    `directory` are considered, so the suppression journal, restored copies and
+    unrelated files are never touched. The journal path is refused as a target.
+    Local synthetic mechanism; the retention period is PROPOSED, not approved.
+    """
+    import time
+    if type(retention_days) is not int or not 1 <= retention_days <= 3650:
+        raise ValueError('Retention days must be an integer from 1 to 3650')
+    directory = Path(directory).resolve()
+    if not directory.is_dir():
+        raise ValueError('Backup directory must exist')
+    cutoff = (time.time() if now is None else now) - retention_days * 86400
+    removed = []
+    for path in sorted(directory.glob(BACKUP_PATTERN)):
+        if path.is_symlink() or not path.is_file() or (journal and path.resolve() == journal.path):
+            continue
+        if path.stat().st_mtime < cutoff:
+            if not dry_run:
+                path.unlink()
+            removed.append(path.name)
+    return removed

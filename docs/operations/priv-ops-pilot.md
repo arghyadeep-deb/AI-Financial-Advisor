@@ -16,7 +16,7 @@ private storage and an independent suppression journal. Do not use the repositor
 database. Keep all provider keys absent and fake mail enabled. Run
 `python -m backend.core.migrations_runner upgrade` before the API. The migrated
 schema is `0232_profile_onboarding_progress`; this lane adds no migration. Start
-the API with `uvicorn backend.main:app --host 127.0.0.1`; inspect `/health` locally.
+the API with `uvicorn backend.main:app --host 127.0.0.1 --no-proxy-headers`; inspect `/health` locally.
 The fresh/legacy migration tests exercise clean upgrade, downgrade and recovery.
 Production configuration tests reject missing/placeholder keys and unsafe DB/CORS
 settings. They do not establish TLS or production isolation.

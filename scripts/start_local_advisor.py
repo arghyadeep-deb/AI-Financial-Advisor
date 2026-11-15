@@ -48,7 +48,7 @@ def main():
     with log.open('ab') as output:
         process = subprocess.Popen(
             [sys.executable, '-u', '-m', 'uvicorn', 'backend.main:app',
-             '--host', '127.0.0.1', '--port', '8800'],
+             '--host', '127.0.0.1', '--port', '8800', '--no-proxy-headers'],
             cwd=ROOT, stdin=subprocess.DEVNULL, stdout=output, stderr=output,
             creationflags=flags, close_fds=True, env=env,
         )

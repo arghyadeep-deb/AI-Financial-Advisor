@@ -42,7 +42,7 @@ class ConversationMemory:
         self.db.add(thread)
         self.db.commit()
         self.db.refresh(thread)
-        print(f"[Memory] Thread created: '{title[:40]}' for {user_name or user_id}")
+        print("[Memory] Thread created")  # metadata only: never log titles or names
         return thread
 
     # ─── Add Message ──────────────────────────────────────────────────────
