@@ -22,6 +22,8 @@ class MappedPreview(BaseModel):
     model_config = ConfigDict(extra='forbid')
     csv_text: str = Field(min_length=1, max_length=10 * 1024 * 1024)
     mapping: mapped.Mapping
+    opening_rupees: str | None = Field(default=None, max_length=30)   # both or neither; exact, never inferred
+    closing_rupees: str | None = Field(default=None, max_length=30)
 
 
 class MappedUpload(MappedPreview):
@@ -31,8 +33,11 @@ class MappedUpload(MappedPreview):
 
 def _preview(payload):
     try:
+        opening = None if payload.opening_rupees in (None, '') else mapped.balance_paise(payload.opening_rupees)
+        closing = None if payload.closing_rupees in (None, '') else mapped.balance_paise(payload.closing_rupees)
         return mapped.preview(payload.csv_text.encode('utf-8'), payload.mapping,
-                              max_rows=config.STATEMENT_MAX_ROWS, max_bytes=config.STATEMENT_MAX_BYTES)
+                              max_rows=config.STATEMENT_MAX_ROWS, max_bytes=config.STATEMENT_MAX_BYTES,
+                              opening_paise=opening, closing_paise=closing)
     except mapped.MappingError as exc:
         code = str(exc)
         message = ('Scanned documents and photos are not supported yet. Export a CSV from your bank instead.'

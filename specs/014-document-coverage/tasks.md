@@ -17,6 +17,7 @@
 - [ ] **T1404** Add one additional approved adapter. Location: `backend/finance/importers/ and tests/fixtures/`. Requirements: F014-FR01, F014-FR06.
   - Done when: Held-out files pass exact fields and reconciliation; support matrix records actual scope.
   - Evidence: implementation revision, automated results and applicable browser/operational record; currently pending.
+  - Synthetic/generic scope 2026-11-15 (task stays OPEN, no adapter approved): generic mapped CSV and format matrix in `docs/statement-format-support-matrix.md`; `tests/test_w4_import_generic.py`. No held-out real file exists.
 
 - [ ] **T1405** Implement optional protected/OCR path. Location: `backend/finance/importers/`. Requirements: F014-FR03, F014-FR04.
   - Done when: No password persistence; low-confidence critical field pauses; external OCR disabled without appropriate data-sharing choice.

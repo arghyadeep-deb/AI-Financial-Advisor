@@ -60,8 +60,10 @@ def _cell(fields, index):
     return fields[index].strip() if index is not None and index < len(fields) else None
 
 
-def _money(text, *, negate=False):
+def _money(text, *, negate=False, allow_negative=True):
     if not text or not AMOUNT.match(text):
+        raise MappingError('invalid_amount')
+    if not allow_negative and text.startswith('-'):   # signed value in a debit/credit column is ambiguous: reject, never flip
         raise MappingError('invalid_amount')
     try:
         value = check_paise(rupees_to_paise(text, allow_negative=True))
@@ -70,7 +72,15 @@ def _money(text, *, negate=False):
     return -value if negate else value
 
 
-def preview(content, mapping, *, max_rows, max_bytes, sample=20):
+def balance_paise(text):
+    """Exact optional statement balance from the user; raises MappingError('invalid_balance')."""
+    try:
+        return _money(str(text).strip())
+    except MappingError as exc:
+        raise MappingError('invalid_balance') from exc
+
+
+def preview(content, mapping, *, max_rows, max_bytes, sample=20, opening_paise=None, closing_paise=None):
     """Validate every row; return a bounded sample plus all problems. `ok` only when nothing is wrong."""
     if len(content) > max_bytes:
         raise MappingError('file_too_large')
@@ -116,7 +126,8 @@ def preview(content, mapping, *, max_rows, max_bytes, sample=20):
                 debit, credit = _cell(fields, mapping.debit_column), _cell(fields, mapping.credit_column)
                 if bool(debit) == bool(credit):
                     raise MappingError('invalid_amount')
-                amount = _money(debit, negate=True) if debit else _money(credit)
+                amount = (_money(debit, negate=True, allow_negative=False) if debit
+                          else _money(credit, allow_negative=False))
             if amount == 0:
                 raise MappingError('invalid_amount')
         except MappingError:
@@ -139,8 +150,22 @@ def preview(content, mapping, *, max_rows, max_bytes, sample=20):
                      'reference': reference, 'amount_paise': amount})
     if not rows and not errors:
         errors.append({'line': 0, 'code': 'empty_statement'})
+    # An explicit format is never guessed, but a file where every date reads validly both ways is flagged.
+    # Reported as a separate flag, not in `warnings`, so the warning contract stays unchanged.
+    ambiguous_order = bool(rows) and mapping.date_format != '%Y-%m-%d' and all(
+        (d := date.fromisoformat(r['posting_date'])).day <= 12 and d.day != d.month for r in rows)
+    if (opening_paise is None) != (closing_paise is None):
+        raise MappingError('missing_balance')
+    total = sum(r['amount_paise'] for r in rows)
+    difference = None if opening_paise is None else check_paise(opening_paise + total - closing_paise)
+    if difference:
+        warnings.append({'line': 0, 'code': 'balance_mismatch'})
     return {'headers': [h[:80] for h in headers], 'row_count': len(rows), 'rows': rows[:sample], 'all_rows': rows,
             'errors': errors[:200], 'error_count': len(errors), 'warnings': warnings[:200],
+            'opening_paise': opening_paise, 'closing_paise': closing_paise, 'difference_paise': difference,
+            'balance_check': 'unverified' if difference is None else 'verified' if difference == 0 else 'mismatch',
+            'date_order_ambiguous': ambiguous_order,
+            'months': sorted({r['posting_date'][:7] for r in rows}),
             'start_date': min((r['posting_date'] for r in rows), default=None),
             'end_date': max((r['posting_date'] for r in rows), default=None),
             'ok': not errors and bool(rows)}
@@ -150,7 +175,10 @@ def to_canonical(account_token, result):
     """Canonical synthetic text: unknown category and no balances, so review and balance checks stay explicit."""
     out = io.StringIO()
     writer = csv.writer(out, lineterminator='\n')
-    writer.writerow(['SYNTHETIC-INR-v1', account_token, result['start_date'], result['end_date'], '', ''])
+    def rupees(value):
+        return '' if value is None else f"{'-' if value < 0 else ''}{abs(value) // 100}.{abs(value) % 100:02d}"
+    writer.writerow(['SYNTHETIC-INR-v1', account_token, result['start_date'], result['end_date'],
+                     rupees(result.get('opening_paise')), rupees(result.get('closing_paise'))])
     writer.writerow(['date', 'description', 'reference', 'signed_rupees', 'category'])
     for r in result['all_rows']:
         sign = '-' if r['amount_paise'] < 0 else ''

@@ -1,0 +1,4 @@
+SYNTHETIC-INR-v1,SYNTH_A,2026-01-15,2026-02-15,10000.00,9500.00
+date,description,reference,signed_rupees,category
+2026-01-20,Synthetic overlap row,P-1,-300.00,purchase
+2026-02-10,Synthetic later row,P-2,-200.00,purchase

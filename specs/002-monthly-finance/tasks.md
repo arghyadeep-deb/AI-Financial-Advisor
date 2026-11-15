@@ -7,6 +7,7 @@ Finance backend verification completed 2026-11-15: **1476 passed, 10 skipped** w
 ## Setup
 
 - [ ] T201 Confirm one pilot bank layout and CSV schema. Add synthetic fixtures for supported, duplicate, mismatch, unsupported, and overlapping cases under `tests/fixtures/statements/`.
+  - Synthetic/generic evidence 2026-11-15 (does NOT close T201): fictional fixtures for supported, duplicate, mismatch, unsupported, overlap, month-boundary, leap-day, ambiguous-date and money-format cases are under `tests/fixtures/statements/` (+ `generic/`), proven by `tests/test_w4_import_generic.py`. No bank layout is confirmed or recognised; this stays PENDING an authorised redacted real sample. See `../../docs/statement-format-support-matrix.md`.
 - [x] T202 Add account, document, job, staged row, evidence, ledger, review, and report migrations in `migrations/` and `backend/models/`.
 - [x] T203 Add private upload, scanner interface, size/time limits, signed download policy, and storage fakes under `backend/finance/`.
   - Evidence: 2026-11-15, ops2 resumed focused run **143 passed**: `tests/integration/test_ops2_controls.py::test_scanner_verdicts`, `::test_scanner_missing_exception_deadline_size_and_extraction_denial`, `::test_fake_upload_and_signed_policy_reauthorizes_expiry_and_owner`, `::test_injected_scanner_exception_quarantines_through_graph`; existing `tests/test_priv_ops_parser.py` and `tests/test_stage_c_security.py::test_bounded_parser_rejection`. Synthetic fake/interface only; real scanner product and independent isolation approval are not claimed. Commands and limits: `../progress-ops2.md`.
@@ -15,6 +16,7 @@ Finance backend verification completed 2026-11-15: **1476 passed, 10 skipped** w
 
 - [x] T204 [US1] Implement owned account and upload/job routes in `backend/controllers/statement_controller.py`.
 - [ ] T205 [US1] Implement the PDF and CSV adapters in `backend/finance/importers/`. Preserve source page or row, balance evidence and parser version.
+  - Synthetic/generic evidence 2026-11-15 (does NOT close T205): the experimental `synthetic-inr-v1` parser and the user-mapped generic CSV path (now with optional exact opening/closing balance reconciliation, debit/credit sign rejection, ambiguous-date flag and months-covered preview) are synthetic-only. PDF, scanned and real-bank adapters remain unimplemented and unsupported.
 - [x] T206 [US1] Implement worker claim, retry, and checkpoint integration in `backend/workers/` and `agents/monthly_finance_graph.py`.
   - Evidence: 2026-11-15, ops2 resumed focused run **143 passed**: `tests/integration/test_ops2_controls.py::test_concurrent_claim_single_winner_and_stale_failure_denied`, `::test_retry_limit_backoff_and_restart_checkpoint`; `tests/test_stage_b.py::test_expired_lease_fences_old_worker`, `::test_queue_heartbeat_and_dead_letter`; `tests/test_stage_c_security.py::test_graph_worker_restart_uses_business_checkpoint`. Reuses the shared queue and authoritative business DB checkpoint; no separate in-memory durable-saver claim. See `../progress-ops2.md`.
 

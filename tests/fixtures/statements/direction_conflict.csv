@@ -1,0 +1,3 @@
+SYNTHETIC-INR-v1,SYNTH_A,2026-01-01,2026-01-31,1000.00,1100.00
+date,description,reference,signed_rupees,category
+2026-01-02,Synthetic negative income,D-1,-100.00,income
