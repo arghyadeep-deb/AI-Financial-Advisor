@@ -2,7 +2,7 @@
 
 Built from the code and docs as of 2026-11-15. Scope of the source inventory:
 "synthetic-local-only". Everything here describes a local test setup with
-fictional data. It is not a description of a live, hosted service.
+fictional data. The "Live free pilot" section below adds the hosting facts as of 2026-12-12.
 This is not legal advice and not a compliance statement.
 
 ## Source files
@@ -16,6 +16,18 @@ This is not legal advice and not a compliance statement.
 - App screens: `frontend/app/src/views/Auth.tsx`, `Profile.tsx`, `Statements.tsx`,
   `statements/Mapped.tsx`, `statements/Imports.tsx`, `Monthly.tsx`, `Planning.tsx`,
   `Chat.tsx`, `settings/ConsentCard.tsx`, `settings/DataCards.tsx`, `settings/SupportCard.tsx`.
+
+## Live free pilot (as of 2026-12-12)
+
+- App: Render web service, free plan, Singapore. It sleeps after 15 minutes idle.
+- Main database: Supabase Postgres, free plan, Singapore. No automatic backups.
+- Statement files, the export file and the deletion journal sit on the app server's
+  temporary storage (no disk on the free plan). They are wiped on every restart or deploy.
+- AI model: Groq (United States), used only if the user allows "AI explains my numbers".
+  It receives the question, the user's first name and a summary of saved figures.
+  Statement files are never sent.
+- Email: not sending. Password-reset emails are not delivered.
+- Support contact: arghyadeepdeb020703@gmail.com. Operator city: Guwahati, Assam.
 
 ## What goes in, and why
 
@@ -41,10 +53,10 @@ This is not legal advice and not a compliance statement.
   Also the encrypted export file made when the user asks to download their data.
 - Memory only (lost when the program stops): metrics, request lookup, analytics buffer,
   parser input, chat prompt context.
-- Deletion journal (a separate small database outside backups): numeric IDs of deleted
-  accounts, event times, a digest of the receipt, hold codes. It exists so a restored
-  backup cannot bring a deleted account back.
-- Backups: operator-chosen offline path. Not set up by the project yet.
+- Deletion journal (a separate small database): numeric IDs of deleted accounts, event
+  times, a digest of the receipt, hold codes. It exists so a restored copy cannot bring a
+  deleted account back.
+- Backups: none on the live free pilot (see below).
 - Logs: local program output. Where they go and how long they stay is not decided.
 - In the browser: the sign-in token lives in page memory only (not in cookies or
   local storage). The browser does store the colour theme choice (`theme`) and, for the
@@ -70,8 +82,8 @@ By the inventory: nowhere. All processors are "local only; external processors d
 - Download: Settings, Download your data. Asks for the password again. Gives one JSON
   file. The link lasts a short time (5 minutes in the test setting).
 - Delete: Settings, Delete account. Asks for password and the word DELETE. Gives a
-  receipt shown once. The screen says copies in backups may remain, and that the period
-  is not approved, so no date can be given.
+  receipt shown once. The screen says copies in backups may remain. On the live free
+  pilot there are no backups. `[UNRESOLVED: update the delete screen wording to match]`
 - Support access: off unless the user allows it, one file, short time, every look is listed.
 - Correction: the profile and plan can be edited by the user. There is no category-edit
   control on the import review screen in the code inspected (see gaps below).
@@ -83,7 +95,7 @@ Every period is labelled `proposed_local_default`. None is approved.
 - Most tables: until the account is deleted.
 - Uploaded statement files: 30 days (proposed), then removed. Financial rows stay until
   deletion.
-- Backups: 30 days (proposed). Needs operator review.
+- Backups: none on the free plan. A manual copy, if ever made, is deleted within 30 days.
 - Export download copy: 300 seconds (proposed).
 - Login-attempt counters: operator review, no value.
 - Deletion journal: operator review. Never to be purged while any backup could be restored.

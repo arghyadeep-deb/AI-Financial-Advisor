@@ -9,6 +9,7 @@
 
 Based on the data-flow inventory as of 2026-11-15 (`docs/privacy/data-inventory.json`).
 That inventory covers a local test setup with fictional data only.
+Hosting facts updated on 2026-12-12 for the live free pilot (Render web service and Supabase database, both in Singapore, both on free plans).
 
 ## Questions for the reviewing lawyer
 
@@ -22,10 +23,10 @@ That inventory covers a local test setup with fictional data only.
 
 ## 1. Who we are
 
-Operator: Arghyadeep Deb, an individual, [CITY], India.
+Operator: Arghyadeep Deb, an individual, Guwahati, Assam, India.
 Product name: Advisor `[UNRESOLVED: confirm public product name]`
-Contact and support: [SUPPORT EMAIL]. We aim to reply within 1 to 2 days.
-Complaints: Arghyadeep Deb, at [SUPPORT EMAIL]. `[UNRESOLVED: lawyer to confirm whether a postal address and fixed complaint timelines are required]`
+Contact and support: arghyadeepdeb020703@gmail.com. We aim to reply within 1 to 2 days.
+Complaints: Arghyadeep Deb, at arghyadeepdeb020703@gmail.com. `[UNRESOLVED: lawyer to confirm whether a postal address and fixed complaint timelines are required]`
 
 ## 2. What this is
 
@@ -60,28 +61,33 @@ scanned pages or photos.
 ## 4. Where your data is kept
 
 - Main database: your profile, plan, rows, reports, chat and choices.
-  Hosted on Render, in Singapore. `[UNRESOLVED: update for Supabase database host and free plan, see docs/LAUNCH-CHECKLIST.md]` This means your data is stored outside India.
+  It is a Supabase database (free plan) in Singapore. The app itself runs on Render
+  (free plan), also in Singapore. This means your data is stored outside India.
 - Encrypted private file store: your original statement files and your download file.
-  Same host and region.
+  On the free plan these sit on the app server's temporary storage, not on a lasting disk.
+  They are wiped whenever the app restarts or is redeployed, so a statement file may be
+  gone before its 30 days are up. The rows you confirmed stay in the main database.
 - A separate deletion record: numeric account IDs of deleted accounts and a digest of
-  the receipt, kept so a restored backup cannot bring a deleted account back.
-  `[UNRESOLVED: how long this record is kept]`
-- Backups: kept by the host, in the same region, for no longer than 30 days.
-- Logs: `[UNRESOLVED: log location and how long they are kept]`
+  the receipt. It is also kept on temporary storage and is wiped when the app restarts.
+  `[UNRESOLVED: how long this record is kept once there is a lasting disk]`
+- Backups: none. The free database plan has no automatic backups. If the owner ever makes
+  a manual copy, it is deleted within 30 days.
+- Logs: kept by Render for its own short period. `[UNRESOLVED: confirm how long Render keeps free-plan logs]`
 - Your browser keeps your colour theme choice, and your Monthly page filter for the
   current tab. Your sign-in token stays in page memory only.
 
 ## 5. Who else sees your data
 
-In the current local setup, nobody outside the application does.
+Your data is stored with Render and Supabase, the two hosting providers named above.
 
 - AI model: off by default. If you allow "Use an AI model to explain my numbers" in
-  Settings, `[UNRESOLVED: provider name, country, what is sent, whether it is kept or
-  used for training]`. If you do not allow it, you get replies from fixed rules.
+  Settings, your question, your first name and a summary of your saved figures are sent
+  to Groq (in the United States) to write the reply. Your statement files are not sent.
+  `[UNRESOLVED: whether Groq keeps the data or uses it for training]` If you do not allow it, you get replies from fixed rules.
   The AI explains the numbers. It cannot change them.
 - Diagnostic traces: off. If allowed, they carry metadata only, never your figures or
   messages. `[UNRESOLVED: provider and country]`
-- Email: none. Password reset by email is not available; write to [SUPPORT EMAIL].
+- Email: none. Password reset by email is not available; write to arghyadeepdeb020703@gmail.com.
 - Analytics: `[UNRESOLVED: none, or provider]`
 - Statement file contents are never sent to an AI model or any outside service.
 - Support staff cannot open your files unless you allow one file for a short time.
@@ -108,16 +114,16 @@ The owner chose the 30-day and 5-minute periods on 2026-12-12. They have not had
 | Data | Period | Approved by owner? |
 |---|---|---|
 | Account and most records | Until you delete the account | `[UNRESOLVED]` |
-| Uploaded statement file | 30 days, then removed. Confirmed rows stay until deletion. | Yes |
+| Uploaded statement file | 30 days, then removed, or sooner if the app restarts. Confirmed rows stay until deletion. | Yes |
 | Download file | 5 minutes | Yes |
-| Backups | No longer than 30 days | Yes |
+| Backups | None on the free plan. Any manual copy: no longer than 30 days | Yes |
 | Login-attempt counters | not decided | `[UNRESOLVED]` |
 | Support access records | until account deletion | `[UNRESOLVED]` |
-| Deletion record | not decided | `[UNRESOLVED]` |
+| Deletion record | Until the app restarts (temporary storage) | `[UNRESOLVED]` |
 | Logs | not decided | `[UNRESOLVED]` |
 
 When you delete your account, your data is removed from the live system.
-Copies in backups may remain until their period ends. We cannot yet give a date.
+There are no automatic backups, so no backup copy stays behind.
 A legal hold can delay deletion. `[UNRESOLVED: lawyer to confirm wording]`
 
 ## 8. What the product does not do
@@ -151,6 +157,6 @@ Notice version used in the app today: `v1` (consent records store this label).
 
 ## 12. Open items summary
 
-Name, support email and city to fill in; public product name; log and deletion-record retention;
-backup erasure date; age rule; correction route; change notice; legal review.
+Public product name; log and deletion-record retention; whether Groq keeps chat data;
+age rule; correction route; change notice; legal review.
 See `owner-facts-checklist.md`.
