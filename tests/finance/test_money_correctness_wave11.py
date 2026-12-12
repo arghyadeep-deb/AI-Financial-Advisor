@@ -115,11 +115,12 @@ def test_unknown_capacity_stays_null_in_direct_plan():
 
 @pytest.mark.parametrize("capacity", [1000000, 101])
 def test_fractional_rupee_rows_conserve_exact_paise_in_guard(capacity):
+    # Moderate risk shows no split in the pilot (commit 7ff222f), so use a level that keeps one.
     results, _, _ = enforce({"investment": {"monthly_sip_plan": [
         {"category": "Equity", "monthly_amount": "1.01"},
         {"category": "Debt", "monthly_amount": "1.01"},
         {"category": "Gold", "monthly_amount": "1.01"},
-    ]}}, {}, snapshot(capacity), profile(), {})
+    ]}}, {}, snapshot(capacity), {**profile(), "risk_tolerance": "high"}, {})
     inv = results["investment"]
     amounts = [rupees_to_paise(row["monthly_amount"]) for row in inv["monthly_sip_plan"]]
     expected = [101, 101, 101] if capacity > 303 else [34, 34, 33]

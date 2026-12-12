@@ -219,7 +219,14 @@ def test_debt_balance_and_payment_are_distinct_inputs(client):
          existing_debts=500000, monthly_debt_payment=10000)
     ok = run(client, h, "investment")
     assert ok["snapshot"]["available_contribution_paise"] == 45_000 * R
-    inv = ok["results"]["investment"]
+    # Pilot decision (commit 7ff222f): no suggested split is shown for the moderate risk level.
+    gated = ok["results"]["investment"]
+    assert gated["allocation_status"]["status"] == "gated"
+    assert gated["monthly_sip_plan"] == [] and gated["total_monthly_investment"] is None
+    # Risk levels that keep a split still obey the available-contribution cap.
+    save(client, h, monthly_income=100000, monthly_expenses=40000, existing_savings=240000,
+         existing_debts=500000, monthly_debt_payment=10000, risk_tolerance="high")
+    inv = run(client, h, "investment")["results"]["investment"]
     assert 0 < inv["total_monthly_investment"] <= 45_000
     assert sum(p["monthly_amount"] for p in inv["monthly_sip_plan"]) == inv["total_monthly_investment"]
 
