@@ -92,6 +92,11 @@ class AuthService:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
                                 "You must confirm that you are 18 or older to create an account.")
         email = email.strip().lower()
+        close = config.pilot_signup_close_date
+        if close and datetime.now(timezone(timedelta(hours=5, minutes=30))).date() > close:
+            raise HTTPException(status.HTTP_403_FORBIDDEN,
+                                f"The pilot has ended: new sign-ups closed after {close.day} {close.strftime('%B %Y')}. "
+                                "Existing accounts can still sign in.")
         if config.SIGNUP_INVITE_ONLY and email not in config.SIGNUP_ALLOWED_EMAILS:
             raise HTTPException(status.HTTP_403_FORBIDDEN,
                                 "This pilot is invite-only. Ask the person running it to add your email.")

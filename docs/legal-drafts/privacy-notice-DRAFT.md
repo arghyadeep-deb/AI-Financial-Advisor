@@ -22,10 +22,10 @@ That inventory covers a local test setup with fictional data only.
 
 ## 1. Who we are
 
-Operator: [YOUR NAME], an individual, [CITY], India.
+Operator: Arghyadeep Deb, an individual, [CITY], India.
 Product name: Advisor `[UNRESOLVED: confirm public product name]`
 Contact and support: [SUPPORT EMAIL]. We aim to reply within 1 to 2 days.
-Complaints: [YOUR NAME], at [SUPPORT EMAIL]. `[UNRESOLVED: lawyer to confirm whether a postal address and fixed complaint timelines are required]`
+Complaints: Arghyadeep Deb, at [SUPPORT EMAIL]. `[UNRESOLVED: lawyer to confirm whether a postal address and fixed complaint timelines are required]`
 
 ## 2. What this is
 

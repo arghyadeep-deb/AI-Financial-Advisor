@@ -24,6 +24,7 @@ The older service in the README (`onrender.com`) runs the old backend and is sep
    * `STORAGE_KEYS_JSON`: the value from `render.env`, **without** the surrounding single quotes. Keep a copy:
      losing it makes stored files unreadable.
    * `SIGNUP_ALLOWED_EMAILS`: invited addresses, separated by commas.
+   * Already set in `render.yaml`: `PILOT_SIGNUP_CLOSES_AFTER=2027-03-31` (new sign-ups are refused after that date, India time; change the date to move it), `STATEMENT_IMPORT_ENABLED=true` (CSV or text only, 1 MB and 5,000 rows at most, source files deleted after `SOURCE_RETENTION_DAYS=30`). The app refuses to start with import on unless private storage keys are set and retention is 30 days or less.
    * `CORS_ORIGINS` and `FRONTEND_URL`: the service's own address, such as `https://advisor-pilot.onrender.com`.
 5. Deploy from the dashboard. Auto-deploy is off.
 6. Check `/health`, sign up with an invited address, and confirm an uninvited one is refused.

@@ -66,6 +66,9 @@ class Config:
     EXPORT_DAILY_LIMIT = _int("EXPORT_DAILY_LIMIT", 10)
     BACKUP_RETENTION_DAYS = _int("BACKUP_RETENTION_DAYS", 30)
     SYNTHETIC_STATEMENTS_ENABLED = os.getenv("SYNTHETIC_STATEMENTS_ENABLED", "false").lower() == "true"
+    # Pilot switch for importing users' own CSV/text statements. Allowed in production, but only with
+    # encrypted private storage, the size limits below and a source retention of 30 days or less.
+    STATEMENT_IMPORT_ENABLED = os.getenv("STATEMENT_IMPORT_ENABLED", "false").strip().lower() == "true"
     STATEMENT_MAX_BYTES = _int("STATEMENT_MAX_BYTES", 1024 * 1024)
     STATEMENT_MAX_ROWS = _int("STATEMENT_MAX_ROWS", 10000)
     STATEMENT_TIMEOUT_SECONDS = _int("STATEMENT_TIMEOUT_SECONDS", 5)
@@ -118,6 +121,9 @@ class Config:
     SIGNUP_ALLOWED_EMAILS  = frozenset(
         e.strip().lower() for e in os.getenv("SIGNUP_ALLOWED_EMAILS", "").split(",") if e.strip())
     AUTH_IP_RESET_LIMIT    = _int("AUTH_IP_RESET_LIMIT", 30)
+    # Pilot end: new sign-ups are refused after this date (inclusive of the whole day, India time).
+    # ISO date, YYYY-MM-DD. Empty means no end date. Existing accounts can still sign in.
+    PILOT_SIGNUP_CLOSES_AFTER = os.getenv("PILOT_SIGNUP_CLOSES_AFTER", "").strip()
 
     # ── LLM Keys ──────────────────────────────────────────────────────────
     GROQ_KEYS = [
@@ -161,6 +167,16 @@ class Config:
 
     # ── helpers ───────────────────────────────────────────────────────────
     @property
+    def statement_import_active(self) -> bool:
+        """True when statement uploads are accepted: the pilot switch, or the synthetic sandbox outside production."""
+        return self.STATEMENT_IMPORT_ENABLED or (self.SYNTHETIC_STATEMENTS_ENABLED and not self.is_production_like)
+
+    @property
+    def pilot_signup_close_date(self):
+        from datetime import date
+        return date.fromisoformat(self.PILOT_SIGNUP_CLOSES_AFTER) if self.PILOT_SIGNUP_CLOSES_AFTER else None
+
+    @property
     def is_production_like(self) -> bool:
         return self.APP_ENV not in {"development", "dev", "test", "local"}
 
@@ -194,6 +210,16 @@ class Config:
             raise ConfigError("Invalid per-IP auth throttle bounds")
         if self.BILLING_MODE != "free_pilot":
             raise ConfigError("Only BILLING_MODE=free_pilot is supported; paid billing is deferred")
+        if self.PILOT_SIGNUP_CLOSES_AFTER:
+            try:
+                self.pilot_signup_close_date
+            except ValueError:
+                raise ConfigError("PILOT_SIGNUP_CLOSES_AFTER must be a date like 2027-03-31")
+        if self.STATEMENT_IMPORT_ENABLED and self.is_production_like:
+            if not self.PRIVATE_STORAGE_ROOT or self.STORAGE_KEYS_JSON.strip() in ("", "{}") or not self.STORAGE_ACTIVE_KEY:
+                raise ConfigError("STATEMENT_IMPORT_ENABLED needs PRIVATE_STORAGE_ROOT, STORAGE_KEYS_JSON and STORAGE_ACTIVE_KEY")
+            if self.SOURCE_RETENTION_DAYS > 30:
+                raise ConfigError("STATEMENT_IMPORT_ENABLED needs SOURCE_RETENTION_DAYS of 30 or less")
         if self.is_production_like and self.SYNTHETIC_STATEMENTS_ENABLED:
             raise ConfigError("Synthetic statements cannot be enabled in production-like environments")
         weak = key.strip().lower() in _PLACEHOLDER_SECRETS or len(key) < MIN_SECRET_LENGTH

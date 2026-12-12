@@ -23,7 +23,7 @@ fictional data only).
 
 ## 1. Parties
 
-Operator: [YOUR NAME], an individual, [CITY], India.
+Operator: Arghyadeep Deb, an individual, [CITY], India.
 Contact: [SUPPORT EMAIL]
 "You" means the person who creates an account.
 

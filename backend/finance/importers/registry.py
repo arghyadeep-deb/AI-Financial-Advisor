@@ -10,11 +10,11 @@ DEBIT = frozenset({'purchase', 'fee', 'interest', 'loan_principal', 'investment'
 
 
 def limits():
-    return {'enabled': config.SYNTHETIC_STATEMENTS_ENABLED and not config.is_production_like,
-        'synthetic_only': True, 'formats': [FORMAT_ID], 'account_types': ['synthetic_debit'],
+    return {'enabled': config.statement_import_active,
+        'synthetic_only': not config.STATEMENT_IMPORT_ENABLED, 'formats': [FORMAT_ID], 'account_types': ['synthetic_debit'],
         'max_bytes': config.STATEMENT_MAX_BYTES, 'max_rows': config.STATEMENT_MAX_ROWS,
         'max_pages': 0, 'timeout_seconds': config.STATEMENT_TIMEOUT_SECONDS,
-        'pdf': 'unsupported', 'ocr': 'disabled', 'scanner': 'synthetic_text_allowlist',
+        'pdf': 'unsupported', 'ocr': 'disabled', 'scanner': 'synthetic_text_allowlist', 'accepted_types': ['text/csv', 'text/plain'],
         'source_retention_days': config.SOURCE_RETENTION_DAYS, 'categories': sorted(CATEGORIES)}
 
 

@@ -1,14 +1,25 @@
 # Launch checklist: what is left for the owner
 
 Checked on branch `halo-complete` on 2026-12-12. Everything below needs you. The code side is done:
-the Python (1,826 tests), browser (240) and Node (64) suites pass, and both Docker setups build and run.
+the Python (1,834 passed, 10 skipped), browser (240) and Node (64) suites pass. The two Docker setups were
+built and run in the earlier check; they were not rebuilt after the pilot switches below.
+
+Done in this round (code and docs, nothing deployed or merged):
+- Statement import is on for the pilot in `render.yaml` (`STATEMENT_IMPORT_ENABLED=true`): CSV or plain text only,
+  1 MB and 5,000 rows at most, source files deleted after 30 days. The app refuses to start in production with import
+  on unless private storage keys are set and retention is 30 days or less.
+- New sign-ups close after 31 March 2027 (`PILOT_SIGNUP_CLOSES_AFTER=2027-03-31` in `render.yaml`, India time).
+  After that date sign-up shows "The pilot has ended: new sign-ups closed after 31 March 2027." Existing users can still sign in.
+- Owner name "Arghyadeep Deb" is filled into the privacy notice and terms drafts.
+- Drafts for you to send: `docs/pilot/tester-invite.md` and `docs/pilot/sebi-question.md`.
+- The repo was made private (see the end of this file).
 
 ## 1. Fill in the privacy notice details
 
 Edit `docs/legal-drafts/privacy-notice-DRAFT.md` and `docs/legal-drafts/terms-of-service-DRAFT.md`.
 Replace every placeholder:
 
-- [ ] `[YOUR NAME]` (you, as an individual operator)
+- [x] Owner name (Arghyadeep Deb) is filled in
 - [ ] `[SUPPORT EMAIL]` (the address that answers within 1 to 2 days; it is also the only way to reset a password, because mail is off)
 - [ ] `[CITY]`
 - [ ] Say in the notice that data is stored in Singapore (Render has no India region)
@@ -18,7 +29,7 @@ Replace every placeholder:
 
 - [ ] Send your own account's statement for 2 to 3 months as CSV (a PDF copy for reference is fine; the app reads CSV and text, not PDF)
 - [ ] Redact account number, name, address, phone, UPI IDs and any person-to-person payee names. Keep dates, amounts and the narration style.
-- [ ] Note: statement import is switched off in production by design, so this is for the local build only until the real-data gates (T215/T220) are signed off.
+- [ ] Note: import is now switched on for the pilot, which means real bank data. The formal real-data gates (T215/T220 in `specs/002-monthly-finance/tasks.md`) are still open. Your own statement check here is the first real-data run; do it before inviting testers.
 
 ## 3. Pay for Render and deploy
 
@@ -37,7 +48,7 @@ Nothing has been deployed. `render.yaml` has not been validated by Render. Full 
 
 ## 4. Run 3 to 5 test sessions
 
-Script: `docs/testing/pilot-test-script.md` (30 minutes each, friends or family, 18 or older).
+Script: `docs/testing/pilot-test-script.md` (30 minutes each, friends or family, 18 or older). Invite text: `docs/pilot/tester-invite.md`.
 
 - [ ] Add each tester's email to `SIGNUP_ALLOWED_EMAILS` first
 - [ ] Use the made-up person in the script; no real figures or bank names
@@ -52,5 +63,6 @@ Script: `docs/testing/pilot-test-script.md` (30 minutes each, friends or family,
 ## 6. SEBI check before any public launch
 
 - [ ] Have a lawyer or the college legal cell say whether this needs SEBI registration (investment adviser or research analyst rules), given that the app suggests investments
+- [ ] Send `docs/pilot/sebi-question.md` to a lawyer or the college legal cell (fill in your city first)
 - [ ] Do not open sign-up beyond the invite list until you have the answer
-- [ ] Also open: the March 2027 end date is only text. Nothing in the code switches the pilot off on that date.
+- [x] The end date is now real: new sign-ups close after 31 March 2027 (set by `PILOT_SIGNUP_CLOSES_AFTER`). It only stops new sign-ups; to shut the pilot fully, also delete users' data and the service.

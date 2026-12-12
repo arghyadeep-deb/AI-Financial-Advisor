@@ -44,8 +44,8 @@ ERROR_MESSAGES = {
 
 
 def enabled():
-    if not config.SYNTHETIC_STATEMENTS_ENABLED or config.is_production_like:
-        raise HTTPException(503, 'Synthetic statement imports are disabled. Real bank data is unsupported.')
+    if not config.statement_import_active:
+        raise HTTPException(503, 'Statement import is switched off.')
 
 
 def owned(db, model, owner, identity):

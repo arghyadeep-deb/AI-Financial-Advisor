@@ -41,6 +41,8 @@ services:
       BILLING_MODE: free_pilot
       SIGNUP_INVITE_ONLY: ${SIGNUP_INVITE_ONLY:-false}
       SIGNUP_ALLOWED_EMAILS: ${SIGNUP_ALLOWED_EMAILS:-}
+      PILOT_SIGNUP_CLOSES_AFTER: ${PILOT_SIGNUP_CLOSES_AFTER:-}
+      STATEMENT_IMPORT_ENABLED: ${STATEMENT_IMPORT_ENABLED:-false}
       MAIL_LIVE_ENABLED: "false"
     volumes: ["private:/data/private", "journal:/data/journal"]
     ports: ["127.0.0.1:8000:8000"]      # put a TLS reverse proxy in front; never expose this port directly
