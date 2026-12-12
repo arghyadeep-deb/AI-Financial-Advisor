@@ -461,6 +461,7 @@ export function InvestmentResults({ inv, snap, sim, start, headline }: { inv: an
   const em = inv.emergency_fund_status;
   const tax = inv.tax_saving_plan || {};
   const lump: any[] = inv.lumpsum_suggestions || [];
+  const gated = inv.allocation_status?.status === "gated" ? String(inv.allocation_status.reason || "") : "";
   return (
     <>
       {headline}
@@ -470,6 +471,7 @@ export function InvestmentResults({ inv, snap, sim, start, headline }: { inv: an
         <Banner kind="info">This older allocation is unavailable under the current scope. Run the analysis again.</Banner>
       ) : (
         <>
+          {gated ? <Banner kind="info">{tidy(gated)}</Banner> : null}
           {splitCard(inv, safe)}
           <SipTable inv={inv} safe={safe} />
           {lump.length ? <Card title="One-time suggestions"><TextList items={lump.map((l) => `${l.instrument}: ${formatINR(l.amount)}. ${l.rationale || ""}`)} /></Card> : null}
@@ -493,7 +495,7 @@ export function InvestmentResults({ inv, snap, sim, start, headline }: { inv: an
             ? <p className="an-muted">Not available. Tax figures need details we do not have yet.</p>
             : <p>Estimated annual tax saved: {formatINR(tax.total_tax_saved_annually)}</p>}
       </Card> : null}
-      {!none && !withheld && inv.key_advice ? <Card title="Key advice"><p>{tidy(inv.key_advice)}</p></Card> : null}
+      {!none && !withheld && !gated && inv.key_advice ? <Card title="Key advice"><p>{tidy(inv.key_advice)}</p></Card> : null}
       {!none && inv.disclaimer ? <p className="an-disclaimer">{tidy(inv.disclaimer)}</p> : null}
     </>
   );

@@ -169,6 +169,12 @@ def constrain_investment_output(result, profile, *, snapshot=None):
         eligibility = ContributionEligibility(None if eligibility.available_paise is None else 0, reason)
     elif not eligibility.eligible:
         result["allocation_status"] = {"status": "unavailable", "reason": eligibility.reason}
+    elif "moderate" in {profile.get("risk_tolerance"), profile.get("chosen_risk_tolerance")}:
+        # Owner decision for the pilot: exact percentages read as investment advice.
+        reason = "No suggested split is shown for the moderate risk level in this pilot."
+        result["allocation_status"] = {"status": "gated", "reason": reason}
+        result.update(portfolio_allocation={}, monthly_sip_plan=[], stock_recommendations=[],
+                      stock_strategy_note="", lumpsum_suggestions=[], key_advice=reason)
     else:
         result["portfolio_allocation"] = {key: value for key, value in allocation.items()
                                            if key in {"cash", "debt", "equity", "gold"}}

@@ -133,3 +133,10 @@ They are not approved promises.
 
 Filling this sheet does not approve anything. The drafts stay drafts until a
 qualified professional reviews them and the owner publishes them.
+
+## Answered on 2026-12-12
+
+See `docs/product/pilot-decisions-2026-12-12.md`. In short: an individual runs it (1.4); support email
+and complaints contact is the owner (2.1 to 2.3, name, email and city still to fill in); Render, Singapore
+(3.1, 3.2); no email or AI provider (4.1, 4.2); 30 days, 30 days, 5 minutes (5.1 to 5.3); email support
+with a 1 to 2 day reply (6.1, 6.4); free and invite-only until March 2027 (9.1). Everything else is open.

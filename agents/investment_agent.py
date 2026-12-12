@@ -325,7 +325,8 @@ def run_investment_agent(profile: dict) -> dict:
     risk_engine      = RiskEngine()
     risk_result      = risk_engine.calculate_risk_score(profile)
     final_risk       = risk_result["final_profile"]
-    enriched_profile = {**profile, "risk_tolerance": final_risk}
+    enriched_profile = {**profile, "risk_tolerance": final_risk,
+                        "chosen_risk_tolerance": profile.get("risk_tolerance")}
 
     # Investment engine
     inv_engine  = InvestmentEngine()

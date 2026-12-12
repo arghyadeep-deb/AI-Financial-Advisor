@@ -22,14 +22,15 @@ That inventory covers a local test setup with fictional data only.
 
 ## 1. Who we are
 
-Operator: `[UNRESOLVED: legal name, entity type and address of the operator]`
+Operator: [YOUR NAME], an individual, [CITY], India.
 Product name: Advisor `[UNRESOLVED: confirm public product name]`
-Contact: `[UNRESOLVED: contact email]`
-Grievance contact: `[UNRESOLVED: name or role, email, postal address, response times]`
+Contact and support: [SUPPORT EMAIL]. We aim to reply within 1 to 2 days.
+Complaints: [YOUR NAME], at [SUPPORT EMAIL]. `[UNRESOLVED: lawyer to confirm whether a postal address and fixed complaint timelines are required]`
 
 ## 2. What this is
 
-Advisor is a free test pilot for personal money planning in India.
+Advisor is a free, invite-only test pilot for personal money planning in India, until March 2027.
+It is an educational tool, not financial advice.
 For now it is for fictional figures only. Please do not enter real financial or
 identity information. `[UNRESOLVED: change this line when real-data use is approved]`
 
@@ -59,13 +60,13 @@ scanned pages or photos.
 ## 4. Where your data is kept
 
 - Main database: your profile, plan, rows, reports, chat and choices.
-  `[UNRESOLVED: hosting provider, country and region]`
+  Hosted on Render, in Singapore. This means your data is stored outside India.
 - Encrypted private file store: your original statement files and your download file.
-  `[UNRESOLVED: same as above]`
+  Same host and region.
 - A separate deletion record: numeric account IDs of deleted accounts and a digest of
   the receipt, kept so a restored backup cannot bring a deleted account back.
   `[UNRESOLVED: how long this record is kept]`
-- Backups: `[UNRESOLVED: whether backups are used, where, how long]`
+- Backups: kept by the host, in the same region, for no longer than 30 days.
 - Logs: `[UNRESOLVED: log location and how long they are kept]`
 - Your browser keeps your colour theme choice, and your Monthly page filter for the
   current tab. Your sign-in token stays in page memory only.
@@ -80,7 +81,7 @@ In the current local setup, nobody outside the application does.
   The AI explains the numbers. It cannot change them.
 - Diagnostic traces: off. If allowed, they carry metadata only, never your figures or
   messages. `[UNRESOLVED: provider and country]`
-- Email: `[UNRESOLVED: email provider, for password reset]`
+- Email: none. Password reset by email is not available; write to [SUPPORT EMAIL].
 - Analytics: `[UNRESOLVED: none, or provider]`
 - Statement file contents are never sent to an AI model or any outside service.
 - Support staff cannot open your files unless you allow one file for a short time.
@@ -91,8 +92,7 @@ In the current local setup, nobody outside the application does.
 
 - Choices: Settings, Your choices. Change them any time.
 - Download your data: Settings, Download your data. We ask for your password again.
-  You get one JSON file. The link works for a short time (`[UNRESOLVED: approved
-  period; the test value is 5 minutes]`).
+  You get one JSON file. The link works for 5 minutes.
 - Delete your account: Settings, Delete account. Password and the word DELETE are
   needed. You get a receipt shown once. Keep it.
 - Fix your data: you can edit your profile and plan yourself.
@@ -103,14 +103,14 @@ In the current local setup, nobody outside the application does.
 
 ## 7. How long we keep data
 
-No period has been approved. These are test values only.
+The owner chose the 30-day and 5-minute periods on 2026-12-12. They have not had legal review.
 
-| Data | Test value | Approved? |
+| Data | Period | Approved by owner? |
 |---|---|---|
 | Account and most records | Until you delete the account | `[UNRESOLVED]` |
-| Uploaded statement file | 30 days, then removed. Confirmed rows stay until deletion. | `[UNRESOLVED]` |
-| Download file | 5 minutes | `[UNRESOLVED]` |
-| Backups | 30 days | `[UNRESOLVED]` |
+| Uploaded statement file | 30 days, then removed. Confirmed rows stay until deletion. | Yes |
+| Download file | 5 minutes | Yes |
+| Backups | No longer than 30 days | Yes |
 | Login-attempt counters | not decided | `[UNRESOLVED]` |
 | Support access records | until account deletion | `[UNRESOLVED]` |
 | Deletion record | not decided | `[UNRESOLVED]` |
@@ -151,6 +151,6 @@ Notice version used in the app today: `v1` (consent records store this label).
 
 ## 12. Open items summary
 
-Operator identity, grievance route, hosting, sub-processors, retention periods,
-backup erasure date, log retention, age rule, correction route, change notice.
+Name, support email and city to fill in; public product name; log and deletion-record retention;
+backup erasure date; age rule; correction route; change notice; legal review.
 See `owner-facts-checklist.md`.

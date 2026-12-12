@@ -1,6 +1,7 @@
 # Pricing and service policy (T1301)
 
-Status: NO PRICING DECIDED. Nothing here is a commitment and no price has been invented.
+Status: free and invite-only until March 2027 (owner, 2026-12-12). No paid price is decided.
+Support is by email from the owner, with a reply in 1 to 2 days.
 
 * The product is a free controlled pilot. `BILLING_MODE=free_pilot` is the only accepted value; paid billing is deferred.
 * No payment is requested or taken; there are no billing-provider credentials or code. `GET /billing/entitlement` reports plan `free_pilot`.

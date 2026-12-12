@@ -92,6 +92,9 @@ class AuthService:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
                                 "You must confirm that you are 18 or older to create an account.")
         email = email.strip().lower()
+        if config.SIGNUP_INVITE_ONLY and email not in config.SIGNUP_ALLOWED_EMAILS:
+            raise HTTPException(status.HTTP_403_FORBIDDEN,
+                                "This pilot is invite-only. Ask the person running it to add your email.")
         validate_new_password(password, email)
         existing = self.db.query(User).filter(func.lower(User.email) == email).first()
         if existing:

@@ -111,7 +111,7 @@ export function Auth({ mode }: { mode: "login" | "signup" }) {
       <div className="au-grid">
         <div className="au-main">
           <h1>{signup ? "Create your account" : "Welcome back"}</h1>
-          <p className="au-sub">{signup ? "Free test pilot. It takes a minute." : "Log in to see your numbers."}</p>
+          <p className="au-sub">{signup ? "Free, invite-only pilot until March 2027. An educational tool, not financial advice." : "Log in to see your numbers."}</p>
           {signup ? <Banner kind="warn" lead="Test pilot: use fictional figures only.">Approved privacy and service terms are not published yet. Do not enter real financial or identity information.</Banner> : null}
           <div className="au-msg" aria-live="polite">{msg ? <Banner kind={msg.kind}>{msg.text}</Banner> : null}</div>
           <form noValidate onSubmit={submit} className="au-form">

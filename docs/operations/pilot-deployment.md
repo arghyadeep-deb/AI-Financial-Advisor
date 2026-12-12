@@ -28,6 +28,9 @@ python deployment/make_pilot_env.py
 docker compose -f docker-compose.pilot.yml --env-file pilot.env up --build
 ```
 
+To limit sign-up to invited people, add `SIGNUP_INVITE_ONLY=true` and `SIGNUP_ALLOWED_EMAILS=a@x.com,b@y.com`
+to `pilot.env`. For Render, see `render-deployment.md`.
+
 Then open `http://localhost:8000/app/`. `pilot.env` holds secrets: it is ignored by git and Docker, and losing it makes stored files unreadable.
 
 ## Run locally (development)

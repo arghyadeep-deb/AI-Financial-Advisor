@@ -6,6 +6,7 @@ signing key.  Development and test modes may use an explicitly generated
 ephemeral key, never a constant shared across installs.
 """
 import os
+import re
 import secrets
 from pathlib import Path
 
@@ -81,10 +82,11 @@ class Config:
     APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
 
     # ── Database ──────────────────────────────────────────────────────────
-    DATABASE_URL = os.getenv(
+    # Hosts hand out postgres:// or postgresql:// addresses; only the psycopg 3 driver is installed.
+    DATABASE_URL = re.sub(r"^postgres(ql)?://", "postgresql+psycopg://", os.getenv(
         "DATABASE_URL",
         f"sqlite:///{(BASE_DIR / 'advisor.db').as_posix()}"
-    )
+    ))
 
     # ── Auth ──────────────────────────────────────────────────────────────
     # SECRET_KEY signs access tokens only.  It is never used to hash passwords.
@@ -111,6 +113,10 @@ class Config:
     AUTH_IP_WINDOW_SECONDS = _int("AUTH_IP_WINDOW_SECONDS", 900)
     AUTH_IP_LOGIN_LIMIT    = _int("AUTH_IP_LOGIN_LIMIT", 100)
     AUTH_IP_SIGNUP_LIMIT   = _int("AUTH_IP_SIGNUP_LIMIT", 30)
+    # Invite-only pilot: when on, only the listed addresses may create an account.
+    SIGNUP_INVITE_ONLY     = os.getenv("SIGNUP_INVITE_ONLY", "false").strip().lower() == "true"
+    SIGNUP_ALLOWED_EMAILS  = frozenset(
+        e.strip().lower() for e in os.getenv("SIGNUP_ALLOWED_EMAILS", "").split(",") if e.strip())
     AUTH_IP_RESET_LIMIT    = _int("AUTH_IP_RESET_LIMIT", 30)
 
     # ── LLM Keys ──────────────────────────────────────────────────────────

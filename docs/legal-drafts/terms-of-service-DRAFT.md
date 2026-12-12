@@ -23,14 +23,15 @@ fictional data only).
 
 ## 1. Parties
 
-Operator: `[UNRESOLVED: legal name, entity type, address]`
-Contact: `[UNRESOLVED: email]`
+Operator: [YOUR NAME], an individual, [CITY], India.
+Contact: [SUPPORT EMAIL]
 "You" means the person who creates an account.
 
 ## 2. The pilot
 
-Advisor is a free test pilot. It may change, stop, or be reset at any time.
-`[UNRESOLVED: pilot dates, whether data is kept after the pilot, notice period]`
+Advisor is a free, invite-only test pilot until March 2027. It is an educational tool, not advice.
+It may change, stop, or be reset at any time.
+`[UNRESOLVED: whether data is kept after the pilot, notice period]`
 Use fictional figures only. Do not enter real financial or identity information.
 `[UNRESOLVED: replace this when real-data use is approved]`
 
@@ -91,12 +92,12 @@ You can stop it. `[UNRESOLVED: whether household sharing is offered in the pilot
 
 ## 10. Price
 
-The pilot is free. `[UNRESOLVED: any future price, refund rule, invoicing entity]`
+The pilot is free until March 2027. `[UNRESOLVED: any future price, refund rule, invoicing entity]`
 No billing exists in the product today.
 
 ## 11. Support
 
-`[UNRESOLVED: channel, hours, languages, first-reply time]`
+Email [SUPPORT EMAIL]. We aim to reply within 1 to 2 days. `[UNRESOLVED: languages]`
 The pilot is provided without a promise of response time unless stated here.
 
 ## 12. Our responsibility
