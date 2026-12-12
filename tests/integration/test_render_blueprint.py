@@ -17,8 +17,9 @@ def test_blueprint_is_free_tier_external_database_and_never_auto_deploys():
     assert "databases" not in blueprint and "disk" not in service      # no Render Postgres, no paid disk
     env = {entry["key"]: entry for entry in service["envVars"]}
     assert env["SIGNUP_INVITE_ONLY"]["value"] == "true"
-    for secret in ("DATABASE_URL", "STORAGE_KEYS_JSON", "SIGNUP_ALLOWED_EMAILS"):
+    for secret in ("DATABASE_URL", "SIGNUP_ALLOWED_EMAILS"):
         assert env[secret] == {"key": secret, "sync": False}
+    assert env["STORAGE_KEY_SEED"].get("generateValue") is True and "STORAGE_KEYS_JSON" not in env
     assert env["DATABASE_SSLMODE"]["value"] == "require"
     assert env["OPERATIONS_IN_PROCESS"]["value"] == "true"
     assert env["PRIVATE_STORAGE_ROOT"]["value"].startswith("/tmp/")
@@ -43,3 +44,32 @@ def test_hosted_database_addresses_use_the_installed_driver(given):
         [sys.executable, "-c", "from backend.core.config import config; print(config.DATABASE_URL)"],
         cwd=ROOT, env={**os.environ, "DATABASE_URL": given}, capture_output=True, text=True, check=True)
     assert printed.stdout.strip().splitlines()[-1] == "postgresql+psycopg://u:p@h:5432/d"
+
+
+def _config_value(name, extra):
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("STORAGE_KEYS_JSON", "STORAGE_KEY_SEED", "FRONTEND_URL", "CORS_ORIGINS", "RENDER_EXTERNAL_URL")}
+    printed = subprocess.run(
+        [sys.executable, "-c", f"from backend.core.config import config; print(config.{name})"],
+        cwd=ROOT, env={**env, **extra}, capture_output=True, text=True, check=True)
+    return printed.stdout.strip().splitlines()[-1]
+
+
+def test_storage_key_is_derived_from_a_generated_seed():
+    import json
+    from cryptography.fernet import Fernet
+    keys = json.loads(_config_value("STORAGE_KEYS_JSON", {"STORAGE_KEY_SEED": "a" * 44}))
+    assert set(keys) == {"k1"}
+    Fernet(keys["k1"].encode())                                    # a valid Fernet key
+    assert keys == json.loads(_config_value("STORAGE_KEYS_JSON", {"STORAGE_KEY_SEED": "a" * 44}))   # stable
+    given = json.dumps({"k1": Fernet.generate_key().decode()})
+    assert json.loads(_config_value("STORAGE_KEYS_JSON", {"STORAGE_KEYS_JSON": given, "STORAGE_KEY_SEED": "x"})) \
+        == json.loads(given)                                       # explicit keys win
+
+
+def test_render_address_is_the_default_origin():
+    url = "https://advisor-pilot.onrender.com"
+    assert _config_value("FRONTEND_URL", {"RENDER_EXTERNAL_URL": url}) == url
+    assert _config_value("CORS_ORIGINS", {"RENDER_EXTERNAL_URL": url}) == str([url])
+    assert _config_value("FRONTEND_URL", {"RENDER_EXTERNAL_URL": url, "FRONTEND_URL": "https://x.example"}) \
+        == "https://x.example"

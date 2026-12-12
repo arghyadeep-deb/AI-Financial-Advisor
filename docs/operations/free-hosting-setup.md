@@ -34,9 +34,11 @@ Keep `STORAGE_KEYS_JSON` safe even though files are temporary: the app will not 
 The transaction pooler (port 6543) also works: the app turns prepared statements off for it automatically.
 Migrations are safest on the session pooler, so prefer it.
 
-### 3. Make your keys
-On your own computer: `python deployment/make_pilot_env.py render.env`. Keep `render.env` private and keep a copy of
-`STORAGE_KEYS_JSON`.
+### 3. Keys
+Nothing to make by hand on Render. `render.yaml` has Render generate `SECRET_KEY` and `STORAGE_KEY_SEED`; the
+storage key `k1` is derived from the seed. Do not change or delete `STORAGE_KEY_SEED` afterwards, or stored files
+become unreadable. (Hosts that take a hand-made key can still use `python deployment/make_pilot_env.py render.env`
+and set `STORAGE_KEYS_JSON`, which wins over the seed.)
 
 ### 4. Put the code on a branch Render can build
 Render builds from GitHub. Decide whether to merge `halo-complete` into `main` or point Render at `halo-complete`.
@@ -47,9 +49,9 @@ This was not merged or deployed.
 2. Confirm it shows one **free** web service and no database.
 3. Enter the values it asks for:
    * `DATABASE_URL`: the Supabase string from step 2.
-   * `STORAGE_KEYS_JSON`: from `render.env`, without the outer single quotes.
    * `SIGNUP_ALLOWED_EMAILS`: invited addresses, separated by commas.
-   * `CORS_ORIGINS` and `FRONTEND_URL`: the service address, for example `https://advisor-pilot.onrender.com`. If you do not know it yet, deploy once, copy the address, then set both and redeploy.
+   * `CORS_ORIGINS` and `FRONTEND_URL` are not needed: they default to `RENDER_EXTERNAL_URL`, which Render sets to the
+     service address. Set them only for a custom domain.
 4. Already set in `render.yaml`: SSL required, 3 database connections, import on (CSV or text, 1 MB, 5,000 rows), 30-day retention, sign-ups close after 31 March 2027, invite-only.
 
 ### 6. Deploy and check

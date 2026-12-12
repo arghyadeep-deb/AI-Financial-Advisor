@@ -16,11 +16,10 @@ services:
       - { key: DATABASE_DISABLE_PREPARED_STATEMENTS, value: "true" }   # harmless on the session pooler; needed on port 6543
       - { key: DATABASE_POOL_SIZE, value: "3" }
       - { key: SECRET_KEY, generateValue: true }
-      - { key: CORS_ORIGINS, sync: false }
-      - { key: FRONTEND_URL, sync: false }
+      # CORS_ORIGINS and FRONTEND_URL default to RENDER_EXTERNAL_URL, which Render sets to the service address.
       - { key: PRIVATE_STORAGE_ROOT, value: /tmp/advisor/private }     # temporary: free plan has no disk
       - { key: SUPPRESSION_JOURNAL, value: /tmp/advisor/journal/suppression.db }
-      - { key: STORAGE_KEYS_JSON, sync: false }
+      - { key: STORAGE_KEY_SEED, generateValue: true }    # storage key k1 is derived from this; do not change it
       - { key: STORAGE_ACTIVE_KEY, value: k1 }
       - { key: OPERATIONS_IN_PROCESS, value: "true" }
       - { key: SIGNUP_INVITE_ONLY, value: "true" }

@@ -17,6 +17,17 @@ load_dotenv()
 # Project root = AI ADVISORY/
 BASE_DIR = Path(__file__).parent.parent.parent
 
+def _storage_keys_json(given, seed):
+    """Keys as given; or, when none are given and a seed is, one Fernet key k1 derived from the seed."""
+    if given.strip() not in ("", "{}") or not seed.strip():
+        return given
+    import base64
+    import hashlib
+    import json
+    key = base64.urlsafe_b64encode(hashlib.sha256(seed.strip().encode()).digest()).decode()
+    return json.dumps({"k1": key})
+
+
 _PLACEHOLDER_SECRETS = {
     "", "changeme", "changeme-in-production", "secret", "password",
     "your-secret-key", "your_secret_key", "replace-me", "replace_me", "test",
@@ -59,7 +70,9 @@ class Config:
     STORAGE_DAILY_BYTES = _int("STORAGE_DAILY_BYTES", 50 * 1024 * 1024)
     SUPPRESSION_JOURNAL = os.getenv("SUPPRESSION_JOURNAL", "")
     PRIVATE_STORAGE_ROOT = os.getenv("PRIVATE_STORAGE_ROOT", "")
-    STORAGE_KEYS_JSON = os.getenv("STORAGE_KEYS_JSON", "{}")
+    # A host that cannot hold a hand-made key (Render's generateValue) may give STORAGE_KEY_SEED instead:
+    # the Fernet key k1 is derived from it. Changing or losing the seed makes stored files unreadable.
+    STORAGE_KEYS_JSON = _storage_keys_json(os.getenv("STORAGE_KEYS_JSON", "{}"), os.getenv("STORAGE_KEY_SEED", ""))
     STORAGE_ACTIVE_KEY = os.getenv("STORAGE_ACTIVE_KEY", "")
     SOURCE_RETENTION_DAYS = _int("SOURCE_RETENTION_DAYS", 30)
     EXPORT_TTL_SECONDS = _int("EXPORT_TTL_SECONDS", 300)
@@ -174,7 +187,8 @@ class Config:
     # ── API ───────────────────────────────────────────────────────────────
     API_HOST = os.getenv("API_HOST", "127.0.0.1")
     API_PORT = _int("API_PORT", 8000)
-    FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:8000")
+    # Render sets RENDER_EXTERNAL_URL to the service's own https address.
+    FRONTEND_URL = os.getenv("FRONTEND_URL") or os.getenv("RENDER_EXTERNAL_URL") or "http://localhost:8000"
     CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", FRONTEND_URL).split(",") if o.strip()]
 
     # ── helpers ───────────────────────────────────────────────────────────
