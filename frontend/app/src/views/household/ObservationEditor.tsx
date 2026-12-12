@@ -15,11 +15,11 @@ export function ObservationEditor({ book, item, ordinal, onSaved }: { book: Book
   const pending = useRef<{ signature: string; key: string } | null>(null);
   const defs: Def[] = [
     { key: "reference", label: "Account / holding reference", initial: item?.reference },
-    { key: "kind", label: "Asset or liability", type: ["asset", "liability"], initial: item?.kind || "asset" },
-    { key: "value_paise", label: "Whole observed value (paise)", type: "number", initial: item?.value_paise },
+    { key: "kind", label: "Asset or liability", type: ["asset", "liability"], names: { asset: "Asset (something you own)", liability: "Liability (something you owe)" }, initial: item?.kind || "asset" },
+    { key: "value_paise", label: "Whole observed value (₹)", type: "money", initial: item?.value_paise },
     { key: "share_percent", label: "Exact ownership percentage", initial: shareText(item) },
     { key: "valued_on", label: "Valuation date", type: "date", initial: item?.valued_on },
-    { key: "liquidity", label: "Liquidity", type: ["unknown", "liquid", "illiquid"], initial: item?.liquidity || "unknown" },
+    { key: "liquidity", label: "Liquidity", type: ["unknown", "liquid", "illiquid"], names: { unknown: "Not sure", liquid: "Easy to turn into cash", illiquid: "Hard to turn into cash" }, initial: item?.liquidity || "unknown" },
     { key: "reason", label: "Reason for inventory change" },
   ];
   return (

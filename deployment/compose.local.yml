@@ -38,6 +38,14 @@ services:
       migrate: {condition: service_completed_successfully}
     command: ["python", "-m", "backend.workers.statements", "--loop"]
     network_mode: none
+  operations:
+    build: {context: .., dockerfile: deployment/Dockerfile.local}
+    environment: *local-environment
+    volumes: ["pilot:/data"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    command: ["sh", "-c", "while true; do python -m backend.workers.operations; python -m backend.workers.notifications; sleep 60; done"]
+    network_mode: none
 volumes:
   pilot: {}
 networks:

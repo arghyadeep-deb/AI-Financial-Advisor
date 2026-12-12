@@ -3,6 +3,16 @@
 .env
 .env.*
 !.env.example
+# Secret files such as pilot.env must never reach the image.
+*.env
+**/*.env
+.worktrees
+.agents
+.claude
+.taste-skill
+**/node_modules
+out
+*.log
 __pycache__
 *.pyc
 *.db

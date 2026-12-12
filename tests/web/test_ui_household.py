@@ -25,7 +25,7 @@ def add_observation(page, reference='synthetic_cash', share='33.3333333333333333
     page.get_by_text('Add asset or liability', exact=True).click()
     form = section(page, 'Add observation')
     form.get_by_label('Account / holding reference', exact=True).fill(reference)
-    form.get_by_label('Whole observed value (paise)').fill('10001')
+    form.get_by_label('Whole observed value (₹)').fill('100.01')
     form.get_by_label('Exact ownership percentage').fill(share)
     form.get_by_label('Valuation date').fill('2026-11-01')
     form.get_by_label('Reason for inventory change').fill('Synthetic observation')
@@ -41,14 +41,14 @@ def test_networth_exact_share_provenance_edit_and_conflict(page, live_url, track
     draft = section(page, 'Add observation')
     draft.get_by_label('Account / holding reference', exact=True).fill('Keep_unsaved_observation')
     personal = section(page, 'Personal net worth — your observations only')
-    expect(personal).to_contain_text('2026-11-01 • source: user_declared')
+    expect(personal).to_contain_text('2026-11-01 • source: entered by you')
     expect(personal).to_contain_text('owned value: ₹33.34')
     expect(personal).to_contain_text('unallocated value: ₹66.67')
     expect(personal).to_contain_text('Planning allocation unavailable')
     page.get_by_text('Edit synthetic_cash', exact=True).click()
     form = section(page, 'Save observation synthetic_cash')
     expect(form.get_by_label('Exact ownership percentage')).to_have_value('33.333333333333333333')
-    form.get_by_label('Whole observed value (paise)').fill('20001')
+    form.get_by_label('Whole observed value (₹)').fill('200.01')
     form.get_by_label('Reason for inventory change').fill('Synthetic correction')
     form.get_by_role('button', name='Save observation synthetic_cash').click()
     expect(page.get_by_text('Personal inventory revision 3', exact=True)).to_be_visible()
@@ -59,11 +59,11 @@ def test_networth_exact_share_provenance_edit_and_conflict(page, live_url, track
     assert page.request.post(live_url + '/networth', headers=headers, data={'data': row['data'], 'expected_revision': 3,
         'reason': 'Concurrent update', 'idempotency_key': 'concurrent-networth'}).status == 200
     form = section(page, 'Save observation synthetic_cash')
-    form.get_by_label('Whole observed value (paise)').fill('77777')
+    form.get_by_label('Whole observed value (₹)').fill('777.77')
     form.get_by_label('Reason for inventory change').fill('Keep draft')
     form.get_by_role('button', name='Save observation synthetic_cash').click()
     expect(form.get_by_role('alert')).to_contain_text('your input is preserved')
-    expect(form.get_by_label('Whole observed value (paise)')).to_have_value('77777')
+    expect(form.get_by_label('Whole observed value (₹)')).to_have_value('777.77')
 
 
 def test_household_invite_accept_account_grants_and_revoke(page, context, live_url, tracker, db_engine, households_enabled):
@@ -174,14 +174,14 @@ def test_policy_unknown_edit_checklists_reminder_opt_in_and_isolation(page, live
         assert db.query(WorkItem).filter_by(kind='notification').count() == 0
     page.get_by_text('Policy synthetic-policy', exact=True).click()
     detail = page.locator('details').filter(has=page.get_by_text('Policy synthetic-policy', exact=True)).first
-    expect(detail.get_by_text('Coverage (paise): unknown • evidence: unknown', exact=True)).to_be_visible()
+    expect(detail.get_by_text('Coverage (₹): unknown • evidence: unknown', exact=True)).to_be_visible()
     expect(detail.get_by_text('Insurer: unknown • evidence: unknown', exact=True)).to_be_visible()
-    detail.get_by_label('Coverage (paise) (blank means unknown)', exact=True).fill('123456')
+    detail.get_by_label('Coverage (₹) (blank means unknown)', exact=True).fill('1234.56')
     detail.get_by_label('Reason for policy change').fill('Synthetic evidenced correction')
     detail.get_by_role('button', name='Save policy').click()
     expect(detail.get_by_role('alert')).to_be_visible()  # facts require evidence
-    expect(detail.get_by_label('Coverage (paise) (blank means unknown)', exact=True)).to_have_value('123456')
-    detail.get_by_label('Coverage (paise) evidence / declaration reference', exact=True).fill('Synthetic declaration section 1')
+    expect(detail.get_by_label('Coverage (₹) (blank means unknown)', exact=True)).to_have_value('1234.56')
+    detail.get_by_label('Coverage (₹) evidence / declaration reference', exact=True).fill('Synthetic declaration section 1')
     detail.get_by_label('Renewal date (blank means unknown)', exact=True).fill('2026-12-01')
     detail.get_by_label('Renewal date evidence / declaration reference', exact=True).fill('Synthetic declaration section 2')
     detail.get_by_label('Nominee checklist complete', exact=True).check()
@@ -190,7 +190,7 @@ def test_policy_unknown_edit_checklists_reminder_opt_in_and_isolation(page, live
     detail.get_by_role('button', name='Save policy').click()
     expect(page.get_by_text('Protection revision 3', exact=True)).to_be_visible()
     page.get_by_text('Policy synthetic-policy', exact=True).click()
-    expect(page.get_by_text('Coverage (paise): ₹1,234.56 • evidence: Synthetic declaration section 1', exact=True)).to_be_visible()
+    expect(page.get_by_text('Coverage (₹): ₹1,234.56 • evidence: Synthetic declaration section 1', exact=True)).to_be_visible()
     expect(page.get_by_label('Nominee checklist complete', exact=True).first).to_be_checked()
     headers = {'Authorization': 'Bearer ' + tracker['token']}
     saved = page.request.get(live_url + '/policies', headers=headers).json()
@@ -216,3 +216,28 @@ def test_household_capability_error_offers_no_creation(page, live_url, household
     expect(page.get_by_text('No household inventory yet', exact=True)).to_have_count(0)
     assert page.get_by_role('button', name='Start a test inventory', exact=True).count() == 0
     assert page.get_by_role('button', name='Create household', exact=True).count() == 0
+
+
+def test_protection_amount_must_be_rupees(page, live_url, households_enabled):
+    """A bad amount is explained in place and nothing is sent."""
+    signup(page, live_url)
+    page.goto(f'{live_url}/app/#/protection')
+    page.get_by_role('button', name='Start a test inventory').click()
+    page.get_by_text('Add insurance policy', exact=True).click()
+    form = page.locator('main form').last
+    form.get_by_label('Policy reference', exact=True).fill('synthetic-policy')
+    form.get_by_label('Premium (\u20b9) (blank means unknown)', exact=True).fill('12.345')
+    form.get_by_role('button', name='Add policy', exact=True).click()
+    expect(form.get_by_role('alert')).to_contain_text('up to two decimal places')
+    expect(page.get_by_text('Protection revision 1', exact=True)).to_be_visible()
+
+
+@pytest.mark.parametrize('width', [320, 1280])
+def test_settings_section_links_stay_on_settings(page, live_url, width):
+    page.set_viewport_size({'width': width, 'height': 800})
+    signup(page, live_url)
+    page.goto(f'{live_url}/app/#/settings')
+    page.get_by_role('link', name='Privacy and notices', exact=True).click()
+    expect(page.locator('#set-privacy')).to_be_focused()
+    expect(page.locator('#set-privacy')).to_be_in_viewport()
+    assert page.url.endswith('#/settings')

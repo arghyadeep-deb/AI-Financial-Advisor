@@ -15,7 +15,9 @@ below is checked statically by `tests/integration/test_w5_local_ops.py`
 | `app` | same image; `uvicorn ... --host 0.0.0.0 --port 8000 --no-proxy-headers` (all container interfaces, which are internal to the container) | network `local` (`internal: true`: no outbound route) | `pilot:/data` | host port `127.0.0.1:8000` only |
 | `worker` | same image; `python -m backend.workers.statements --loop` | `network_mode: none` | `pilot:/data` | nothing |
 
-- `app` and `worker` start only after `migrate` exits successfully.
+| `operations` | same image; a 60-second loop of `backend.workers.operations` and `backend.workers.notifications` | `network_mode: none` | `pilot:/data` | nothing |
+
+- `app`, `worker` and `operations` start only after `migrate` exits successfully.
 - One named volume `pilot` holds `/data/advisor.db`, `/data/private` (encrypted
   source and export objects) and `/data/journal/suppression.db`. The suppression
   journal shares a volume with the database in this local layout; a restore drill
@@ -35,6 +37,7 @@ below is checked statically by `tests/integration/test_w5_local_ops.py`
 |---|---|---|---|---|
 | `db` | `postgres:16` | default project network | `dbdata` | none (no `ports`) |
 | `migrate` | root `Dockerfile`; upgrade then exit | default project network | none | none |
+| `operations` | root `Dockerfile`; 60-second loop of the operations and notification workers | default project network | `private`, `journal` | none |
 | `app` | root `Dockerfile` (includes built web UI); `APP_ENV=production` | default project network | `private`, `journal` | host `127.0.0.1:8000` only |
 
 - Production-like config checks apply (strong `SECRET_KEY`, exact CORS origin,

@@ -36,12 +36,23 @@ function AppearanceCard() {
   );
 }
 
+const JUMPS: [string, string][] = [["set-look", "Appearance"], ["set-security", "Sign-in and security"], ["set-privacy", "Privacy and notices"], ["set-help", "Help and data"]];
+
+/** The hash holds the route, so a section jump scrolls and moves focus without changing it. */
+function jump(id: string) {
+  const heading = document.getElementById(id);
+  if (!heading) return;
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+  heading.scrollIntoView({ block: "start" });
+}
+
 export function Settings() {
   return (
     <>
       <PageHeader title="Settings" subtitle="Your sign-ins, password, privacy choices and notifications." />
       <nav className="set-jump" aria-label="Settings sections">
-        <a href="#set-look">Appearance</a><a href="#set-security">Sign-in and security</a><a href="#set-privacy">Privacy and notices</a><a href="#set-help">Help and data</a>
+        {JUMPS.map(([id, label]) => <a key={id} href="#/settings" onClick={(e) => { e.preventDefault(); jump(id); }}>{label}</a>)}
       </nav>
       <section className="set-group" aria-labelledby="set-look"><h2 id="set-look" className="set-group-h">Appearance</h2><div className="set-grid"><AppearanceCard /></div></section>
       <section className="set-group" aria-labelledby="set-security"><h2 id="set-security" className="set-group-h">Sign-in and security</h2>

@@ -218,8 +218,8 @@ def test_compose_publishes_only_loopback_and_no_proxy_trust_or_privilege(name):
 def test_local_compose_topology_matches_the_documented_one():
     document = load_compose('deployment/compose.local.yml')
     services = document['services']
-    assert set(services) == {'migrate', 'app', 'worker'}
-    assert services['migrate']['network_mode'] == 'none' and services['worker']['network_mode'] == 'none'
+    assert set(services) == {'migrate', 'app', 'worker', 'operations'}
+    assert services['migrate']['network_mode'] == 'none' and services['worker']['network_mode'] == 'none' == services['operations']['network_mode']
     assert services['app']['ports'] == ['127.0.0.1:8000:8000'] and services['app']['networks'] == ['local']
     assert document['networks']['local'] == {'internal': True}
     assert set(document['volumes']) == {'pilot'}
@@ -227,7 +227,7 @@ def test_local_compose_topology_matches_the_documented_one():
     assert environment['MODEL_DAILY_COST_PAISE'] == '0' and environment['GLOBAL_MODEL_DAILY_COST_PAISE'] == '0'
     assert environment['MODEL_DAILY_TOKEN_LIMIT'] == '0' and environment['MAIL_LIVE_ENABLED'] == 'false'
     pilot = load_compose('docker-compose.pilot.yml')
-    assert set(pilot['services']) == {'db', 'migrate', 'app'} and 'ports' not in pilot['services']['db']
+    assert set(pilot['services']) == {'db', 'migrate', 'app', 'operations'} and 'ports' not in pilot['services']['db']
     assert set(pilot['volumes']) == {'dbdata', 'private', 'journal'}
 
 

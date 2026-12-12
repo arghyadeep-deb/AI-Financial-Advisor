@@ -21,6 +21,15 @@ Status: DRAFT. Tested locally on 2026-11-08 with throwaway values on one machine
 | Independent security review, load test, incident owner, privacy notice wording | NOT done |
 | Backup retention for deleted users (the UI tells users the period is not yet approved) | owner decision D03 |
 
+## Run the pilot stack on one machine
+
+```
+python deployment/make_pilot_env.py
+docker compose -f docker-compose.pilot.yml --env-file pilot.env up --build
+```
+
+Then open `http://localhost:8000/app/`. `pilot.env` holds secrets: it is ignored by git and Docker, and losing it makes stored files unreadable.
+
 ## Run locally (development)
 
 `uvicorn backend.main:app --no-proxy-headers` then open `http://127.0.0.1:8000/app/`. For the sandboxes set `SYNTHETIC_STATEMENTS_ENABLED=true` in a non-production `APP_ENV`.

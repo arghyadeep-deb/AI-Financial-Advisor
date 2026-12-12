@@ -1,16 +1,17 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { ApiResult } from "../../lib";
 import { Banner, Button, Card, Checkbox, Field, Select, TextInput } from "../../ui";
-import { failureBanner, isUnavailable } from "./common";
+import { badAmount, failureBanner, isUnavailable, paiseToRupees, rupeesToPaise } from "./common";
 
-export type FieldType = "text" | "number" | "checkbox" | "date" | "password" | string[];
-export type Def = { key: string; label: string; type?: FieldType; initial?: unknown; hint?: string };
+export type FieldType = "text" | "number" | "money" | "checkbox" | "date" | "password" | string[];
+export type Def = { key: string; label: string; type?: FieldType; initial?: unknown; hint?: string; names?: Record<string, string> };
 export type Values = Record<string, any>;
 export type Control = { set: (key: string, value: unknown) => void };
 
 function initialOf(d: Def): unknown {
   if (d.type === "checkbox") return !!d.initial;
   if (Array.isArray(d.type)) return d.initial === undefined || d.initial === null || d.initial === "" ? d.type[0] : d.initial;
+  if (d.type === "money") return paiseToRupees(d.initial);
   return d.initial === undefined || d.initial === null ? "" : d.initial;
 }
 
@@ -33,6 +34,11 @@ export function ActionCard({ title, defs, submitLabel, onSubmit, onSuccess, lead
       const v = values[d.key];
       if (d.type === "checkbox") out[d.key] = !!v;
       else if (d.type === "number") out[d.key] = v === "" ? null : Number(v);
+      else if (d.type === "money") {
+        const text = String(v ?? "").trim();
+        out[d.key] = text === "" ? null : rupeesToPaise(text);
+        if (text !== "" && out[d.key] === null) { setMsg(<Banner kind="bad">{d.label + ": " + badAmount}</Banner>); return; }
+      }
       else out[d.key] = String(v ?? "").trim();
     }
     setBusy(true);
@@ -56,8 +62,8 @@ export function ActionCard({ title, defs, submitLabel, onSubmit, onSuccess, lead
           return (
             <Field key={d.key} label={d.label} hint={d.hint}>
               {Array.isArray(d.type)
-                ? <Select options={d.type.map((o) => ({ value: o, label: o }))} value={String(values[d.key])} onChange={(e) => set(d.key, e.target.value)} />
-                : <TextInput type={d.type ?? "text"} {...(d.type === "number" ? { step: 1, min: 0 } : {})} value={String(values[d.key] ?? "")} onChange={(e) => set(d.key, e.target.value)} />}
+                ? <Select options={d.type.map((o) => ({ value: o, label: d.names?.[o] ?? o }))} value={String(values[d.key])} onChange={(e) => set(d.key, e.target.value)} />
+                : <TextInput type={d.type === "money" ? "text" : d.type ?? "text"} {...(d.type === "money" ? { inputMode: "decimal" as const } : {})} {...(d.type === "number" ? { step: 1, min: 0 } : {})} value={String(values[d.key] ?? "")} onChange={(e) => set(d.key, e.target.value)} />}
             </Field>
           );
         })}

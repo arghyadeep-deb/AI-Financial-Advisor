@@ -87,6 +87,6 @@
   .dash-fig { font-size: calc(40px * var(--fit, 1)); }
   .dash-lead .ui-card-body, .dash-next .ui-card-body, .dash-health .ui-card-body { padding: var(--s-4); }
   .dash-steps { grid-template-columns: minmax(0, 1fr); gap: var(--s-2); margin-top: var(--s-3); }
-  .dash-steps > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px var(--s-3); padding: var(--s-2) var(--s-3); }
-  .dash-steps dd.dash-sub { flex: 1 1 100%; margin-top: 0; }
+  .dash-steps > div { padding: var(--s-2) var(--s-3); }
+  .dash-steps dd.dash-sub { margin-top: 0; }
 }

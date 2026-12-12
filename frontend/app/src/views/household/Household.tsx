@@ -142,7 +142,7 @@ export function HouseholdBody() {
         <ActionCard title="Save account permissions"
           defs={[
             { key: "member_id", label: "Recipient user ID", type: "number" },
-            { key: "view", label: "Inventory", type: ["networth", "protection"] },
+            { key: "view", label: "Inventory", type: ["networth", "protection"], names: { networth: "Net worth", protection: "Insurance policies" } },
             { key: "resource", label: "Account / holding reference to share" },
             ...["summaries", "transactions", "documents", "exports"].map((p): Def => ({ key: p, label: "Allow " + p, type: "checkbox" })),
             { key: "granted", label: "Grant enabled (uncheck to revoke)", type: "checkbox", initial: true },

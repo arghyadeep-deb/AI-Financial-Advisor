@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api } from "../../lib";
 import { Banner, Button, Checkbox, EmptyState, Field, Icon, Select, SkeletonRows, TextInput } from "../../ui";
-import { failureBanner, isUnavailable, newKey, paiseText } from "../household/common";
+import { badAmount, failureBanner, isUnavailable, newKey, paiseText, paiseToRupees, rupeesToPaise } from "../household/common";
+import { formatDate } from "../../format";
 
 type Policy = Record<string, any>;
 type Book = { revision: number; created_at?: string; data: { policies: Policy[] } };
 
-const FACTS: [string, string, "text" | "number" | "date" | string[]][] = [
+const FACTS: [string, string, "text" | "money" | "date" | string[]][] = [
   ["policy_type", "Policy type", ["unknown", "life", "health", "property", "other"]],
-  ["insurer", "Insurer", "text"], ["coverage_paise", "Coverage (paise)", "number"], ["premium_paise", "Premium (paise)", "number"],
+  ["insurer", "Insurer", "text"], ["coverage_paise", "Coverage (₹)", "money"], ["premium_paise", "Premium (₹)", "money"],
   ["renewal_date", "Renewal date", "date"], ["exclusions", "Exclusions", "text"], ["waiting_period", "Waiting period", "text"], ["dependent_coverage", "Dependent coverage", "text"],
 ];
+const TYPE_NAMES: Record<string, string> = { unknown: "Not sure", life: "Life", health: "Health", property: "Property", other: "Other" };
 const CHECKS: [string, string][] = [
   ["nominee_check_complete", "Nominee checklist complete"], ["emergency_location_check_complete", "Emergency document location checklist complete"],
   ["reminder_opt_in", "Opt in to in-app renewal reminder"], ["archived", "Archived"],
@@ -21,7 +23,7 @@ function PolicyEditor({ book, item, index, onSaved }: { book: Book; item?: Polic
   const base = useRef(book);
   const pending = useRef<{ signature: string; key: string } | null>(null);
   const [reference, setReference] = useState<string>(item?.reference ?? "");
-  const [facts, setFacts] = useState<Record<string, string>>(() => Object.fromEntries(FACTS.map(([k]) => [k, String(item?.[k] ?? (k === "policy_type" ? "unknown" : ""))])));
+  const [facts, setFacts] = useState<Record<string, string>>(() => Object.fromEntries(FACTS.map(([k, , type]) => [k, type === "money" ? paiseToRupees(item?.[k]) : String(item?.[k] ?? (k === "policy_type" ? "unknown" : ""))])));
   const [evidence, setEvidence] = useState<Record<string, string>>(() => Object.fromEntries(FACTS.map(([k]) => [k, String(item?.evidence?.[k] ?? "")])));
   const [flags, setFlags] = useState<Record<string, boolean>>(() => Object.fromEntries(CHECKS.map(([k]) => [k, !!item?.[k]])));
   const [reason, setReason] = useState("");
@@ -32,9 +34,10 @@ function PolicyEditor({ book, item, index, onSaved }: { book: Book; item?: Polic
     e.preventDefault();
     setMsg(null);
     const policy: Policy = { reference: reference.trim(), source: "user_declared", evidence: {} };
-    for (const [key, , type] of FACTS) {
+    for (const [key, label, type] of FACTS) {
       const value = facts[key].trim();
-      policy[key] = value === "" ? null : type === "number" ? Number(value) : value;
+      policy[key] = value === "" ? null : type === "money" ? rupeesToPaise(value) : value;
+      if (value !== "" && policy[key] === null) { setMsg(<Banner kind="bad">{label + ": " + badAmount}</Banner>); return; }
       if (evidence[key].trim()) policy.evidence[key] = evidence[key].trim();
     }
     for (const [key] of CHECKS) policy[key] = flags[key];
@@ -56,8 +59,8 @@ function PolicyEditor({ book, item, index, onSaved }: { book: Book; item?: Polic
         <div className="pr-pair" key={key}>
           <Field label={label + " (blank means unknown)"}>
             {Array.isArray(type)
-              ? <Select options={type.map((o) => ({ value: o, label: o }))} value={facts[key]} onChange={(e) => setFacts({ ...facts, [key]: e.target.value })} />
-              : <TextInput type={type} {...(type === "number" ? { step: 1, min: 0 } : {})} value={facts[key]} onChange={(e) => setFacts({ ...facts, [key]: e.target.value })} />}
+              ? <Select options={type.map((o) => ({ value: o, label: TYPE_NAMES[o] ?? o }))} value={facts[key]} onChange={(e) => setFacts({ ...facts, [key]: e.target.value })} />
+              : <TextInput type={type === "money" ? "text" : type} {...(type === "money" ? { inputMode: "decimal" as const } : {})} value={facts[key]} onChange={(e) => setFacts({ ...facts, [key]: e.target.value })} />}
           </Field>
           <Field label={label + " evidence / declaration reference"}><TextInput value={evidence[key]} onChange={(e) => setEvidence({ ...evidence, [key]: e.target.value })} /></Field>
         </div>
@@ -73,11 +76,11 @@ function PolicyEditor({ book, item, index, onSaved }: { book: Book; item?: Polic
 function PolicyFacts({ item, book }: { item: Policy; book: Book }) {
   return (
     <div className="pr-facts">
-      <p>{"Source: " + item.source + " • personal inventory • recorded date: " + (book.created_at ?? "unknown")}</p>
+      <p>{"Source: " + (item.source === "user_declared" ? "entered by you" : item.source) + " • personal inventory • recorded date: " + (book.created_at ? formatDate(book.created_at) : "unknown")}</p>
       {FACTS.map(([key, label]) => (
         <p key={key}>{label + ": " + (key.endsWith("_paise") ? paiseText(item[key]) : item[key] ?? "unknown") + " • evidence: " + (item.evidence?.[key] ?? "unknown")}</p>
       ))}
-      {CHECKS.map(([key, label]) => <p key={key}>{label + ": " + item[key]}</p>)}
+      {CHECKS.map(([key, label]) => <p key={key}>{label + ": " + (item[key] ? "Yes" : "No")}</p>)}
     </div>
   );
 }
