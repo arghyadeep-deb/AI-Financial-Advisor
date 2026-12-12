@@ -1,0 +1,32 @@
+name: keep-awake
+# Calls /health/db on the deployed app every 3 days so the free Supabase project is not paused for inactivity.
+# Set the app address as a repository variable named APP_URL (Settings > Secrets and variables > Actions > Variables),
+# for example https://advisor-pilot.onrender.com . Until it is set, the job skips cleanly.
+# GitHub turns off scheduled workflows after 60 days without repository activity; re-enable it in the Actions tab.
+on:
+  schedule:
+    - cron: "17 6 */3 * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    env:
+      APP_URL: ${{ vars.APP_URL }}
+    steps:
+      - name: Check the app and database
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "APP_URL is not set yet; skipping."
+            exit 0
+          fi
+          url="${APP_URL%/}/health/db"
+          # The free Render service may be asleep (about 1 minute to wake), so allow several slow tries.
+          for i in 1 2 3 4 5; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 120 "$url" || echo 000)
+            echo "try $i: HTTP $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 30
+          done
+          echo "The app or database did not answer. If Supabase shows a paused project, restore it." >&2
+          exit 1
