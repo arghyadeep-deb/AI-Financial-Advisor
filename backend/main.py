@@ -65,7 +65,17 @@ async def lifespan(app: FastAPI):
     from backend.core.database import init_db
     state = init_db()
     log.info("database ready (schema %s)", (state or {}).get("current") or (state or {}).get("after", {}).get("current"))
-    yield
+    task = None
+    if config.OPERATIONS_IN_PROCESS:
+        import asyncio
+        from backend.core import background
+        task = asyncio.create_task(background.run_forever())
+        log.info("operations run inside the web process every %s seconds", config.OPERATIONS_TICK_SECONDS)
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
 
 
 def docs_urls(production_like: bool) -> dict:

@@ -16,6 +16,19 @@ from sqlalchemy.orm import sessionmaker
 from backend.core.config import config
 
 
+def pg_connect_args(url: str) -> dict:
+    """SSL and pooler options for an external Postgres. Empty for SQLite and for a plain local Postgres."""
+    from sqlalchemy.engine import make_url
+    parsed = make_url(url)
+    args: dict = {}
+    if config.DATABASE_SSLMODE:
+        args["sslmode"] = config.DATABASE_SSLMODE
+    # A transaction pooler (Supabase port 6543) cannot keep prepared statements between queries.
+    if config.DATABASE_DISABLE_PREPARED_STATEMENTS or parsed.port == 6543:
+        args["prepare_threshold"] = None
+    return args
+
+
 def create_db_engine(url: Optional[str] = None) -> Engine:
     url = url or config.DATABASE_URL
     if url.startswith("sqlite"):
@@ -27,7 +40,8 @@ def create_db_engine(url: Optional[str] = None) -> Engine:
             cur.execute("PRAGMA foreign_keys=ON")
             cur.close()
         return eng
-    return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=5)
+    return create_engine(url, pool_pre_ping=True, pool_size=config.DATABASE_POOL_SIZE, max_overflow=config.DATABASE_POOL_SIZE,
+                         pool_recycle=300, connect_args=pg_connect_args(url))
 
 
 engine = create_db_engine()

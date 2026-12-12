@@ -91,6 +91,18 @@ class Config:
         f"sqlite:///{(BASE_DIR / 'advisor.db').as_posix()}"
     ))
 
+    # External Postgres (for example Supabase). All optional; see docs/operations/free-hosting-setup.md.
+    # DATABASE_SSLMODE: "require" for hosted databases. Empty keeps the driver default (local Docker Postgres).
+    # DATABASE_DISABLE_PREPARED_STATEMENTS: "true" for a transaction pooler (Supabase port 6543), which has no prepared statements.
+    DATABASE_SSLMODE = os.getenv("DATABASE_SSLMODE", "").strip().lower()
+    DATABASE_DISABLE_PREPARED_STATEMENTS = os.getenv("DATABASE_DISABLE_PREPARED_STATEMENTS", "").strip().lower() == "true"
+    DATABASE_POOL_SIZE = _int("DATABASE_POOL_SIZE", 5)
+
+    # Run retention, export expiry, deletions and notices inside the web process (no separate worker).
+    # Docker compose keeps its own "operations" service and leaves this off.
+    OPERATIONS_IN_PROCESS = os.getenv("OPERATIONS_IN_PROCESS", "false").strip().lower() == "true"
+    OPERATIONS_TICK_SECONDS = _int("OPERATIONS_TICK_SECONDS", 60)
+
     # ── Auth ──────────────────────────────────────────────────────────────
     # SECRET_KEY signs access tokens only.  It is never used to hash passwords.
     SECRET_KEY        = os.getenv("SECRET_KEY", "")
@@ -210,6 +222,12 @@ class Config:
             raise ConfigError("Invalid per-IP auth throttle bounds")
         if self.BILLING_MODE != "free_pilot":
             raise ConfigError("Only BILLING_MODE=free_pilot is supported; paid billing is deferred")
+        if self.DATABASE_SSLMODE not in ("", "disable", "allow", "prefer", "require", "verify-ca", "verify-full"):
+            raise ConfigError("DATABASE_SSLMODE is not a valid libpq sslmode")
+        if not 1 <= self.DATABASE_POOL_SIZE <= 50 or not 5 <= self.OPERATIONS_TICK_SECONDS <= 3600:
+            raise ConfigError("Invalid database pool size or operations tick")
+        if self.OPERATIONS_IN_PROCESS and not self.SUPPRESSION_JOURNAL:
+            raise ConfigError("OPERATIONS_IN_PROCESS needs SUPPRESSION_JOURNAL")
         if self.PILOT_SIGNUP_CLOSES_AFTER:
             try:
                 self.pilot_signup_close_date

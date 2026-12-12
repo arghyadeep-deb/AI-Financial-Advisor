@@ -1,29 +1,28 @@
-# Render Blueprint for the free pilot. Nothing here has been deployed or validated by Render.
-# Read docs/operations/render-deployment.md before using it.
+# Render Blueprint for the free pilot: free web service plus an external Supabase Postgres.
+# Nothing here has been deployed or validated by Render. Read docs/operations/free-hosting-setup.md first.
 services:
   - type: web
     name: advisor-pilot
     runtime: docker
-    region: singapore          # Render has no region in India
-    plan: 0.5c-512mb           # paid, so it does not sleep
+    region: singapore          # keep the Supabase project in the same region
+    plan: free                 # sleeps after 15 minutes idle; no disk, no worker
     autoDeployTrigger: 'off'
     dockerCommand: sh deployment/render_start.sh
     healthCheckPath: /health
-    disk:
-      name: advisor-data
-      mountPath: /data
-      sizeGB: 1
     envVars:
       - { key: APP_ENV, value: production }
-      - key: DATABASE_URL
-        fromDatabase: { name: advisor-pilot-db, property: connectionString }
+      - { key: DATABASE_URL, sync: false }              # Supabase connection string (session pooler)
+      - { key: DATABASE_SSLMODE, value: require }
+      - { key: DATABASE_DISABLE_PREPARED_STATEMENTS, value: "true" }   # harmless on the session pooler; needed on port 6543
+      - { key: DATABASE_POOL_SIZE, value: "3" }
       - { key: SECRET_KEY, generateValue: true }
       - { key: CORS_ORIGINS, sync: false }
       - { key: FRONTEND_URL, sync: false }
-      - { key: PRIVATE_STORAGE_ROOT, value: /data/private }
-      - { key: SUPPRESSION_JOURNAL, value: /data/journal/suppression.db }
+      - { key: PRIVATE_STORAGE_ROOT, value: /tmp/advisor/private }     # temporary: free plan has no disk
+      - { key: SUPPRESSION_JOURNAL, value: /tmp/advisor/journal/suppression.db }
       - { key: STORAGE_KEYS_JSON, sync: false }
       - { key: STORAGE_ACTIVE_KEY, value: k1 }
+      - { key: OPERATIONS_IN_PROCESS, value: "true" }
       - { key: SIGNUP_INVITE_ONLY, value: "true" }
       - { key: SIGNUP_ALLOWED_EMAILS, sync: false }
       - { key: PILOT_SIGNUP_CLOSES_AFTER, value: "2027-03-31" }   # new sign-ups close after this date
@@ -35,9 +34,3 @@ services:
       - { key: SOURCE_RETENTION_DAYS, value: "30" }
       - { key: BACKUP_RETENTION_DAYS, value: "30" }
       - { key: EXPORT_TTL_SECONDS, value: "300" }
-databases:
-  - name: advisor-pilot-db
-    region: singapore
-    plan: 0.1c-256mb
-    postgresMajorVersion: '16'
-    ipAllowList: []            # private network only

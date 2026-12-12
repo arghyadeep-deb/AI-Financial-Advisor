@@ -10,17 +10,26 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_blueprint_is_paid_invite_only_and_never_auto_deploys():
+def test_blueprint_is_free_tier_external_database_and_never_auto_deploys():
     blueprint = yaml.safe_load((ROOT / "render.yaml").read_text(encoding="utf-8"))
     service, = blueprint["services"]
+    assert service["type"] == "web" and service["plan"] == "free" and service["autoDeployTrigger"] == "off"
+    assert "databases" not in blueprint and "disk" not in service      # no Render Postgres, no paid disk
     env = {entry["key"]: entry for entry in service["envVars"]}
-    assert service["plan"] != "free" and service["autoDeployTrigger"] == "off"
     assert env["SIGNUP_INVITE_ONLY"]["value"] == "true"
-    for secret in ("STORAGE_KEYS_JSON", "SIGNUP_ALLOWED_EMAILS"):
+    for secret in ("DATABASE_URL", "STORAGE_KEYS_JSON", "SIGNUP_ALLOWED_EMAILS"):
         assert env[secret] == {"key": secret, "sync": False}
-    assert env["PRIVATE_STORAGE_ROOT"]["value"].startswith(service["disk"]["mountPath"])
-    assert env["SUPPRESSION_JOURNAL"]["value"].startswith(service["disk"]["mountPath"])
+    assert env["DATABASE_SSLMODE"]["value"] == "require"
+    assert env["OPERATIONS_IN_PROCESS"]["value"] == "true"
+    assert env["PRIVATE_STORAGE_ROOT"]["value"].startswith("/tmp/")
+    assert env["SUPPRESSION_JOURNAL"]["value"].startswith("/tmp/")
+    assert env["SOURCE_RETENTION_DAYS"]["value"] == "30"
     assert (ROOT / service["dockerCommand"].split()[-1]).is_file()
+
+
+def test_start_script_runs_no_background_worker():
+    script = (ROOT / "deployment" / "render_start.sh").read_text(encoding="utf-8")
+    assert "workers.operations" not in script and "&" not in script.replace("&&", "")
 
 
 def test_start_script_has_unix_line_endings():

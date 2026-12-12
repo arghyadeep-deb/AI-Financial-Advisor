@@ -38,7 +38,10 @@ def _alembic_cfg(url: str) -> AlembicConfig:
 
 
 def _engine(url: str):
-    return create_engine(url, poolclass=pool.NullPool)
+    if url.startswith("sqlite"):
+        return create_engine(url, poolclass=pool.NullPool)
+    from backend.core.database import pg_connect_args
+    return create_engine(url, poolclass=pool.NullPool, connect_args=pg_connect_args(url))
 
 
 def current_state(url: str) -> Dict[str, Any]:

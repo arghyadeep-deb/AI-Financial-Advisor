@@ -60,7 +60,7 @@ scanned pages or photos.
 ## 4. Where your data is kept
 
 - Main database: your profile, plan, rows, reports, chat and choices.
-  Hosted on Render, in Singapore. This means your data is stored outside India.
+  Hosted on Render, in Singapore. `[UNRESOLVED: update for Supabase database host and free plan, see docs/LAUNCH-CHECKLIST.md]` This means your data is stored outside India.
 - Encrypted private file store: your original statement files and your download file.
   Same host and region.
 - A separate deletion record: numeric account IDs of deleted accounts and a digest of

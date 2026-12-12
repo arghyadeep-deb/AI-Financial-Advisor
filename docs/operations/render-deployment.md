@@ -1,4 +1,6 @@
-# Running the pilot on Render
+# Running the pilot on Render (paid setup, superseded)
+
+**The pilot now uses the free setup in `free-hosting-setup.md` (Render free web service and Supabase).** This page describes the earlier paid layout, which `render.yaml` no longer matches. Kept for reference.
 
 Status: **written, not deployed.** Render has not validated `render.yaml`. The start script was run once
 on a Windows laptop with SQLite; it migrated, ran the worker and served `/health` and `/app/`.

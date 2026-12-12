@@ -22,7 +22,8 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     connectable = cfg.attributes.get("connection")
     if connectable is None:
-        connectable = create_engine(_url(), poolclass=pool.NullPool)
+        from backend.core.migrations_runner import _engine
+        connectable = _engine(_url())
         with connectable.connect() as connection:
             _run(connection)
     else:
