@@ -63,7 +63,7 @@ def event_deadline(db, owner, category, event_key, default_deadline):
         from backend.finance.ledger import lock_owner as _lock
         from backend.core.config import config
         from datetime import datetime as _dt, time as _t
-        if not config.SYNTHETIC_HOUSEHOLDS_ENABLED or config.is_production_like:
+        if not config.households_active:
             return None
         _lock(db, owner, bump=False)
         _, identity, ordinal = event_key.split(':')

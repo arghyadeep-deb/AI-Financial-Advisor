@@ -51,6 +51,10 @@ class Config:
     TAX_SANDBOX_ENABLED = os.getenv("TAX_SANDBOX_ENABLED", "false").strip().lower() == "true"
     SYNTHETIC_MANUAL_CASH_ENABLED = os.getenv('SYNTHETIC_MANUAL_CASH_ENABLED', 'false').lower() == 'true'
     SYNTHETIC_HOUSEHOLDS_ENABLED = os.getenv('SYNTHETIC_HOUSEHOLDS_ENABLED', 'false').lower() == 'true'
+    # Owner testing switch for the invite-only pilot: turns on Household, Protection and named stock ideas
+    # in production. It only takes effect while sign-up is invite-only with a non-empty invite list, so
+    # opening sign-up to the public switches these features off again. See docs/pilot/before-public-launch.md.
+    PILOT_PREVIEW_FEATURES = os.getenv('PILOT_PREVIEW_FEATURES', 'false').strip().lower() == 'true'
 
     MAIL_PROVIDER = os.getenv('MAIL_PROVIDER', 'fake')
     MAIL_LIVE_ENABLED = os.getenv('MAIL_LIVE_ENABLED', 'false').lower() == 'true'
@@ -201,6 +205,16 @@ class Config:
     def pilot_signup_close_date(self):
         from datetime import date
         return date.fromisoformat(self.PILOT_SIGNUP_CLOSES_AFTER) if self.PILOT_SIGNUP_CLOSES_AFTER else None
+
+    @property
+    def pilot_preview_active(self) -> bool:
+        """True only while the owner's testing switch is on and sign-up is limited to an invite list."""
+        return bool(self.PILOT_PREVIEW_FEATURES and self.SIGNUP_INVITE_ONLY and self.SIGNUP_ALLOWED_EMAILS)
+
+    @property
+    def households_active(self) -> bool:
+        """Household and Protection: the synthetic sandbox outside production, or the invite-only pilot preview."""
+        return bool((self.SYNTHETIC_HOUSEHOLDS_ENABLED and not self.is_production_like) or self.pilot_preview_active)
 
     @property
     def is_production_like(self) -> bool:

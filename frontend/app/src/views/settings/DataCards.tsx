@@ -92,7 +92,7 @@ export function DeleteCard() {
     <Card title="Delete your account">
       <form className="set-form" onSubmit={submit} noValidate>
         <Banner kind="warn" lead="This cannot be undone.">
-          Your account and the data we hold are removed and you are signed out everywhere. Copies in backups may remain until their retention period ends; that period is not yet approved, so we cannot give a date.
+          Your account and the data we hold are removed from the live system and you are signed out everywhere. There are no automatic backups, so no backup copy stays behind. A legal hold can delay deletion.
         </Banner>
         <div aria-live="polite">{note}</div>
         <Field label="Your password" id="del_pw"><TextInput type="password" autoComplete="current-password" maxLength={128} value={pw} onChange={(e) => setPw(e.target.value)} /></Field>

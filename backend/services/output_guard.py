@@ -45,7 +45,11 @@ _NAMED = re.compile(
 
 
 def named_products_enabled() -> bool:
+    """Public release gate (always closed today), or the owner's invite-only pilot preview."""
+    from backend.core.config import config
     from backend.core.feature_flags import allocation_public_eligible
+    if config.pilot_preview_active:
+        return True
     return allocation_public_eligible() and os.getenv("NAMED_PRODUCT_RECOMMENDATIONS", "false").strip().lower() == "true"
 
 

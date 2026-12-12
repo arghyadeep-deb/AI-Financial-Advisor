@@ -247,7 +247,7 @@ def consolidated_view(db, actor, identity):
 
 
 def enabled():
-    if not getattr(config, 'SYNTHETIC_HOUSEHOLDS_ENABLED', False) or config.is_production_like:
+    if not config.households_active:
         raise HTTPException(404, 'Resource not found.')
 
 
@@ -259,7 +259,7 @@ def capability(db, owner, kind=None):
     account. Empty and data are computed from the caller's own rows only.
     """
     feature = kind or 'household'
-    if not getattr(config, 'SYNTHETIC_HOUSEHOLDS_ENABLED', False) or config.is_production_like:
+    if not config.households_active:
         return {'feature': feature, 'state': 'disabled',
                 'notice': 'This inventory is not available in this build.'}
     book_query = db.query(HouseholdRevision).filter_by(user_id=owner)

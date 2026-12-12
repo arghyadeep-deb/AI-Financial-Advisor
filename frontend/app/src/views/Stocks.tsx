@@ -5,7 +5,8 @@ import { Banner, Card, EmptyState, Icon, LinkButton, PageHeader, SkeletonRows, T
 import "./stocks/stocks.css";
 
 type Load = { profile: any; last: any } | null;
-type Pick = { name?: string; symbol?: string; rationale?: string; reason?: string; amount?: number | null };
+type Pick = { name?: string; company?: string; symbol?: string; sector?: string; rationale?: string; reason?: string; why_now?: string;
+  amount?: number | null; allocation_percent?: number | null };
 
 const HEAD = <PageHeader title="Stock ideas" subtitle="General education, not recommendations to buy a named security." />;
 const DISCLAIMER = <p className="stk-disclaimer">Educational estimates from the information you entered. Not licensed investment, tax or credit advice.</p>;
@@ -81,9 +82,10 @@ export function Stocks() {
       <Card title="Ideas to research" flush>
         <Table bare caption="Ideas to research" captionHidden getKey={(_, i) => i} rows={picks} minWidth={560}
           columns={[
-            { key: "name", header: "Name", rowHeader: true, render: (s) => s.name || s.symbol || "" },
-            { key: "why", header: "Why", render: (s) => <span className="stk-why">{indianizeText(s.rationale || s.reason || "")}</span> },
-            { key: "amount", header: "Suggested amount", align: "right", render: (s) => (s.amount ? formatINR(s.amount) : "—") },
+            { key: "name", header: "Name", rowHeader: true, render: (s) => s.name || s.company || s.symbol || "" },
+            { key: "why", header: "Why", render: (s) => <span className="stk-why">{indianizeText(s.rationale || s.reason || s.why_now || "")}</span> },
+            { key: "amount", header: "Suggested amount", align: "right",
+              render: (s) => (s.amount ? formatINR(s.amount) : s.allocation_percent ? `${s.allocation_percent}% of the stock part` : "—") },
           ]} />
       </Card>
       {DISCLAIMER}
