@@ -110,6 +110,21 @@ def health():
     return {"status": "ok", "service": "AI Financial Advisor API", "version": app.version}
 
 
+@app.get("/health/db", tags=["System"])
+def health_db():
+    """Keep-awake check: one trivial query. No user data, no details on failure."""
+    from sqlalchemy import text
+    from fastapi.responses import JSONResponse
+    from backend.core.database import SessionLocal
+    try:
+        with SessionLocal() as db:
+            db.execute(text("SELECT 1"))
+    except Exception:
+        log.warning("database health check failed")
+        return JSONResponse({"status": "unavailable"}, status_code=503, headers={"Cache-Control": "no-store"})
+    return JSONResponse({"status": "ok"}, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/")
 def root():
     return {"message": "AI Financial Advisor API is running"}

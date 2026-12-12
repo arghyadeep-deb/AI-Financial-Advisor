@@ -7,7 +7,7 @@ import pytest
 from backend.main import app
 
 PUBLIC = {
-    ("GET", "/"), ("GET", "/health"),
+    ("GET", "/"), ("GET", "/health"), ("GET", "/health/db"),
     ("POST", "/auth/signup"), ("POST", "/auth/login"),
     ("POST", "/auth/mfa/verify"),  # short-lived single-use challenge; DB throttle and MFA proof, tested in Lane K
     ("POST", "/auth/password-reset/request"), ("POST", "/auth/password-reset/confirm"),

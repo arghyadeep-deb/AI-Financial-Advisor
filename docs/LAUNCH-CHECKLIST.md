@@ -45,6 +45,7 @@ Nothing has been deployed and no accounts were created. `render.yaml` has not be
 - [ ] Render: New > Blueprint > pick the repository; enter `DATABASE_URL`, `STORAGE_KEYS_JSON` (without the outer single quotes), `SIGNUP_ALLOWED_EMAILS`, `CORS_ORIGINS`, `FRONTEND_URL`
 - [ ] Deploy from the dashboard (auto-deploy is off); the first start runs the migrations
 - [ ] Check `/health`; sign up with an invited address; confirm an uninvited address is refused; check the log line "operations run inside the web process"
+- [ ] Set the GitHub repository variable `APP_URL` to the Render address and run the `keep-awake` workflow once (step 7 of the setup doc). Scheduled workflows are switched off by GitHub after 60 days without repo activity.
 - [ ] Accept the free-plan limits, and tell testers about them:
   - Supabase pauses after 1 week without use and has no automatic backups (use the app weekly; restore a paused project from the dashboard)
   - Render sleeps after 15 minutes idle; the first visit takes about 1 minute

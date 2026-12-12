@@ -92,3 +92,33 @@ def test_web_app_starts_the_loop_only_when_switched_on(monkeypatch, tmp_path):
     with TestClient(app):
         pass
     assert started == [1]
+
+
+def test_db_health_endpoint_is_free_of_user_data(client):
+    response = client.get("/health/db")
+    assert response.status_code == 200 and response.json() == {"status": "ok"}
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_db_health_endpoint_hides_failure_details(client, monkeypatch):
+    import backend.core.database as database_module
+
+    class Broken:
+        def __enter__(self):
+            raise RuntimeError("password=secret host=db.internal")
+
+        def __exit__(self, *a):
+            return False
+    monkeypatch.setattr(database_module, "SessionLocal", lambda: Broken())
+    response = client.get("/health/db")
+    assert response.status_code == 503 and response.json() == {"status": "unavailable"}
+
+
+def test_keep_awake_workflow_skips_without_url_and_has_no_hardcoded_address():
+    import yaml
+    from pathlib import Path
+    text = (Path(__file__).resolve().parents[2] / ".github/workflows/keep-awake.yml").read_text(encoding="utf-8")
+    flow = yaml.safe_load(text)
+    triggers = flow.get("on") or flow[True]
+    assert "workflow_dispatch" in triggers and triggers["schedule"][0]["cron"].endswith("*/3 * *")
+    assert "vars.APP_URL" in text and "skipping" in text and "onrender.com\n" not in text.replace("`", "")

@@ -7,7 +7,7 @@ Cost: US$0. This replaces the paid setup in `render-deployment.md`.
 
 | Limit | What it means for the pilot |
 |---|---|
-| Supabase free projects **pause after 1 week of inactivity** | If nobody uses the app for a week, the database stops. Open the Supabase dashboard and press Restore. Use the app weekly during the pilot to avoid it. |
+| Supabase free projects **pause after 1 week of inactivity** | If nobody uses the app for a week, the database stops (the keep-awake workflow in step 7 prevents this). Open the Supabase dashboard and press Restore. Use the app weekly during the pilot to avoid it. |
 | Supabase free has **no automatic backups** | If the project is lost, the data is lost. Nothing is kept longer than 30 days, which suits the notice. If you take a manual dump, delete it within 30 days. |
 | Render free **sleeps after 15 minutes idle** | The first visit after a quiet spell takes about 1 minute to wake (a cold start). Tell testers to wait. |
 | Render free has **no disk** | Uploaded statement files and the deletion record sit in `/tmp` and vanish on every restart or wake-up. Statements already imported stay in the database; only the stored original file is lost (it would have been deleted after 30 days anyway). A re-process of an old upload will say the source is unavailable. A deletion that was half done at a restart is not resumed. |
@@ -58,6 +58,15 @@ This was not merged or deployed.
 3. Sign up with an invited address. Try an uninvited address; it should be refused.
 4. In the logs, look for "operations run inside the web process".
 5. Upload a small CSV and check the monthly report.
+
+### 7. Keep Supabase awake (free)
+The workflow `.github/workflows/keep-awake.yml` calls `/health/db` on the app every 3 days. That endpoint runs `SELECT 1` and returns
+only `{"status":"ok"}`, so no user data is involved, and it also wakes the Render service.
+1. On GitHub: repository **Settings > Secrets and variables > Actions > Variables > New repository variable**.
+2. Name `APP_URL`, value the Render address, for example `https://advisor-pilot.onrender.com` (no trailing path).
+3. Test it once: **Actions > keep-awake > Run workflow**. A green run with "HTTP 200" means it works.
+4. Until `APP_URL` is set, the job does nothing and succeeds.
+5. **GitHub turns off scheduled workflows after 60 days with no repository activity.** A commit, or pressing Enable on the workflow in the Actions tab, turns it back on. Check it in the Actions tab now and then. Note the Supabase 1-week pause is the real deadline, so a stopped workflow can still let the project pause.
 
 ### If something fails
 * "SSL" or "connection refused" errors: use the Session pooler string, not the direct one.
