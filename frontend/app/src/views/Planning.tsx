@@ -5,6 +5,7 @@ import { Banner, Button, EmptyState, Field, Icon, LinkButton, PageHeader, Select
 import { Section, SectionCard, categoryLabel, declared, exact, newKey, useIsMounted } from "./money/common";
 import { DEFS, SINGULAR, type Kind } from "./planning/defs";
 import { RecordForm, failure, type Lists, type Row } from "./planning/RecordForm";
+import { GoalTracking } from "./planning/GoalTracking";
 import "./money/money.css";
 
 const KINDS: Kind[] = ["budgets", "obligations", "goals", "debts"];
@@ -258,6 +259,8 @@ export function Planning() {
         {KINDS.map((k) => (
           <div key={k} role="tabpanel" id={"pl-panel-" + k} aria-labelledby={"pl-tab-" + k} hidden={kind !== k}>
             <KindSection kind={k} rows={data[k]} setRows={setRows(k)} lists={lists} extra={k === "debts" ? debtNote : k === "goals" ? goalNote : null} />
+            {/* Pilot preview: hidden unless the server says goal tracking is available. Reloads when a goal changes. */}
+            {k === "goals" ? <GoalTracking refreshKey={data.goals.map((r) => r.id + ":" + r.revision).join(",")} /> : null}
           </div>
         ))}
       </SectionCard>

@@ -262,6 +262,69 @@ def deterministic_reply(user_name: str, snap: Optional[FinanceSnapshot], questio
     return f"{lead} {facts} {step}"
 
 
+# Questions about how saved goals stand ("am I on track for my car goal?", "how are my goals doing?").
+# Asking what goals to set, or talking about saving in general, goes the usual way.
+_GOAL_Q = re.compile(
+    r"\bon[ -]?track\b"
+    r"|\bgoals?\b[^.?!\n]{0,60}\b(?:status|progress|track|behind|ahead|doing|going)\b"
+    r"|\b(?:status|progress|how (?:am i|are my|is my)|how much)\b[^.?!\n]{0,60}\bgoals?\b", re.I)
+_WORD = re.compile(r"[a-z0-9]{3,}")
+
+
+def _mentioned_goals(goals, question: str):
+    """The goals whose label words appear in the question; all goals when none is named."""
+    asked = set(_WORD.findall((question or "").lower())) - {"goal", "goals", "track", "for", "the", "and", "my"}
+    named = [g for g in goals if asked & set(_WORD.findall(str(g.get("label") or "").lower()))]
+    return named or goals
+
+
+def goal_tracking_reply(user_name: str, tracking: Dict[str, Any], question: str = "") -> str:
+    """Rules-only answer from the checked goal tracking (pilot preview). The AI never states goal status.
+
+    Each amount comes first in its sentence and the goal's own label sits in a sentence of its
+    own, so a label such as "Retirement" never reads as a projected retirement figure. The
+    safe-to-invest amount is called "the checked monthly amount" here: the words "safe to invest"
+    would read as an instruction to invest when that amount is zero, and fail the checks.
+    """
+    from engines.goal_tracking import inr, DATE_PASSED, NEEDS_MORE, ON_TRACK
+    lines = [f"Here is how your saved goals in Plan stand, {user_name}, worked out by fixed rules "
+             "from your goals and the amount Advisor's checks show as safe to set aside each month."]
+    goals = _mentioned_goals(tracking.get("goals") or [], question)
+    for g in goals[:5]:
+        label = "\u201c" + g["label"] + "\u201d"
+        lines.append(f"{label}: {g['status_label'].lower()}.")
+        months = g.get("months_left")
+        if g["status"] == ON_TRACK and g.get("reason") == "target_set_aside":
+            lines.append("The amount already set aside covers the target amount.")
+        elif g["status"] == ON_TRACK:
+            lines.append(f"{inr(g['required_monthly_paise'])} a month for {months} "
+                         f"{'month' if months == 1 else 'months'} is needed, and that fits within the "
+                         "checked monthly amount left for it.")
+        elif g["status"] == NEEDS_MORE:
+            share = g["required_monthly_paise"] - g["more_needed_monthly_paise"]
+            lines.append(f"{inr(g['required_monthly_paise'])} a month for {months} "
+                         f"{'month' if months == 1 else 'months'} is needed, and {inr(share)} a month of the "
+                         f"checked monthly amount is left for it: a gap of {inr(g['more_needed_monthly_paise'])} a month.")
+        elif g["status"] == DATE_PASSED:
+            lines.append(f"{inr(g['remaining_paise'])} is still to set aside. A new target date would give a monthly amount.")
+        elif g.get("reason") == "monthly_room_unknown":
+            lines.append(f"{inr(g['required_monthly_paise'])} a month is needed, but your monthly amount has not "
+                         "been checked yet. Complete your income, expenses, savings and debt payment in Profile.")
+        else:
+            lines.append(g["note"])
+    if len(goals) > 5:
+        lines.append(f"{len(goals) - 5} more {'goal is' if len(goals) == 6 else 'goals are'} listed in Plan.")
+    room, combined = tracking.get("monthly_room_paise"), tracking.get("combined_required_monthly_paise")
+    if room is not None and combined and len(tracking.get("goals") or []) > 1:
+        gap = tracking.get("combined_gap_monthly_paise")
+        lines.append(f"{inr(combined)} a month is what all your goals need together, against {inr(room)} a month "
+                     "checked as safe to set aside" + (f": a gap of {inr(gap)} a month." if gap else ".")
+                     + " Goals share it in priority order, priority 1 first.")
+    lines.append("No growth is assumed (0% return). This is an educational estimate, not a promise.")
+    lines.append("Open Plan, Goals, to see the maths for each goal.")
+    return " ".join(lines)
+
+
 def _source_note(snap) -> str:
     from backend.services.finance_snapshot_service import source_note
     return source_note(snap)
@@ -384,6 +447,27 @@ class ChatService:
             return existing.content if existing else reply
 
     # ─── Context ──────────────────────────────────────────────────────────
+    def _goal_reply(self, user_id: int, user_name: str, message: str,
+                    snap: Optional[FinanceSnapshot]) -> Optional[str]:
+        """Goal-status questions get the checked rules-only answer (pilot preview), never model text.
+
+        The reply must still pass the same publication checks as any stored reply; otherwise the
+        question goes the usual way, with the usual checks on whatever reply that gives.
+        """
+        if not message or not _GOAL_Q.search(message):
+            return None
+        from backend.services.goal_tracking_service import checked_summary
+        tracking = checked_summary(self.db, user_id)
+        if not tracking:
+            return None
+        reply = goal_tracking_reply(user_name, tracking, message)
+        # The same publication checks as any stored reply, plus the goal-promise and timing check
+        # (labels are the user's own words, so they are checked too).
+        if self._validate(reply, snap) or output_guard.unchecked_claim(reply):
+            log.warning("goal tracking reply did not pass publication checks; using the usual path")
+            return None
+        return reply
+
     def _ai_allowed(self, user_id: int) -> bool:
         """Model calls need the model_inference choice; never_chosen and denied both mean no model call."""
         return consent_allowed(self.db, user_id, "model_inference")
@@ -529,6 +613,10 @@ Plain text only: no Markdown headings or tables. Short "- " lists are fine, one 
 
         snap = self._snapshot(user_id)
         self._figures = snapshot_figures(snap)
+        goal_reply = self._goal_reply(user_id, user_name, message, snap)
+        if goal_reply:
+            stored = self.finish_turn(thread_id, goal_reply, "ok", client_message_id, reply_source="rules_goal_tracking")
+            return {"reply": stored, "thread_id": thread_id, "status": "ok", "replayed": False, **self._receipt(thread_id, client_message_id)}
         if snap and snap.coverage.startswith('observed_ledger'):
             stored = self.finish_turn(thread_id, deterministic_reply(user_name, snap, message, health=self._last_health(user_id)), 'degraded', client_message_id)
             return {'reply': stored, 'thread_id': thread_id, 'status': 'degraded', 'replayed': False, **self._receipt(thread_id, client_message_id)}
@@ -572,6 +660,12 @@ Plain text only: no Markdown headings or tables. Short "- " lists are fine, one 
 
         snap = self._snapshot(user_id)
         self._figures = snapshot_figures(snap)
+        goal_reply = self._goal_reply(user_id, user_name, message, snap)
+        if goal_reply:
+            stored = self.finish_turn(thread_id, goal_reply, "ok", client_message_id, reply_source="rules_goal_tracking")
+            yield {"chunk": stored, "thread_id": thread_id}
+            yield {"done": True, "full_reply": stored, "status": "ok", "replayed": False, "thread_id": thread_id, **self._receipt(thread_id, client_message_id)}
+            return
         if snap and snap.coverage.startswith('observed_ledger'):
             stored = self.finish_turn(thread_id, deterministic_reply(user_name, snap, message, health=self._last_health(user_id)), 'degraded', client_message_id)
             yield {'chunk': stored, 'thread_id': thread_id}

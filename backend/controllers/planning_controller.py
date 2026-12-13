@@ -1,5 +1,5 @@
 """Authenticated offline planning and Dashboard snapshot contracts."""
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 from backend.core.database import get_db
 from backend.core.dependencies import get_current_user
@@ -49,6 +49,22 @@ def obligation_status(identity: str, user: User = Depends(get_current_user), db:
         'state': 'archived' if row.data['archived'] else 'paused' if row.data['paused'] else
                  'paid' if paid >= row.data['amount_paise'] else 'partial' if paid else 'unpaid',
         'needs_review_settlement_ids': [r.resource_id for r in settlements if not r.data['reversed'] and r not in valid]}
+
+
+@router.get('/capabilities/goal-tracking')
+def goal_tracking_capability(response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Pilot preview switch: state "disabled" (with a notice) when off, else "empty" or "data"."""
+    from backend.services import goal_tracking_service
+    response.headers['Cache-Control'] = 'no-store'
+    return goal_tracking_service.capability(db, user.id)
+
+
+@router.get('/goal-tracking')
+def goal_tracking(response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Pilot preview only: each goal's checked status and required monthly amount (404 when switched off)."""
+    from backend.services import goal_tracking_service
+    response.headers['Cache-Control'] = 'no-store'
+    return goal_tracking_service.view(db, user.id)
 
 
 @router.post('/planning/capacity')

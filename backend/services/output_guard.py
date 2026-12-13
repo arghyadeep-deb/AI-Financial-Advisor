@@ -155,7 +155,9 @@ def narrative_violation(text: Any, allowed: Set[int], snapshot: FinanceSnapshot,
     return None
 
 
-# Goal feasibility is never checked, so the model must not promise a goal is reachable.
+# Goal feasibility is never checked for model text, so the model must not promise a goal is reachable.
+# The pilot's checked goal status (engines.goal_tracking) is shown only as deterministic text on Plan
+# and in rules-only chat replies, which must pass this check too; it never loosens it for AI free text.
 _GOAL_PROMISE = re.compile(
     r"\b(?:you(?:'ll| will| can| are|'re)\s+(?:be\s+)?(?:well\s+)?(?:ready|able|on track|set|positioned)\s+to\s+"
     r"(?:buy|afford|retire|reach|achieve|secure|meet|hit|fund|purchase))"
@@ -183,6 +185,11 @@ _WRONG_CREDIT_IDEAL = re.compile(
 def _unchecked_claim(text: str) -> bool:
     return bool(_GOAL_PROMISE.search(text) or _UNCHECKED_TIMING.search(text)
                 or _WRONG_CREDIT_IDEAL.search(text))
+
+
+def unchecked_claim(text: Any) -> bool:
+    """True when text promises a goal, progress toward it or a timeline, or calls 800+ ideal."""
+    return isinstance(text, str) and _unchecked_claim(text)
 
 
 # A sentence boundary, but not the full stop in "Rs." before an amount.
