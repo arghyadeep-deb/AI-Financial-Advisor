@@ -516,12 +516,59 @@ def deterministic_summary(snap: FinanceSnapshot, inv: Dict[str, Any], health: Di
     }
 
 
+_AMT_SRC = r"(?:rs\.?|inr|₹)\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(lakhs?|lacs?|crores?|cr|k)?\b"
+# An amount the text tells the user to invest: "invest / put / allocate (the remaining) Rs X ..."
+# or "Rs X ... into / to a SIP / mutual fund / investments".
+_INVEST_AMOUNT = re.compile(
+    r"\b(?:invest(?:ing)?|put(?:ting)?|allocat\w*|direct(?:ing)?|channel\w*|sip of|investment of)\s+"
+    r"(?:the\s+|your\s+)?(?:remaining\s+|rest\s+of\s+|about\s+|around\s+|roughly\s+)?" + _AMT_SRC
+    + r"|" + _AMT_SRC + r"[^.!?]{0,50}?\b(?:into|in|to|towards?|for)\s+(?:an?\s+|your\s+|the\s+)?"
+    r"(?:sip|systematic investment|mutual funds?|index funds?|equity|investments?|investing)\b",
+    re.IGNORECASE)
+
+
+def _wrong_invest_amount(text: Any, snap: FinanceSnapshot) -> List[int]:
+    """Amounts the text tells the user to invest that are not the checked safe-to-invest amount.
+
+    The app works out one monthly amount that is safe to invest after debt payments, the
+    emergency top-up and the buffer. Telling the user to invest any other figure contradicts
+    it (e.g. "put the remaining Rs 13,000 into a SIP" when only Rs 2,100 is safe).
+    """
+    if not isinstance(text, str):
+        return []
+    safe = snap.available_contribution_paise
+    safe_rs = {int(round(safe / 100)), int(round(safe * 12 / 100))} if safe is not None else set()
+    bad = []
+    for m in _INVEST_AMOUNT.finditer(text):
+        num, unit = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+        amt = _amount_to_rupees(num, unit)
+        if amt in (0, 1):
+            continue
+        if not any(abs(amt - a) <= 1 for a in safe_rs):
+            bad.append(amt)
+    return bad
+
+
+def drop_wrong_invest_amount_sentences(text: Any, snap: FinanceSnapshot) -> Any:
+    if not isinstance(text, str):
+        return text
+    kept = []
+    for sentence in _SENTENCE_SPLIT.split(text.strip()):
+        bad = _wrong_invest_amount(sentence, snap)
+        if bad:
+            log.warning("summary sentence dropped: investing amount(s) %s differ from safe-to-invest", bad)
+            continue
+        kept.append(sentence)
+    return " ".join(kept).strip() or None
+
+
 def _trim_unsupported_amounts(s: Dict[str, Any], allowed: Set[int], snap: FinanceSnapshot) -> int:
     """Drop only the sentences or list items that quote an untraceable amount. Returns how many."""
     dropped = 0
     for key in ("executive_summary", "personalized_message"):
         before = s.get(key)
-        after = drop_goal_promise_sentences(drop_unsupported_amount_sentences(before, allowed, snap))
+        after = drop_wrong_invest_amount_sentences(
+            drop_goal_promise_sentences(drop_unsupported_amount_sentences(before, allowed, snap)), snap)
         if after != before:
             dropped += 1
             if after is None:
@@ -538,6 +585,11 @@ def _trim_unsupported_amounts(s: Dict[str, Any], allowed: Set[int], snap: Financ
             if isinstance(text, str) and narrative_violation(text, allowed, snap) == "unsupported_amount":
                 log.warning("summary %s item dropped: unsupported amount(s) %s", key,
                             _unsupported_amounts(text, allowed))
+                dropped += 1
+                continue
+            if isinstance(text, str) and _wrong_invest_amount(text, snap):
+                log.warning("summary %s item dropped: investing amount(s) %s differ from safe-to-invest", key,
+                            _wrong_invest_amount(text, snap))
                 dropped += 1
                 continue
             if isinstance(text, str) and _unchecked_claim(text):

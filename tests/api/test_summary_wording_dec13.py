@@ -51,3 +51,46 @@ def test_prompt_forbids_the_three_claims():
     assert "how soon or how fast" in src
     assert "progress toward goals is not checked" in src
     assert "Do not call 800+ the ideal" in src
+
+
+# ── Investing amount must match the safe-to-invest amount (live check, 13 Dec 18:52 UTC) ──
+
+from types import SimpleNamespace as _NS
+
+from backend.services.output_guard import _wrong_invest_amount, drop_wrong_invest_amount_sentences
+
+
+def _snap(safe_rupees=2100):
+    return _NS(available_contribution_paise=safe_rupees * 100)
+
+
+def test_live_priority_with_remaining_surplus_is_caught():
+    text = "Allocate the remaining ₹13,000 of the monthly surplus to a systematic investment plan"
+    assert _wrong_invest_amount(text, _snap()) == [13000]
+
+
+def test_other_invest_amounts_are_caught():
+    assert _wrong_invest_amount("Start a SIP of ₹5,000.", _snap()) == [5000]
+    assert _wrong_invest_amount("Put ₹10,000 into mutual funds each month.", _snap()) == [10000]
+
+
+def test_safe_amount_and_plain_facts_are_kept():
+    for text in ("Invest ₹2,100 a month in an index fund.",
+                 "With a monthly surplus of ₹33,000 you can start building a 6-month cushion and then "
+                 "focus on investments and other goals.",
+                 "Keep ₹2,72,000 as an emergency fund before investing.",
+                 "Your emergency fund gap is ₹2,72,000."):
+        assert _wrong_invest_amount(text, _snap()) == [], text
+
+
+def test_sentence_drop_keeps_the_rest():
+    text = ("Your emergency fund is only 0.8 months of expenses. "
+            "Put the remaining ₹13,000 into a SIP.")
+    assert drop_wrong_invest_amount_sentences(text, _snap()) == "Your emergency fund is only 0.8 months of expenses."
+
+
+def test_prompt_names_safe_amount_as_only_invest_amount():
+    import inspect
+    import agents.summary_agent as sa
+    src = inspect.getsource(sa)
+    assert "The only monthly amount to invest is the Monthly SIP above" in src
