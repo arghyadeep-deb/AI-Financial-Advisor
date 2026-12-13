@@ -31,6 +31,17 @@ from engines.financial_health_engine import FinancialHealthEngine
 log = logging.getLogger("advisor.analysis")
 
 
+def section_summary(section_status: dict) -> str:
+    """One short line per run for the server log: each section's status, source and reason. No figures."""
+    parts = []
+    for name, v in sorted((section_status or {}).items()):
+        if name == "_meta" or not isinstance(v, dict):
+            continue
+        why = v.get("reason") or (v.get("narrative") or {}).get("narrative_rejected")
+        parts.append(f"{name}={v.get('status')}/{v.get('source')}" + (f"({why})" if why else ""))
+    return " ".join(parts)
+
+
 def _now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
@@ -101,6 +112,7 @@ class AnalysisService:
             engine_health = FinancialHealthEngine().calculate(agent_profile) if "health" in results else None
             results, section_status, status = output_guard.enforce(
                 results, errors, snapshot, agent_profile, engine_health)
+            log.info("analysis id=%s status=%s sections=%s", record.id, status, section_summary(section_status))
         except Exception as exc:                              # never leave a run "running"
             log.exception("analysis failed id=%s", record.id)
             record.status = "failed"

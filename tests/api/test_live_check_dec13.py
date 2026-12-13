@@ -1,4 +1,5 @@
 """Regressions from the Dec 13 live check on the pilot (each failed before its fix)."""
+import pytest
 import uuid
 
 import backend.services.chat_service as cs
@@ -148,7 +149,7 @@ def test_ai_gets_every_part_of_the_score_with_its_aim():
     for name in ("Left after expenses and EMIs", "Emergency fund", "EMIs against income",
                  "Investments held so far", "Credit score"):
         assert f"  - {name}: " in text
-    assert "aim: EMIs below 36% of income" in text and "aim: 750+" in text
+    assert "aim: EMIs below 20% of income for full points" in text and "aim: 800+ for full points" in text
     assert cs.score_breakdown_for_ai(None) == ""
 
 
@@ -172,6 +173,7 @@ def test_chat_prompt_asks_for_all_parts_and_whole_rupees(client, monkeypatch):
     facts = prompt.split("=== VERIFIED FACTS")[1].split("=== LATEST ANALYSIS")[0]
     import re
     assert "Rs " in facts and not re.search(r"Rs [\d,]+\.\d", facts)
+    assert "Emergency top-up/month" in facts and "Never split the available amount into emergency savings" in prompt
 
 
 def test_whole_rupee_format_rounds_half_up():
@@ -192,3 +194,72 @@ def test_pdf_tax_saving_comes_from_the_saved_estimate():
     assert tax_saving_text(None, {**est, "lower_regime": "same", "difference_old_minus_new_paise": 0}).startswith("₹0")
     assert tax_saving_text(None, None) == "Not available"
     assert tax_saving_text(1200, est) == "₹1,200"
+
+
+def test_tidy_reply_uses_parts_and_tight_percent():
+    from backend.services.chat_service import tidy_reply
+    assert tidy_reply("The emergency-fund pillar is weak; 29.4 % left. Pillars matter.") == \
+        "The emergency-fund part is weak; 29.4% left. Parts matter."
+    assert tidy_reply("") == ""
+
+
+def test_health_benchmarks_state_full_point_thresholds():
+    from engines.financial_health_engine import FinancialHealthEngine
+    import inspect
+    src = inspect.getsource(FinancialHealthEngine)
+    assert "30%+ of income left after expenses and EMIs for full points" in src
+    assert "EMIs below 20% of income for full points" in src
+    assert "800+ for full points" in src
+
+
+# ── "AI explanation unavailable" banner stayed on although the AI answered ──
+_AGENTS = ["credit_agent", "health_agent", "investment_agent", "optimizer_agent", "rebalance_agent", "summary_agent"]
+
+
+def _model_answers_every_agent(monkeypatch):
+    """Stand-in model: every agent gets a well-formed answer of its usual shape."""
+    import importlib
+
+    def answered(llm, *, fallback, **kw):
+        r = fallback()
+        for k in ("fallback_used", "llm_error", "parse_error"):
+            r.pop(k, None)
+        return r
+    for m in _AGENTS:
+        monkeypatch.setattr(importlib.import_module(f"agents.{m}"), "call_agent", answered)
+
+
+def _banner_shows(resp):
+    """Same test as aiFellBack in frontend/app/src/lib.ts."""
+    if resp.get("status") not in ("degraded", "partial"):
+        return False
+    secs = [v for k, v in (resp.get("section_status") or {}).items() if k != "_meta" and isinstance(v, dict)]
+    return not secs or any(v.get("status") == "failed" or v.get("source") == "deterministic_fallback"
+                           or v.get("reason") in ("model_unavailable_or_invalid", "agent_error") for v in secs)
+
+
+@pytest.mark.parametrize("extra", [{}, {"monthly_credit_spend": 15000}])
+def test_held_back_card_advice_does_not_show_the_ai_unavailable_banner(client, monkeypatch, extra):
+    _model_answers_every_agent(monkeypatch)
+    h, _ = user(client)
+    assert client.post("/profile", json={**BASE, **extra}, headers=h).status_code in (200, 201)
+    resp = client.post("/analysis", json={"analysis_type": "full"}, headers=h).json()
+    credit = resp["section_status"]["credit"]
+    assert credit["source"] == "unavailable" and credit["reason"] != "model_unavailable_or_invalid"
+    assert resp["section_status"]["summary"]["source"] == "llm"
+    assert not _banner_shows(resp)
+
+
+def test_banner_still_shows_when_the_model_really_fails(client):
+    h, _ = user(client)   # no model key in tests: every agent falls back
+    assert client.post("/profile", json=BASE, headers=h).status_code in (200, 201)
+    assert _banner_shows(client.post("/analysis", json={"analysis_type": "full"}, headers=h).json())
+
+
+def test_summary_amounts_after_emis_and_buffer_are_accepted():
+    from backend.services.output_guard import allowed_amounts, narrative_violation
+    from engines.advice import snapshot_from_profile
+    snap = snapshot_from_profile({**BASE, "available_monthly_contribution": 2100})
+    allowed = allowed_amounts(snap, [snap.to_dict()], BASE)
+    assert narrative_violation("About ₹33,000 is left after expenses, and ₹25,000 after EMIs.", allowed, snap) is None
+    assert narrative_violation("Put ₹2,500 per month into a fund.", allowed, snap) is not None

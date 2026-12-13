@@ -119,14 +119,14 @@ class FinancialHealthEngine:
                     "score":     savings_score,
                     "max":       25,
                     "value":     f"{savings_rate:.1f}%",
-                    "benchmark": "20%+ of income left after expenses and EMIs",
+                    "benchmark": "30%+ of income left after expenses and EMIs for full points (20%+ is good)",
                     "status":    "good" if savings_rate >= 20 else "needs_work"
                 },
                 "emergency_fund": {
                     "score":     emergency_score,
                     "max":       25,
                     "value":     f"{emergency_months:.1f} months",
-                    "benchmark": "6 months",
+                    "benchmark": "6 months of expenses for full points",
                     "status":    "good" if emergency_months >= 6 else "needs_work"
                 },
                 "debt_ratio": {
@@ -134,7 +134,7 @@ class FinancialHealthEngine:
                     "max":       25,
                     "value":     (f"{dti_ratio:.1f}% of income goes to EMIs" if dti_ratio is not None
                                   else "unknown (add your monthly EMI)"),
-                    "benchmark": "EMIs below 36% of income",
+                    "benchmark": "EMIs below 20% of income for full points (below 36% is fine)",
                     "status":    ("unknown" if dti_ratio is None
                                   else "good" if dti_ratio < 36 else "needs_work")
                 },
@@ -142,14 +142,14 @@ class FinancialHealthEngine:
                     "score":     invest_score,
                     "max":       15,
                     "value":     f"{investment_rate:.1f}% of a year's income",
-                    "benchmark": "20%+ of a year's income invested so far",
+                    "benchmark": "20%+ of a year's income invested so far for full points",
                     "status":    "good" if investment_rate >= 15 else "needs_work"
                 },
                 "credit_score": {
                     "score":     credit_comp,
                     "max":       10,
                     "value":     str(credit_score) if credit_score is not None else "unknown",
-                    "benchmark": "750+",
+                    "benchmark": "800+ for full points (750+ is good)",
                     "status":    ("unknown" if credit_score is None
                                   else "good" if credit_score >= 750 else "needs_work")
                 }

@@ -288,6 +288,10 @@ def test_total_provider_outage_keeps_verified_facts_and_is_not_plain_success(cli
             # No provider is called for an unvalidated projection pack.
             assert out["section_status"][name]["source"] == "unavailable"
             assert out["results"][name]["projection"]["status"] == "unavailable"
+        elif name == "credit":
+            # Card advice is held back on purpose (spend unknown); no provider is called, so it is not a model fallback.
+            assert out["section_status"][name]["source"] == "unavailable"
+            assert out["section_status"][name]["reason"] == "monthly_credit_spend_unknown"
         else:
             assert out["section_status"][name]["source"] in ("deterministic_fallback", "deterministic")
     assert out["results"]["summary"]["narrative_source"] == "deterministic_fallback"

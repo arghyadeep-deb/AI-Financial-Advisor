@@ -89,6 +89,13 @@ def allowed_amounts(snapshot: FinanceSnapshot, deterministic_parts: List[Any],
     for k, v in snapshot.to_dict().items():
         if k.endswith("_paise") and isinstance(v, int):
             vals.add(Decimal(v) / 100)
+    # Steps the app itself shows between surplus and the safe amount: what is left after EMIs,
+    # and the 10% safety buffer kept back from the amount left after the reserve top-up.
+    emi = snapshot.monthly_debt_payment_paise or 0
+    if emi and snapshot.surplus_paise:
+        vals.add(Decimal(max(0, snapshot.surplus_paise - emi)) / 100)
+    if snapshot.flow_capacity_paise is not None and snapshot.available_contribution_paise is not None:
+        vals.add(Decimal(max(0, snapshot.flow_capacity_paise - snapshot.available_contribution_paise)) / 100)
     out: Set[int] = set()
     for v in vals:
         for derived in (v, v / 12, v * 12):
@@ -145,6 +152,12 @@ def _section_source(name: str, result: Dict[str, Any], errors: Dict[str, Any]) -
         return "degraded", "unavailable", "projection_inputs_or_validated_assumptions_missing"
     if name == "optimizer" and result.get("status") == "unavailable":
         return "degraded", "unavailable", result.get("reason_code")
+    # Card advice is held back on purpose in the pilot (spend unknown, or card rules not yet checked).
+    # That is not the AI failing, so it must not be reported as a model fallback.
+    if name == "credit" and result.get("status") == "unavailable":
+        return "degraded", "unavailable", result.get("reason_code") or "credit_input_missing"
+    if name == "credit" and (result.get("publication") or {}).get("status") == "withheld":
+        return "degraded", "unavailable", "card_rules_not_validated"
     if isinstance(result, dict) and (result.get("fallback_used") or result.get("parse_error")
                                      or result.get("llm_error")):
         return "degraded", "deterministic_fallback", "model_unavailable_or_invalid"

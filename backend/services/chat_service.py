@@ -150,6 +150,18 @@ def score_breakdown_for_ai(health: Optional[dict]) -> str:
     return (f"The score has {len(lines)} parts (do not call them pillars):\n" + "\n".join(lines)) if lines else ""
 
 
+_PILLAR = re.compile(r"\b(P|p)illar(s?)\b")
+_SPACED_PERCENT = re.compile(r"(\d)\s+%")
+
+
+def tidy_reply(text: str) -> str:
+    """Small wording fixes on AI replies: the app calls the score's pieces "parts", and writes 29.4%, not 29.4 %."""
+    if not text:
+        return text
+    text = _PILLAR.sub(lambda m: ("Part" if m.group(1) == "P" else "part") + m.group(2), text)
+    return _SPACED_PERCENT.sub(r"\1%", text)
+
+
 _EMERGENCY_Q = re.compile(r"emergency|rainy[- ]day|safety net|contingency", re.I)
 _DEBT_Q = re.compile(r"\bemis?\b|\bloans?\b|\bdebts?\b|prepay", re.I)
 
@@ -410,6 +422,11 @@ class ChatService:
                 (f"MONTHLY SHORTFALL         : {format_inr_whole(snap.shortfall_paise)} (expenses exceed income)"
                  if snap.shortfall_paise > 0 else f"Monthly surplus           : {format_inr_whole(snap.surplus_paise)}"),
                 f"Emergency fund gap        : {format_inr_whole(snap.emergency_gap_paise)}",
+                *([f"EMIs (loan payments)/month: {format_inr_whole(snap.monthly_debt_payment_paise)}"]
+                  if snap.monthly_debt_payment_paise else []),
+                *([f"Emergency top-up/month    : {format_inr_whole(snap.reserve_funding_paise)} "
+                   "(already set aside before the amount available to invest; closes the gap in about 12 months)"]
+                  if snap.reserve_funding_paise else []),
                 f"Available to invest/month : "
                 f"{format_inr_whole(snap.available_contribution_paise) if snap.available_contribution_paise is not None else 'UNAVAILABLE'}"
                 f" ({snap.contribution_status}; {snap.contribution_reason})",
@@ -454,6 +471,7 @@ If there is a shortfall, never describe a surplus. If the credit score is UNKNOW
 Do not name specific stocks or funds. Keep replies to 3-6 sentences and end with one concrete next step.
 When you explain the health score, cover every part listed in the score breakdown, with its points.
 Use only the aims given in the breakdown; never invent ranges or benchmarks.
+The emergency top-up and EMIs are already taken out before "Available to invest/month". Never split the available amount into emergency savings, and never suggest a smaller monthly emergency amount than the top-up.
 "Investments held so far" is money already invested, compared with a year's income; it is not a monthly amount.
 Write rupee amounts as whole rupees with Indian digit grouping (for example ₹22,667 or ₹2,72,000), never with paise.
 Plain text only: no Markdown headings or tables. Short "- " lists are fine, one item per line.
@@ -525,6 +543,7 @@ Plain text only: no Markdown headings or tables. Short "- " lists are fine, one 
             system_prompt, user_message = self._build_prompts(user_id, user_name, message, thread_id, snap)
             reply = call_llm(system_prompt=system_prompt, user_message=user_message,
                              max_tokens=600, agent_name="chat_agent")
+            reply = tidy_reply(reply)
             violation = self._validate(reply, snap)
             if violation:
                 log.warning("chat model reply withheld by checks: %s", violation)
@@ -587,6 +606,9 @@ Plain text only: no Markdown headings or tables. Short "- " lists are fine, one 
 
         status = "ok"
         source = None
+        tidied = tidy_reply(buffer)
+        if tidied != buffer:
+            buffer, chunks = tidied, [tidied]
         violation = self._validate(buffer, snap)
         if violation:
             log.warning("chat model reply withheld by checks: %s", violation)
