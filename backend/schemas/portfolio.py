@@ -3,7 +3,7 @@ from backend.finance.allocation_assumptions import policy_value
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Literal
-from pydantic import Field, StrictBool, StrictInt, field_validator, model_validator
+from pydantic import Field, StrictBool, StrictInt, field_validator, model_serializer, model_validator
 from backend.schemas.statements import Contract, Operation
 from backend.schemas.planning import Money, GoalPlan
 from backend.finance.suitability import Suitability
@@ -26,6 +26,27 @@ class Observation(Contract):
     cost_basis_paise: Money | None = None
     corporate_actions_supported: StrictBool = False
     closed: StrictBool = False
+    # Optional owner-entered AMFI scheme code or ISIN, used only to look up a mutual fund NAV.
+    fund_code: str | None = Field(default=None, min_length=1, max_length=12)
+
+    @field_validator('fund_code')
+    @classmethod
+    def fund_code_valid(cls, value):
+        if value is None:
+            return value
+        from backend.integrations.market_data.amfi import normalise_fund_code
+        code = normalise_fund_code(value)
+        if code is None:
+            raise ValueError('Fund code must be an AMFI scheme code (digits) or a 12-character ISIN.')
+        return code
+
+    @model_serializer(mode='wrap')
+    def omit_missing_fund_code(self, handler):
+        # Books saved without a fund code keep exactly their earlier stored shape.
+        data = handler(self)
+        if isinstance(data, dict) and data.get('fund_code') is None:
+            data.pop('fund_code', None)
+        return data
 
     @field_validator('units')
     @classmethod
@@ -73,6 +94,13 @@ class Holdings(Contract):
 
 class HoldingsWrite(Operation):
     data: Holdings
+
+
+class FundCodeWrite(Operation):
+    """Set or clear the AMFI scheme code / ISIN of one holding in the latest book (a new revision)."""
+    account_ref: str = Field(min_length=1, max_length=80)
+    instrument_id: str = Field(min_length=1, max_length=80)
+    fund_code: str | None = Field(default=None, max_length=20)
 
 
 class SuitabilityWrite(Operation):

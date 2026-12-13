@@ -5,14 +5,15 @@ from sqlalchemy.orm import Session
 from backend.core.dependencies import get_current_user
 from backend.core.database import get_db
 from backend.models.models import User
-from backend.schemas.portfolio import HoldingsWrite, SuitabilityWrite, CSVPreview, ShockRequest, AllocationScenario
-from backend.services import portfolio_service as portfolio, allocation_service as allocation
+from backend.schemas.portfolio import HoldingsWrite, SuitabilityWrite, CSVPreview, ShockRequest, AllocationScenario, FundCodeWrite
+from backend.services import portfolio_service as portfolio, allocation_service as allocation, current_values_service
 
 router = APIRouter(tags=['portfolio'])
 
 
 @router.post('/portfolio/holdings')
 def save_holdings(payload: HoldingsWrite, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    current_values_service.check_fund_codes_allowed(payload)
     return portfolio.write(db, user.id, 'holdings', payload)
 
 
@@ -37,6 +38,17 @@ def valuation(as_of: date | None = None, revision: int | None = Query(None, ge=1
         for key in ('holdings_snapshot_id', 'superseded', 'position_valuations'):
             result.pop(key, None)
     return result
+
+
+@router.get('/portfolio/current-values')
+def current_values(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Latest value of each declared holding: AMFI NAV for funds, else the owner's dated price. Pilot preview only."""
+    return current_values_service.current_values(db, user.id)
+
+
+@router.post('/portfolio/holdings/fund-code')
+def set_fund_code(payload: FundCodeWrite, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return current_values_service.set_fund_code(db, user.id, payload)
 
 
 @router.post('/portfolio/scenarios')
