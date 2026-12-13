@@ -19,6 +19,24 @@ def build_summary_context(profile, health_result, investment_result, credit_resu
     }, eligibility)), default=str)
 
 
+def _checked_inputs(profile, health_result, investment_result, credit_result):
+    """Health, investment and credit results as the output checker publishes them."""
+    import copy
+    snapshot = snapshot_from_profile(profile)
+    if snapshot is None:
+        return health_result, investment_result, credit_result
+    try:
+        from backend.services.output_guard import enforce
+        guarded, _, _ = enforce({"health": copy.deepcopy(health_result),
+                                 "investment": copy.deepcopy(investment_result),
+                                 "credit": copy.deepcopy(credit_result)},
+                                {}, snapshot, profile, copy.deepcopy(health_result))
+    except Exception:
+        return health_result, investment_result, credit_result
+    return (guarded.get("health", health_result), guarded.get("investment", investment_result),
+            guarded.get("credit", credit_result))
+
+
 def _publish(result, profile, health_result, investment_result, credit_result):
     snapshot = snapshot_from_profile(profile)
     if snapshot is not None:
@@ -53,11 +71,16 @@ def run_summary_agent(profile: dict, all_results: dict) -> dict:
     investment_result = all_results.get("investment", {})
     credit_result     = all_results.get("credit",     {})
 
+    # The model sees the same checked figures the summary is later held to, so it
+    # cannot quote an amount (such as a removed tax guess) that the checker refuses.
+    seen_health, seen_investment, seen_credit = _checked_inputs(
+        profile, health_result, investment_result, credit_result)
+
     context = build_summary_context(
         profile           = profile,
-        health_result     = health_result,
-        investment_result = investment_result,
-        credit_result     = credit_result,
+        health_result     = seen_health,
+        investment_result = seen_investment,
+        credit_result     = seen_credit,
         stock_result      = {}
     )
 
@@ -66,15 +89,17 @@ def run_summary_agent(profile: dict, all_results: dict) -> dict:
     monthly_surplus  = monthly_income - monthly_expenses
     goals            = profile.get("financial_goals",  [])
 
-    health_score  = health_result.get("overall_score", 0)
-    health_grade  = health_result.get("grade",         "N/A")
-    total_sip     = investment_result.get("total_monthly_investment")
-    tax_saved     = investment_result.get("tax_saving_plan", {}).get("total_tax_saved_annually", 0)
-    emergency_gap = investment_result.get("emergency_fund_status", {}).get("gap_amount", 0)
+    health_score  = seen_health.get("overall_score", 0)
+    health_grade  = seen_health.get("grade",         "N/A")
+    total_sip     = seen_investment.get("total_monthly_investment")
+    tax_saved     = (seen_investment.get("tax_saving_plan") or {}).get("total_tax_saved_annually")
+    emergency_gap = (seen_investment.get("emergency_fund_status") or {}).get("gap_amount", 0)
+    tax_line      = (_money(tax_saved) if tax_saved is not None
+                     else "not estimated here; do not give a tax saving amount")
 
     top_card = ""
-    if credit_result.get("recommendations"):
-        top_card = credit_result["recommendations"][0].get("card_name", "")
+    if seen_credit.get("recommendations"):
+        top_card = seen_credit["recommendations"][0].get("card_name", "")
 
     user_message = f"""
 {context}
@@ -91,23 +116,23 @@ USER OVERVIEW:
 
 HEALTH SUMMARY:
 - Score           : {health_score}/100 (Grade: {health_grade})
-- Strengths       : {health_result.get('strengths', [])}
-- Improvements    : {[a.get('area', '') for a in health_result.get('improvement_areas', [])]}
-- Priority Actions: {health_result.get('priority_actions', [])}
+- Strengths       : {seen_health.get('strengths', [])}
+- Improvements    : {[a.get('area', '') for a in seen_health.get('improvement_areas', [])]}
+- Priority Actions: {seen_health.get('priority_actions', [])}
 
 INVESTMENT SUMMARY:
 - Monthly SIP     : {_money(total_sip)}
 - Projection      : unavailable; inputs and validated assumptions required
-- Annual Tax Saved: {_money(tax_saved)}
+- Annual Tax Saved: {tax_line}
 - Emergency Gap   : {_money(emergency_gap)}
 
 CREDIT SUMMARY:
 - Top Card        : {top_card}
-- Strategy        : {credit_result.get('strategy_note', '')}
+- Strategy        : {seen_credit.get('strategy_note', '')}
 
 INSTRUCTIONS:
 1. Explain only known facts; do not invent an investment action when contribution capacity is zero or unavailable
-2. Use only supplied amounts; projections, goal feasibility and retirement targets are unavailable
+2. Use only supplied amounts, written exactly as above; projections, goal feasibility and retirement targets are unavailable
 3. Quick wins must be achievable within 30 days
 4. Personalized message must reference user goals: {goals}
 5. Tone must be encouraging

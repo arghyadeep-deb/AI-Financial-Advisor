@@ -263,3 +263,66 @@ def test_summary_amounts_after_emis_and_buffer_are_accepted():
     allowed = allowed_amounts(snap, [snap.to_dict()], BASE)
     assert narrative_violation("About ₹33,000 is left after expenses, and ₹25,000 after EMIs.", allowed, snap) is None
     assert narrative_violation("Put ₹2,500 per month into a fund.", allowed, snap) is not None
+
+
+# ── Live AI summary replaced by rules text (Render logs, Dec 13 14:42) ──────
+def test_investment_prompt_fits_groq_free_tier_limit(monkeypatch):
+    """Groq refused the investment request with 413: prompt plus reply budget passed 8,000 tokens."""
+    import agents.investment_agent as ia
+    seen = {}
+
+    def capture(llm, *, system_prompt, user_message, max_tokens, fallback, **kw):
+        seen.update(chars=len(system_prompt) + len(user_message), max_tokens=max_tokens)
+        return fallback()
+    monkeypatch.setattr(ia, "call_agent", capture)
+    ia.run_investment_agent({**BASE, "financial_goals": ["retirement"]})
+    estimate = seen["chars"] / 3.5 + seen["max_tokens"] + lb.REASONING_TOKEN_HEADROOM   # generous chars/token
+    assert estimate < 8000, estimate
+
+
+def test_request_too_large_is_not_logged_as_a_rate_limit(monkeypatch, capsys):
+    class TooLarge:
+        def __init__(self, **kw):
+            self.model = kw["model"]
+
+        def invoke(self, messages):
+            raise RuntimeError("Error code: 413 - Request too large for model on tokens per minute (TPM)")
+    monkeypatch.setattr(lb, "ChatGroq", TooLarge)
+    monkeypatch.setattr(lb, "GROQ_KEYS", ["k"])
+    monkeypatch.setattr(lb, "GROQ_MODELS", ["m1", "m2"])
+    monkeypatch.setattr(lb, "DISABLED_GROQ_MODELS", set())
+    with pytest.raises(Exception):
+        lb._call_groq("s", "u", 100, agent_name="investment_agent")
+    out = capsys.readouterr().out
+    assert "request too large for m1" in out and "rate limit" not in out
+
+
+def test_summary_prompt_only_quotes_amounts_the_checker_accepts(client, monkeypatch):
+    """The summary AI was handed a removed tax guess and a two-month expense figure, then rejected for using them."""
+    import importlib
+    import backend.services.output_guard as og
+    got = {}
+
+    def answered(llm, *, fallback, user_message="", agent_name="", **kw):
+        if agent_name == "summary_agent":
+            got["msg"] = user_message
+        r = fallback()
+        for k in ("fallback_used", "llm_error", "parse_error"):
+            r.pop(k, None)
+        return r
+    for m in _AGENTS:
+        monkeypatch.setattr(importlib.import_module(f"agents.{m}"), "call_agent", answered)
+    orig = og._guard_summary
+
+    def keep_allowed(s, snap, results, allowed, notes):
+        got["allowed"] = allowed
+        return orig(s, snap, results, allowed, notes)
+    monkeypatch.setattr(og, "_guard_summary", keep_allowed)
+    h, _ = user(client)
+    client.post("/profile", json={**BASE, "monthly_credit_spend": 15000}, headers=h)
+    resp = client.post("/analysis", json={"analysis_type": "full"}, headers=h).json()
+    refused = [m.group(0) for m in og._AMOUNT.finditer(got["msg"])
+               if og._amount_to_rupees(m.group(1), m.group(2)) not in (0, 1)
+               and not any(abs(og._amount_to_rupees(m.group(1), m.group(2)) - a) <= 1 for a in got["allowed"])]
+    assert refused == []
+    assert resp["section_status"]["summary"]["source"] == "llm"

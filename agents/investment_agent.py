@@ -366,19 +366,19 @@ RISK PROFILE:
 - Final Blended Risk : {final_risk}
 
 PORTFOLIO ALLOCATION:
-{json.dumps(allocation, indent=2)}
+{json.dumps(allocation, separators=(",", ":"), default=str)}
 
 SIP PLAN:
 Total Monthly SIP: {money(sip_data['total_sip'])}
-{json.dumps(sip_data['sip_plan'], indent=2)}
+{json.dumps(sip_data['sip_plan'], separators=(",", ":"), default=str)}
 
 TAX SAVING PLAN:
-{json.dumps(sip_data['tax_plan'], indent=2)}
+{json.dumps(sip_data['tax_plan'], separators=(",", ":"), default=str)}
 
 EMERGENCY FUND GAP: {rs(sip_data['emergency_gap'])}
 
 PROJECTION AVAILABILITY:
-{json.dumps(retirement, indent=2)}
+{json.dumps(retirement, separators=(",", ":"), default=str)}
 No numerical projection or retirement target is publishable.
 
 USER PROFILE:

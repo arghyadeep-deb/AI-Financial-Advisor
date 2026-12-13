@@ -77,6 +77,44 @@ Use this to calculate actual return for user's spending pattern.
     return context
 
 
+# ─── Brief item views ─────────────────────────────────────────────────────────
+# Groq's free tier refuses a whole request (HTTP 413) when the prompt plus the
+# reply budget passes its per-minute token limit, so the agent gets short
+# summaries of each instrument and stock instead of the full knowledge-base
+# entries (pros, cons, long tax notes and so on).
+
+def _clip(value, limit: int):
+    text = value if isinstance(value, str) else ", ".join(str(v) for v in value) if isinstance(value, list) else str(value)
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _brief_investment(item: dict) -> dict:
+    out = {k: item[k] for k in ("name", "category", "risk_level", "expected_return_percent",
+                                "liquidity", "min_investment") if k in item}
+    if "time_horizon" in item:
+        out["time_horizon"] = _clip(item["time_horizon"], 60)
+    if item.get("instruments"):
+        out["instruments"] = _clip(item["instruments"][:4], 140)
+    if item.get("tax_saving_strategy"):
+        out["tax_note"] = _clip(item["tax_saving_strategy"], 120)
+    return out
+
+
+def _brief_stock(item: dict) -> dict:
+    out = {k: item[k] for k in ("company", "ticker", "sector", "market_cap_category", "risk_level",
+                                "long_term_growth_score") if k in item}
+    for key, limit in (("ideal_holding_period", 60), ("investment_style", 60), ("why_invest", 160)):
+        if item.get(key):
+            out[key] = _clip(item[key], limit)
+    if item.get("key_risks"):
+        out["main_risk"] = _clip(item["key_risks"][0], 100)
+    return out
+
+
+def _compact_json(value) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
 # ─── Investment Context Builder ───────────────────────────────────────────────
 
 def build_investment_context(profile: dict) -> str:
@@ -84,7 +122,7 @@ def build_investment_context(profile: dict) -> str:
     Build full context string for investment agent.
     Includes recommended instruments + allocation + rules.
     """
-    investments    = retrieve_investments(profile, top_k=7)
+    investments    = retrieve_investments(profile, top_k=5)
     allocation     = get_portfolio_allocation(profile)
     inv_rules      = get_investment_rules()
     rules          = load_systematic_rules()
@@ -110,8 +148,8 @@ def build_investment_context(profile: dict) -> str:
     rec_sip    = monthly_income * sip_rules.get("recommended_sip_percent_income", 20) / 100
     agg_sip    = monthly_income * sip_rules.get("aggressive_sip_percent_income", 30) / 100
 
-    investments_json = json.dumps(investments, indent=2)
-    allocation_json  = json.dumps(allocation, indent=2)
+    investments_json = "\n".join(_compact_json(_brief_investment(i)) for i in investments)
+    allocation_json  = _compact_json(allocation)
 
     context = f"""
 === USER FINANCIAL PROFILE ===
@@ -171,7 +209,7 @@ def build_stock_context(profile: dict) -> str:
     Build full context string for stock agent.
     Includes recommended stocks + allocation rules.
     """
-    stocks         = retrieve_stocks(profile, top_k=8)
+    stocks         = retrieve_stocks(profile, top_k=6)
     allocation     = get_portfolio_allocation(profile)
     inv_rules      = get_investment_rules()
 
@@ -186,7 +224,7 @@ def build_stock_context(profile: dict) -> str:
     equity_percent = allocation.get("equity", 60)
     equity_amount  = existing_invest * equity_percent / 100
 
-    stocks_json = json.dumps(stocks, indent=2)
+    stocks_json = "\n".join(_compact_json(_brief_stock(i)) for i in stocks)
 
     context = f"""
 === USER STOCK INVESTMENT PROFILE ===

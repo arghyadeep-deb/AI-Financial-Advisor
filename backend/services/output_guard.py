@@ -94,6 +94,10 @@ def allowed_amounts(snapshot: FinanceSnapshot, deterministic_parts: List[Any],
     emi = snapshot.monthly_debt_payment_paise or 0
     if emi and snapshot.surplus_paise:
         vals.add(Decimal(max(0, snapshot.surplus_paise - emi)) / 100)
+    # "A sudden two-month expense", "six months of expenses": whole months of declared expenses.
+    if snapshot.expenses_paise:
+        for months in range(1, 13):
+            vals.add(Decimal(snapshot.expenses_paise * months) / 100)
     if snapshot.flow_capacity_paise is not None and snapshot.available_contribution_paise is not None:
         vals.add(Decimal(max(0, snapshot.flow_capacity_paise - snapshot.available_contribution_paise)) / 100)
     out: Set[int] = set()

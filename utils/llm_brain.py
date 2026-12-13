@@ -71,6 +71,11 @@ def _groq_options(model: str, max_tokens: int) -> dict:
 DISABLED_GROQ_MODELS = set()
 
 
+def _is_request_too_large_error(err: str) -> bool:
+    # Groq answers HTTP 413 when prompt + reply budget pass the per-minute token limit.
+    return "413" in err or "too large" in err or "request_too_large" in err
+
+
 def _is_rate_limit_error(err: str) -> bool:
     return "rate" in err or "limit" in err or "quota" in err
 
@@ -159,6 +164,9 @@ def _call_groq(
                 if _is_unavailable_model_error(err):
                     DISABLED_GROQ_MODELS.add(model)
                     print(f"[LLM] Groq model unavailable {model} — skipping from now on")
+                    continue
+                elif _is_request_too_large_error(err):
+                    print(f"[LLM] Groq request too large for {model} ({agent_name}) — trying next...")
                     continue
                 elif _is_rate_limit_error(err):
                     print(f"[LLM] Groq rate limit on {model} — trying next...")
