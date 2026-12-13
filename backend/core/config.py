@@ -89,6 +89,8 @@ class Config:
     STATEMENT_MAX_BYTES = _int("STATEMENT_MAX_BYTES", 1024 * 1024)
     STATEMENT_MAX_ROWS = _int("STATEMENT_MAX_ROWS", 10000)
     STATEMENT_TIMEOUT_SECONDS = _int("STATEMENT_TIMEOUT_SECONDS", 5)
+    # Text-PDF statements (pilot preview only): same byte and row limits as CSV, plus a page cap.
+    STATEMENT_MAX_PAGES = _int("STATEMENT_MAX_PAGES", 50)
     RETENTION_INTERVAL_SECONDS = _int("RETENTION_INTERVAL_SECONDS", 3600)
     WORKER_STALE_SECONDS = _int("WORKER_STALE_SECONDS", 300)
     SOURCE_STORAGE_LIMIT_BYTES = _int("SOURCE_STORAGE_LIMIT_BYTES", 100 * 1024 * 1024)
@@ -247,7 +249,8 @@ class Config:
             raise ConfigError("Invalid operations scheduling bounds")
         if not (1 <= self.SOURCE_RETENTION_DAYS <= 3650 and 1 <= self.BACKUP_RETENTION_DAYS <= 3650
                 and 1 <= self.EXPORT_TTL_SECONDS <= 3600 and 1 <= self.STATEMENT_MAX_BYTES <= 10*1024*1024
-                and 1 <= self.STATEMENT_MAX_ROWS <= 10000 and 1 <= self.STATEMENT_TIMEOUT_SECONDS <= 30):
+                and 1 <= self.STATEMENT_MAX_ROWS <= 10000 and 1 <= self.STATEMENT_TIMEOUT_SECONDS <= 30
+                and 1 <= self.STATEMENT_MAX_PAGES <= 200):
             raise ConfigError("Invalid retention or parser bounds")
         if not (1 <= self.AUTH_IP_WINDOW_SECONDS <= 86400 and
                 all(1 <= v <= 10**6 for v in (self.AUTH_IP_LOGIN_LIMIT, self.AUTH_IP_SIGNUP_LIMIT, self.AUTH_IP_RESET_LIMIT))):

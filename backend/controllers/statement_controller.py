@@ -9,7 +9,7 @@ from backend.models.models import User, StatementAccount, StatementDocument, Sta
 from backend.schemas.statements import AccountCreate, Operation, Review, Split, LinkCreate, ReportCreate
 from backend.services import statement_service as service, monthly_report_service as reports
 from backend.finance import ledger
-from backend.finance.importers.registry import limits
+from backend.finance.importers.registry import limits, pdf_active
 
 router = APIRouter(tags=['Synthetic statements'])
 
@@ -42,6 +42,8 @@ async def upload(account_id: str, request: Request, background: BackgroundTasks,
     service.owned(db, StatementAccount, user.id, account_id)
     service.enabled()
     kind = request.headers.get('content-type', '').split(';')[0].strip().lower()
+    if kind == 'application/pdf' and pdf_active():
+        raise HTTPException(415, service.PDF_USE_PDF_IMPORT)
     if kind.startswith('image/') or kind in {'application/pdf'}:
         raise HTTPException(415, service.ERROR_MESSAGES_UNSUPPORTED)
     if kind not in {'text/csv', 'text/plain'}:

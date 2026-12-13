@@ -1,4 +1,6 @@
 // Import a bank CSV by telling us which column is which. Preview every row first; nothing is saved until you confirm.
+// With the pilot preview on, a text PDF statement can be chosen too: the server reads its table and the rows get
+// the very same checks and preview as a CSV.
 import { useState } from "react";
 import { api } from "../../lib";
 import { formatDate } from "../../format";
@@ -15,6 +17,14 @@ const PROBLEM: Record<string, string> = {
   empty_statement: "No data rows were found.",
   possible_duplicate_of_line: "Looks the same as an earlier row (same date, amount and text). Check it is a real repeat.",
   formula_like_text_neutralised: "Text starting with = + - or @ was made safe.",
+};
+/** Row problems that read differently for a PDF, where there is no column mapping to blame. */
+const PDF_PROBLEM: Record<string, string> = {
+  invalid_date: "Advisor could not read this date.",
+  invalid_amount: "Advisor could not read this amount.",
+  invalid_description: "This row has no description, or it is too long.",
+  unknown_direction: "Advisor could not tell whether this is money in or money out. Download a CSV from your bank instead.",
+  possible_duplicate_of_line: "Looks the same as an earlier row (same date, amount and text). Check it is a real repeat.",
 };
 /** Whole-request problems the server reports as a code (422). Row problems use PROBLEM above. */
 const REQUEST_PROBLEM: Record<string, string> = {
@@ -66,20 +76,32 @@ export function guessMapping(text: string, delimiter: string) {
 
 type Problem = { line: number; code: string; other_line?: number };
 
-function Problems({ list, kind }: { list: Problem[]; kind: "bad" | "warn" }) {
+function Problems({ list, kind, pdf }: { list: Problem[]; kind: "bad" | "warn"; pdf?: boolean }) {
   if (!list.length) return null;
   return (
     <div className="mn-stack-sm">
       <Banner kind={kind} lead={kind === "bad" ? "Fix these before importing." : "Please check."}>{kind === "bad" ? "The file cannot be imported as it is." : "These rows can still be imported."}</Banner>
       <Table caption="Rows to look at" captionHidden minWidth={420} columns={[
-        { key: "line", header: "Line", rowHeader: true, render: (p: Problem) => String(p.line) },
-        { key: "problem", header: "Problem", render: (p: Problem) => (PROBLEM[p.code] || p.code) + (p.other_line ? " (line " + p.other_line + ")" : "") },
+        { key: "line", header: pdf ? "Row" : "Line", rowHeader: true, render: (p: Problem) => String(p.line) },
+        { key: "problem", header: "Problem", render: (p: Problem) => ((pdf && PDF_PROBLEM[p.code]) || PROBLEM[p.code] || p.code) + (p.other_line ? (pdf ? " (row " : " (line ") + p.other_line + ")" : "") },
       ]} rows={list.slice(0, 50)} getKey={(p, i) => p.line + ":" + p.code + ":" + i} />
     </div>
   );
 }
 
-export function Mapped({ accounts, onChange }: { accounts: { id: string; label: string }[]; onChange: () => void }) {
+/** Base64 of a file's bytes, in chunks so a large PDF does not overflow the call stack. */
+function toBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(out);
+}
+const sizeLabel = (n: number) => (n >= 1024 * 1024 ? +(n / (1024 * 1024)).toFixed(1) + " MB" : Math.max(1, Math.floor(n / 1024)) + " KB");
+
+/** Present only while the server says text PDFs are accepted (pilot preview). */
+export type PdfLimits = { maxBytes: number; maxPages: number };
+
+export function Mapped({ accounts, onChange, pdf }: { accounts: { id: string; label: string }[]; onChange: () => void; pdf?: PdfLimits | null }) {
   const [acct, setAcct] = useState(accounts[0]?.id ?? "");
   const [text, setText] = useState("");
   const [delim, setDelim] = useState(",");
@@ -94,6 +116,7 @@ export function Mapped({ accounts, onChange }: { accounts: { id: string; label: 
   const [opening, setOpening] = useState("");
   const [closing, setClosing] = useState("");
   const [orderOk, setOrderOk] = useState(false);
+  const [pdfData, setPdfData] = useState<string | null>(null);
 
   const cells = text ? headerCells(text, delim) : [];
   const colOpts = (withNone?: boolean) => [
@@ -103,8 +126,15 @@ export function Mapped({ accounts, onChange }: { accounts: { id: string; label: 
   const clearResult = () => { setResult(null); setMsg(null); setOrderOk(false); };
 
   async function pickFile(f: File | undefined) {
-    clearResult(); setText("");
+    clearResult(); setText(""); setPdfData(null);
     if (!f) return;
+    if (pdf && (/\.pdf$/i.test(f.name) || f.type === "application/pdf")) {
+      if (f.size > pdf.maxBytes) { setMsg("This PDF is larger than " + sizeLabel(pdf.maxBytes) + ". Download a shorter date range from your bank, for example one to three months at a time."); setMsgKind("bad"); return; }
+      setPdfData(toBase64(await f.arrayBuffer()));
+      setMsg("Advisor will read the transactions from this PDF. Press Preview to check every row before anything is saved."); setMsgKind("warn");
+      return;
+    }
+    if (pdf && !/\.csv$/i.test(f.name) && f.type !== "text/csv") { setMsg("Scanned files and photos are not supported. Download a CSV or a text PDF statement from your bank's net banking."); setMsgKind("bad"); return; }
     if (!/\.csv$/i.test(f.name) && f.type !== "text/csv") { setMsg("Scanned files, photos and PDFs are not supported yet. Export a CSV from your bank instead."); setMsgKind("bad"); return; }
     if (f.size > 5 * 1024 * 1024) { setMsg("That file is too large."); setMsgKind("bad"); return; }
     const t = await f.text();
@@ -133,6 +163,17 @@ export function Mapped({ accounts, onChange }: { accounts: { id: string; label: 
   };
   const url = (what: string) => `/statement-accounts/${acct}/${what}`;
 
+  async function previewPdf() {
+    clearResult();
+    if (!pdfData) { setMsg("Choose a PDF file first."); setMsgKind("bad"); return; }
+    setBusy(true);
+    const r = await api(url("pdf-preview"), { method: "POST", body: { pdf_base64: pdfData } });
+    setBusy(false);
+    // The server's message says in plain words what was wrong (scanned, password-protected, no table, too long).
+    if (!r.ok) { setMsg(r.data?.detail?.message ?? r.error); setMsgKind("bad"); return; }
+    setResult(r.data);
+  }
+
   async function preview() {
     clearResult();
     if (!text) { setMsg("Choose a CSV file first."); setMsgKind("bad"); return; }
@@ -147,9 +188,11 @@ export function Mapped({ accounts, onChange }: { accounts: { id: string; label: 
 
   async function confirm() {
     setBusy(true);
-    const u = await api(url("mapped-uploads"), { method: "POST", body: { ...body(), confirm: true, expected_rows: result.row_count } });
+    const u = pdfData
+      ? await api(url("pdf-uploads"), { method: "POST", body: { pdf_base64: pdfData, confirm: true, expected_rows: result.row_count } })
+      : await api(url("mapped-uploads"), { method: "POST", body: { ...body(), confirm: true, expected_rows: result.row_count } });
     setBusy(false);
-    if (u.ok) { toast("Imported. Review the rows in the list below before anything counts."); setResult(null); onChange(); }
+    if (u.ok) { toast("Imported. Review the rows in the list below before anything counts."); setResult(null); if (pdfData) setMsg(null); onChange(); }
     else { setMsg(REQUEST_PROBLEM[u.data?.detail?.code] ?? u.error); setMsgKind("bad"); }
   }
 
@@ -160,10 +203,11 @@ export function Mapped({ accounts, onChange }: { accounts: { id: string; label: 
   return (
     <div className="mn-stack">
       <p className="mn-note-2">Tell us which column is which. You see every row checked before anything is saved, then you review it again before it counts.</p>
+      {pdf ? <p className="mn-note">You can also choose the statement PDF you downloaded from your bank's net banking (up to {pdf.maxPages} pages and {sizeLabel(pdf.maxBytes)}). Advisor reads its transaction table, so there are no columns to pick. Scanned or photographed pages and password-protected PDFs cannot be read, and no password is ever asked for.</p> : null}
       <div className="mn-grid">
         <Field label="Account" id="mp_acct"><Select options={accounts.map((a) => ({ value: a.id, label: a.label }))} value={acct} onChange={(e) => { setAcct(e.target.value); clearResult(); }} /></Field>
-        <Field label="CSV file" id="mp_file">
-          <input id="mp_file" className="ui-input mn-file" type="file" accept=".csv,text/csv" onChange={(e) => void pickFile(e.target.files?.[0])} />
+        <Field label={pdf ? "CSV or PDF file" : "CSV file"} id="mp_file">
+          <input id="mp_file" className="ui-input mn-file" type="file" accept={pdf ? ".csv,text/csv,.pdf,application/pdf" : ".csv,text/csv"} onChange={(e) => void pickFile(e.target.files?.[0])} />
         </Field>
       </div>
       {text ? (
@@ -193,23 +237,28 @@ export function Mapped({ accounts, onChange }: { accounts: { id: string; label: 
           <div className="mn-actions"><Button variant="secondary" loading={busy && !result} loadingLabel="Checking…" onClick={() => void preview()}>Preview</Button></div>
         </div>
       ) : null}
+      {pdfData ? (
+        <div className="mn-actions"><Button variant="secondary" loading={busy && !result} loadingLabel="Reading the PDF…" onClick={() => void previewPdf()}>Preview</Button></div>
+      ) : null}
       <div aria-live="polite">{msg ? <Banner kind={msgKind}>{msg}</Banner> : null}</div>
       {result ? (
         <div className="mn-stack">
-          <Problems list={result.errors || []} kind="bad" />
-          <Problems list={(result.warnings || []).filter((w: Problem) => w.code !== "balance_mismatch")} kind="warn" />
+          <Problems list={result.errors || []} kind="bad" pdf={result.source === "pdf"} />
+          <Problems list={(result.warnings || []).filter((w: Problem) => w.code !== "balance_mismatch")} kind="warn" pdf={result.source === "pdf"} />
           {result.ok ? (
             <>
-              {result.balance_check === "verified" ? <Banner kind="ok" lead="Balances check out.">The opening balance plus every row equals the closing balance you entered.</Banner> : null}
+              {result.balance_check === "verified" ? <Banner kind="ok" lead="Balances check out.">{result.source === "pdf" ? "The opening balance plus every row equals the closing balance on the statement." : "The opening balance plus every row equals the closing balance you entered."}</Banner> : null}
               {result.balance_check === "mismatch" ? (
                 <Banner kind="bad" lead="The balances do not match the rows.">
-                  The opening balance plus the rows comes to {exact(Math.abs(result.difference_paise))} {result.difference_paise > 0 ? "more" : "less"} than the closing balance you entered. This file cannot be imported until that is fixed: check the balances you typed, the column choices and the date range.
+                  {result.source === "pdf"
+                    ? <>The opening balance plus the rows comes to {exact(Math.abs(result.difference_paise))} {result.difference_paise > 0 ? "more" : "less"} than the closing balance on the statement, so a row may have been missed or misread. This PDF cannot be imported. Download a CSV from your bank instead.</>
+                    : <>The opening balance plus the rows comes to {exact(Math.abs(result.difference_paise))} {result.difference_paise > 0 ? "more" : "less"} than the closing balance you entered. This file cannot be imported until that is fixed: check the balances you typed, the column choices and the date range.</>}
                 </Banner>
               ) : null}
-              {result.balance_check === "unverified" ? <p className="mn-note">No balances were entered, so the rows have not been checked against a closing balance.</p> : null}
+              {result.balance_check === "unverified" ? <p className="mn-note">{result.source === "pdf" ? "Advisor could not find the opening and closing balances on this statement, so the rows have not been checked against a closing balance." : "No balances were entered, so the rows have not been checked against a closing balance."}</p> : null}
               {result.date_order_ambiguous ? (
                 <div className="mn-stack-sm">
-                  <Banner kind="warn" lead="Check the day and month order.">Every date in this file could be read either way round. You chose {DATE_FORMATS.find(([v]) => v === fmt)?.[1] ?? fmt}. The first row reads as {formatDate(result.rows?.[0]?.posting_date)}. Make sure that is right before importing.</Banner>
+                  <Banner kind="warn" lead="Check the day and month order.">Every date in this file could be read either way round. {result.source === "pdf" ? "Advisor read them as day/month/year, the usual order on Indian statements." : <>You chose {DATE_FORMATS.find(([v]) => v === fmt)?.[1] ?? fmt}.</>} The first row reads as {formatDate(result.rows?.[0]?.posting_date)}. Make sure that is right before importing.</Banner>
                   <Checkbox id="mp_order_ok" label="The day and month order is correct" checked={orderOk} onChange={(e) => setOrderOk(e.target.checked)} />
                 </div>
               ) : null}

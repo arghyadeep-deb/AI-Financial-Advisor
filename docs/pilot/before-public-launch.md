@@ -13,6 +13,7 @@ Do not open sign-up to the public until a lawyer or the college legal cell has a
 | Household and Protection pages | `PILOT_PREVIEW_FEATURES=true` on Render | Same switch. Data people typed in stays in the database. |
 | Tax tab in Reports (FY 2026-27 old vs new regime estimate and suggestions) | `PILOT_PREVIEW_FEATURES=true` on Render | Same switch. Saved tax details stay in the database and in the owner's data download. |
 | Download PDF of the latest analysis (Reports, About this report) | `PILOT_PREVIEW_FEATURES=true` on Render | Same switch. Limited by `EXPORT_DAILY_LIMIT`. |
+| Bank statement PDF import (Statements, "Upload a CSV or PDF from any bank": text PDFs in SBI, HDFC, ICICI, Axis and Kotak style layouts) | `PILOT_PREVIEW_FEATURES=true` on Render, on top of statement import being on | Same switch: PDFs are then refused as before and the PDF routes answer 404. Only the rows read from the PDF are kept (as the same canonical text a mapped CSV becomes); the PDF itself is not stored. Limits: `STATEMENT_MAX_BYTES`, `STATEMENT_MAX_ROWS`, `STATEMENT_MAX_PAGES` (default 50). Scanned and password-protected PDFs are refused; no password is ever asked for. Tested on made-up PDFs only: check against real statements from each bank before relying on it, and note pypdf runs in the same bounded parser child, not a reviewed OS sandbox. |
 
 `PILOT_PREVIEW_FEATURES` only works while sign-up is invite-only with a non-empty invite list, so
 switching `SIGNUP_INVITE_ONLY` off also switches these features off. Still set it to `false` on purpose.

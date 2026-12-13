@@ -81,6 +81,7 @@ def test_production_import_is_off_unless_switched_on(monkeypatch, tmp_path):
 
 def test_production_upload_accepts_csv_only_and_enforces_size(client, monkeypatch, tmp_path):
     _production(monkeypatch, tmp_path)
+    monkeypatch.setattr(config, "PILOT_PREVIEW_FEATURES", False)   # PDFs are refused as before when the preview is off
     token = client.post("/auth/signup", json=ACCOUNT).json()["access_token"]
     headers = {"Authorization": "Bearer " + token}
     assert client.get("/statement-formats", headers=headers).json()["enabled"] is True

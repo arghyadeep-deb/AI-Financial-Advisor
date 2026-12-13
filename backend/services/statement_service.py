@@ -16,6 +16,9 @@ ERROR_MESSAGES_UNSUPPORTED = ('Scanned documents and photos are not supported ye
                              'Nothing was sent to any outside service. '
                              'This pilot accepts fictional data only; no real bank layout is approved.')
 
+PDF_USE_PDF_IMPORT = ('This upload box takes the sample text format only. To import a PDF statement, use '
+                      '"Upload a CSV or PDF from any bank" on this page.')
+
 # API presentation belongs here; parser error codes remain stable and never expose
 # raw file contents, exception text, filesystem paths or provider details.
 ERROR_MESSAGES = {
@@ -184,8 +187,12 @@ def describe(job):
     out = {key: getattr(job, key) for key in ('id', 'account_id', 'document_id', 'work_id', 'generation',
         'revision', 'state', 'checkpoint', 'parser_version', 'error_code', 'start_date', 'end_date',
         'opening_paise', 'closing_paise', 'difference_paise', 'business_commit_id')}
-    out['error_message'] = (ERROR_MESSAGES.get(job.error_code) or parser_messages.get(job.error_code) or
-        'Statement processing stopped. Nothing was published. Check the supported layout and upload a corrected file.') if job.error_code else None
+    from backend.finance.importers.registry import pdf_active
+    if job.error_code == 'unsupported_pdf' and pdf_active():
+        out['error_message'] = PDF_USE_PDF_IMPORT
+    else:
+        out['error_message'] = (ERROR_MESSAGES.get(job.error_code) or parser_messages.get(job.error_code) or
+            'Statement processing stopped. Nothing was published. Check the supported layout and upload a corrected file.') if job.error_code else None
     actions = {'queued': ['cancel'], 'needs_review': ['resume', 'cancel'],
         'quarantined': ['cancel', 'reprocess'], 'completed': ['reverse'],
         'cancelled': ['reprocess'], 'reversed': ['reprocess']}

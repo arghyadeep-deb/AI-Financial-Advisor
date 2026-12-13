@@ -58,14 +58,20 @@ export function Statements() {
   }
 
   const rows = accounts || [];
+  // Text PDFs are accepted only while the server says so (pilot preview); otherwise everything reads as before.
+  const pdf = fmt.pdf === "text_only" && fmt.max_pages > 0 ? { maxBytes: Number(fmt.max_bytes) || 0, maxPages: Number(fmt.max_pages) } : null;
   return (
     <>
       <PageHeader title="Statements" subtitle={SUB} />
-      <div className="mn-gap"><Banner kind="info">Nothing is added to your records until you confirm it. This is a limited preview: sample format only, no PDF.</Banner></div>
+      <div className="mn-gap"><Banner kind="info">{pdf ? "Nothing is added to your records until you confirm it. This is a limited preview: bank CSVs, text PDF statements and the sample format." : "Nothing is added to your records until you confirm it. This is a limited preview: sample format only, no PDF."}</Banner></div>
       <SectionCard>
         <Section id="st-before" title="Before you upload" hint="What is accepted and what happens to your file.">
           <ul className="mn-bullets">
-            <li>Accepted: CSV or plain-text files. Not accepted yet: PDFs (including password-protected ones; no password is ever asked for or kept), photos and scanned pages (nothing is read by OCR).</li>
+            {pdf ? (
+              <li>Accepted: CSV or plain-text files, and text PDF statements downloaded from your bank's net banking (up to {pdf.maxPages} pages). Not accepted: password-protected PDFs (no password is ever asked for or kept; download a copy without one), photos and scanned pages (nothing is read by OCR).</li>
+            ) : (
+              <li>Accepted: CSV or plain-text files. Not accepted yet: PDFs (including password-protected ones; no password is ever asked for or kept), photos and scanned pages (nothing is read by OCR).</li>
+            )}
             <li>Your file is stored encrypted and kept for {fmt.source_retention_days || "a limited number of"} days, then removed.</li>
             <li>File contents are never sent to an AI model or any outside service.</li>
             <li>You can export or delete your data any time from <a href="#/settings">Settings</a>.</li>
@@ -84,7 +90,7 @@ export function Statements() {
             <div className="mn-actions"><Button type="submit">Add account</Button></div>
           </form>
         </Section>
-        <Section id="st-upload" title="Upload a statement" hint="Only the documented sample format works here. For any other bank, use the CSV option below. PDFs, photos and scanned files are not supported yet.">
+        <Section id="st-upload" title="Upload a statement" hint={pdf ? "Only the documented sample format works here. For any other bank, use the CSV or PDF option below. Photos and scanned files are not supported yet." : "Only the documented sample format works here. For any other bank, use the CSV option below. PDFs, photos and scanned files are not supported yet."}>
           {!rows.length ? <p className="mn-note-2">Add an account first.</p> : (
             <form className="mn-form" onSubmit={upload} noValidate aria-label="Upload a statement">
               <div className="mn-grid">
@@ -100,7 +106,7 @@ export function Statements() {
             </form>
           )}
         </Section>
-        {rows.length ? <Section id="st-csv" title="Upload a CSV from any bank" hint="Map the columns yourself. You check every row first."><Mapped accounts={rows} onChange={refresh} /></Section> : null}
+        {rows.length ? <Section id="st-csv" title={pdf ? "Upload a CSV or PDF from any bank" : "Upload a CSV from any bank"} hint={pdf ? "Map a CSV's columns yourself, or choose a text PDF statement. You check every row first." : "Map the columns yourself. You check every row first."}><Mapped accounts={rows} onChange={refresh} pdf={pdf} /></Section> : null}
         <Section id="st-imports" title="Your imports" hint="Each upload waits for your review before it counts." stack><Imports tick={tick} onChange={refresh} /></Section>
       </SectionCard>
     </>

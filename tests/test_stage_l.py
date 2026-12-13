@@ -91,7 +91,8 @@ def test_missing_columns_and_limits():
 
 
 @pytest.mark.parametrize('magic', [b'%PDF-1.7 x', b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff\xe0', b'GIF89a'])
-def test_scanned_and_image_files_rejected_with_clear_message(client, magic):
+def test_scanned_and_image_files_rejected_with_clear_message(client, magic, monkeypatch):
+    monkeypatch.setattr(config, 'PILOT_PREVIEW_FEATURES', False)   # PDFs are refused as before when the preview is off
     a = auth(client, 'scan@example.com')
     acct = account(client, a)
     r = client.post(f"/statement-accounts/{acct['id']}/uploads", headers={**a, 'Content-Type': 'text/plain'}, content=magic)
