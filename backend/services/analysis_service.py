@@ -10,6 +10,7 @@
 * "Latest" is chosen per section by recency, not by preferring full runs.
 """
 import logging
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -33,6 +34,10 @@ log = logging.getLogger("advisor.analysis")
 def _now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
+
+
+# "37/100 (D)", "37.0/100", "37 / 100 (B+)": the score phrase inside a saved summary.
+_SCORE_PHRASE = re.compile(r"\b\d+(?:\.\d+)?\s*/\s*100(?:\s*\((?:[A-F][+-]?|N/A)\))?")
 
 class AnalysisService:
 
@@ -177,6 +182,7 @@ class AnalysisService:
                         "guard_version": output_guard.GUARD_VERSION,
                         "reason": eligibility.reason, "stored_record_unchanged": True}
                     sect_status[name] = (r.section_status or {}).get(name, {})
+        self._sync_summary_score(merged, meta)
         newest = rows[0]
         return {
             "results": merged,
@@ -190,6 +196,36 @@ class AnalysisService:
             "by_kind": by_kind,
             "snapshot": newest.snapshot or {},
         }
+
+    @staticmethod
+    def _sync_summary_score(merged: Dict[str, Any], meta: Dict[str, Any]) -> None:
+        """Keep the Summary's score in step with a newer health-only run.
+
+        Running "Analyse saved profile" on Health saves only the health section, so the
+        merged report could say 37/100 in Summary and 59/100 in Financial health. The
+        stored record is left as it was; only the merged view takes the newer score.
+        """
+        summary, health = merged.get("summary"), merged.get("health")
+        s_meta, h_meta = meta.get("summary"), meta.get("health")
+        if not (isinstance(summary, dict) and isinstance(health, dict) and s_meta and h_meta):
+            return
+        if s_meta.get("analysis_id") == h_meta.get("analysis_id"):
+            return
+        if (h_meta.get("completed_at") or "") <= (s_meta.get("completed_at") or ""):
+            return
+        score, grade = health.get("overall_score"), health.get("grade")
+        if score is None:
+            return
+        shown = str(round(score)) if isinstance(score, (int, float)) else str(score)
+        label = f"{shown}/100 ({grade})" if grade else f"{shown}/100"
+        summary = dict(summary)
+        text = summary.get("executive_summary")
+        if isinstance(text, str):
+            new_text, count = _SCORE_PHRASE.subn(label, text, count=1)
+            summary["executive_summary"] = new_text if count else f"Your financial health score is {label}. {text}".strip()
+        summary["health_score"], summary["grade"] = score, grade
+        merged["summary"] = summary
+        s_meta["score_from_analysis_id"] = h_meta.get("analysis_id")
 
     def get_state(self, user_id: int) -> Dict[str, Any]:
         profile = ProfileService(self.db).get(user_id)

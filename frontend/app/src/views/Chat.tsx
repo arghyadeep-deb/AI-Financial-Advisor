@@ -35,6 +35,7 @@ function FiguresUsed({ figures }: { figures: ChatFigure[] }) {
 const RULES_NOTE: Record<string, string> = {
   rules_consent_off: "AI explanations are off in your privacy settings, so this answer comes from fixed rules.",
   rules_only: "The AI is unavailable right now, so this answer comes from fixed rules.",
+  rules_checks: "The AI's answer did not pass the number checks, so this answer comes from fixed rules.",
 };
 
 /** The backend titles a thread with the first 50 characters of the question, often cut mid-word. Cut back to a whole word. */
@@ -106,7 +107,7 @@ export function Chat() {
     setMessages((r.data.messages || []).map((m: any) => ({
       key: nextKey(), role: m.role === "user" ? "user" : "assistant", content: m.content,
       // Stored replies keep their source, so a reopened thread shows the same note as the live reply.
-      ...(m.reply_source === "rules_consent_off" || m.reply_source === "rules_only" ? { status: "degraded", replySource: m.reply_source } : {}),
+      ...(m.reply_source === "rules_consent_off" || m.reply_source === "rules_only" || m.reply_source === "rules_checks" ? { status: "degraded", replySource: m.reply_source } : {}),
       ...(m.role !== "user" && Array.isArray(m.figures_used) && m.figures_used.length ? { figuresUsed: m.figures_used } : {}),
     })));
     setShowThreads(false);

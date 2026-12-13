@@ -31,6 +31,7 @@ class StreamInterrupted(Exception):
 # ─── Load API Keys ────────────────────────────────────────────────────────────
 
 GROQ_KEYS = [k for k in [
+    os.getenv("GROQ_API_KEY"),      # plain name, as Groq's own docs and most hosts use it
     os.getenv("GROQ_API_KEY_1"),
     os.getenv("GROQ_API_KEY_2"),
     os.getenv("GROQ_API_KEY_3"),
@@ -44,10 +45,28 @@ GOOGLE_KEYS = [k for k in [
     os.getenv("GOOGLE_API_KEY_4"),
 ] if k]
 
-GROQ_MODELS = [
-    "llama-3.3-70b-versatile",
-    "llama-3.1-8b-instant",
+# Groq retired llama-3.3-70b-versatile and llama-3.1-8b-instant on 16 Aug 2026
+# (console.groq.com/docs/deprecations); calls to them return 404 model_not_found.
+# GROQ_MODELS (comma-separated) overrides this list without a code change when
+# Groq retires the next ones.
+DEFAULT_GROQ_MODELS = [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
 ]
+GROQ_MODELS = [m.strip() for m in os.getenv("GROQ_MODELS", "").split(",") if m.strip()] or DEFAULT_GROQ_MODELS
+
+# gpt-oss models think before answering, and that thinking counts toward the
+# output-token limit. Keep it short and give it room so the answer is not cut.
+REASONING_TOKEN_HEADROOM = 1024
+
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "").strip() or "gemini-2.5-flash"
+
+
+def _groq_options(model: str, max_tokens: int) -> dict:
+    """Per-model options for ChatGroq: reasoning models get low effort and token headroom."""
+    if model.startswith("openai/gpt-oss"):
+        return {"max_tokens": max_tokens + REASONING_TOKEN_HEADROOM, "reasoning_effort": "low"}
+    return {"max_tokens": max_tokens}
 
 DISABLED_GROQ_MODELS = set()
 
@@ -120,10 +139,10 @@ def _call_groq(
                 llm = ChatGroq(
                     api_key     = key,
                     model       = model,
-                    max_tokens  = max_tokens,
                     temperature = 0.3,
                     timeout     = _cfg.LLM_TIMEOUT_SECONDS,
                     max_retries = 0,
+                    **_groq_options(model, max_tokens),
                 )
                 messages = [
                     SystemMessage(content=system_prompt),
@@ -135,16 +154,18 @@ def _call_groq(
 
             except Exception as e:
                 err = str(e).lower()
-                if _is_rate_limit_error(err):
+                # A retired model's 404 also says "invalid_request_error", so check it
+                # before the key check or the model is never skipped.
+                if _is_unavailable_model_error(err):
+                    DISABLED_GROQ_MODELS.add(model)
+                    print(f"[LLM] Groq model unavailable {model} — skipping from now on")
+                    continue
+                elif _is_rate_limit_error(err):
                     print(f"[LLM] Groq rate limit on {model} — trying next...")
                     continue
                 elif _is_invalid_key_error(err):
                     print(f"[LLM] Groq invalid key — trying next key...")
                     break
-                elif _is_unavailable_model_error(err):
-                    DISABLED_GROQ_MODELS.add(model)
-                    print(f"[LLM] Groq model unavailable {model} — skipping from now on")
-                    continue
                 else:
                     print(f"[LLM] Groq error on {model}: {e}")
                     continue
@@ -186,7 +207,7 @@ def _call_gemini(
         try:
             llm = ChatGoogleGenerativeAI(
                 google_api_key    = key,
-                model             = "gemini-1.5-flash",
+                model             = GEMINI_MODEL,
                 max_output_tokens = max_tokens,
                 temperature       = 0.3,
                 timeout           = _cfg.LLM_TIMEOUT_SECONDS,
@@ -314,7 +335,7 @@ def stream_llm(
             keys = GOOGLE_KEYS.copy()
             random.shuffle(keys)
             for key in keys:
-                yield "gemini", key, "gemini-1.5-flash"
+                yield "gemini", key, GEMINI_MODEL
 
     per_provider = {"groq": 0, "gemini": 0}      # bounded budget per provider so failover stays reachable
     for provider, key, model in _providers():
@@ -324,8 +345,9 @@ def stream_llm(
         attempts += 1
         try:
             if provider == "groq":
-                llm = ChatGroq(api_key=key, model=model, max_tokens=max_tokens, temperature=0.3,
-                               streaming=True, timeout=_cfg.LLM_TIMEOUT_SECONDS, max_retries=0)
+                llm = ChatGroq(api_key=key, model=model, temperature=0.3, streaming=True,
+                               timeout=_cfg.LLM_TIMEOUT_SECONDS, max_retries=0,
+                               **_groq_options(model, max_tokens))
             else:
                 llm = ChatGoogleGenerativeAI(google_api_key=key, model=model, max_output_tokens=max_tokens,
                                              temperature=0.3, streaming=True,
@@ -341,6 +363,7 @@ def stream_llm(
             err = str(e).lower()
             if provider == "groq" and _is_unavailable_model_error(err):
                 DISABLED_GROQ_MODELS.add(model)
+            print(f"[LLM] {provider}/{model} could not start a stream for {agent_name}: {type(e).__name__}")
             continue            # nothing delivered yet: safe to try the next provider
 
     raise ProviderUnavailable(f"No provider could start a stream for {agent_name}")

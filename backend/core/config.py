@@ -156,6 +156,7 @@ class Config:
 
     # ── LLM Keys ──────────────────────────────────────────────────────────
     GROQ_KEYS = [
+        os.getenv("GROQ_API_KEY"),
         os.getenv("GROQ_API_KEY_1"),
         os.getenv("GROQ_API_KEY_2"),
         os.getenv("GROQ_API_KEY_3"),

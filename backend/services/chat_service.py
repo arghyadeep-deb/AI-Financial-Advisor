@@ -223,6 +223,9 @@ def deterministic_reply(user_name: str, snap: Optional[FinanceSnapshot], questio
     if reason == "consent_off":
         lead = (f"AI explanations are off in your privacy settings, {user_name}, so here are the recorded numbers "
                 "from your profile.")
+    elif reason == "checks":
+        lead = (f"The AI's answer didn't pass my number checks, {user_name}, so here are the recorded numbers "
+                "from your profile.")
     else:
         lead = (f"I'm temporarily unable to reach the AI models, {user_name}, so here are the recorded numbers "
                 "from your profile.")
@@ -495,17 +498,22 @@ Do not name specific stocks or funds. Keep replies to 3-6 sentences and end with
             stored = self.finish_turn(thread_id, reply, "degraded", client_message_id, reply_source="rules_consent_off")
             return {"reply": stored, "thread_id": thread_id, "status": "degraded", "replayed": False, **self._receipt(thread_id, client_message_id)}
         status = "ok"
+        source = None
         try:
             system_prompt, user_message = self._build_prompts(user_id, user_name, message, thread_id, snap)
             reply = call_llm(system_prompt=system_prompt, user_message=user_message,
                              max_tokens=600, agent_name="chat_agent")
-            if self._validate(reply, snap):
-                reply, status = deterministic_reply(user_name, snap, message, health=self._last_health(user_id)), "degraded"
+            violation = self._validate(reply, snap)
+            if violation:
+                log.warning("chat model reply withheld by checks: %s", violation)
+                reply, status = deterministic_reply(user_name, snap, message, reason="checks", health=self._last_health(user_id)), "degraded"
+                source = "rules_checks"
         except Exception as exc:                      # provider outage, timeout, bad key...
             log.warning("chat model unavailable: %s", type(exc).__name__)
             reply, status = deterministic_reply(user_name, snap, message, health=self._last_health(user_id)), "degraded"
+            source = None
 
-        stored = self.finish_turn(thread_id, reply, status, client_message_id)
+        stored = self.finish_turn(thread_id, reply, status, client_message_id, reply_source=source)
         return {"reply": stored, "thread_id": thread_id, "status": status, "replayed": False, **self._receipt(thread_id, client_message_id)}
 
     # ─── Streaming chat ───────────────────────────────────────────────────
@@ -543,6 +551,7 @@ Do not name specific stocks or funds. Keep replies to 3-6 sentences and end with
                 buffer += chunk
                 chunks.append(chunk)
         except ProviderUnavailable:
+            log.warning("chat model unavailable: no provider could start a stream")
             reply = deterministic_reply(user_name, snap, message, health=self._last_health(user_id))
             stored = self.finish_turn(thread_id, reply, "degraded", client_message_id)
             yield {"chunk": stored, "thread_id": thread_id}
@@ -555,9 +564,13 @@ Do not name specific stocks or funds. Keep replies to 3-6 sentences and end with
             return
 
         status = "ok"
-        if self._validate(buffer, snap):
-            buffer, status = deterministic_reply(user_name, snap, message, health=self._last_health(user_id)), "degraded"
-        stored = self.finish_turn(thread_id, buffer, status, client_message_id)
+        source = None
+        violation = self._validate(buffer, snap)
+        if violation:
+            log.warning("chat model reply withheld by checks: %s", violation)
+            buffer, status = deterministic_reply(user_name, snap, message, reason="checks", health=self._last_health(user_id)), "degraded"
+            source = "rules_checks"
+        stored = self.finish_turn(thread_id, buffer, status, client_message_id, reply_source=source)
         # Validate the whole response before exposing any provider text: a later
         # chunk can change an otherwise benign prefix into an unsafe instruction.
         for chunk in (chunks if status == "ok" and stored == buffer else [stored]):

@@ -221,10 +221,10 @@ def test_stream_rejected_answer_persists_rules_only_receipt(client, me, monkeypa
     monkeypatch.setattr(cs, 'stream_llm', lambda **kw: iter(['You have a monthly surplus of Rs 10,000.']))
     out = sse(client.post('/chat/stream', json={'message': 'help', 'client_message_id': 'rejected-stream'},
                           headers=me))[-1]
-    assert out['replace'] and out['reply_source'] == 'rules_only'
+    assert out['replace'] and out['reply_source'] == 'rules_checks'
     assert next(f for f in out['figures_used'] if f['label'] == 'Monthly shortfall')['value'] == '10000.00'
     saved = client.get(f"/threads/{out['thread_id']}", headers=me).json()['messages'][-1]
-    assert saved['reply_source'] == 'rules_only' and saved['figures_used'] == out['figures_used']
+    assert saved['reply_source'] == 'rules_checks' and saved['figures_used'] == out['figures_used']
 
 
 @pytest.mark.parametrize('stream', [False, True])

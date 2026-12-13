@@ -1,0 +1,136 @@
+"""Regressions from the Dec 13 live check on the pilot (each failed before its fix)."""
+import uuid
+
+import backend.services.chat_service as cs
+import utils.llm_brain as lb
+from backend.models.models import Analysis
+
+PW = "Correct-Horse-9"
+BASE = {"age": 30, "employment_type": "salaried", "monthly_income": 85000, "monthly_expenses": 52000,
+        "existing_savings": 40000, "existing_investments": 150000, "existing_debts": 600000,
+        "monthly_debt_payment": 8000, "risk_tolerance": "moderate", "investment_horizon": "long"}
+
+
+def user(client):
+    b = client.post("/auth/signup", json={"adult_confirmed": True, "email": f"l-{uuid.uuid4().hex[:8]}@example.com",
+                                          "full_name": "Live Check", "password": PW}).json()
+    return {"Authorization": f"Bearer {b['access_token']}"}, b["user_id"]
+
+
+# ── Summary tab kept the score of an older full run ────────────────────────
+def test_summary_takes_the_score_of_a_newer_health_only_run(client):
+    h, uid = user(client)
+    assert client.post("/profile", json=BASE, headers=h).status_code in (200, 201)
+    full = client.post("/analysis", json={"analysis_type": "full"}, headers=h).json()
+    # Make the saved full run look like the live one: its summary still carries the old score.
+    db = client.session_factory()
+    row = db.get(Analysis, full["analysis_id"])
+    results = dict(row.results)
+    summary = dict(results["summary"])
+    summary["executive_summary"] = "Your financial health score is 37/100 (D). " + summary["executive_summary"].split(". ", 1)[-1]
+    summary["health_score"], summary["grade"] = 37, "D"
+    results["summary"] = summary
+    health = dict(results["health"]); health["overall_score"], health["grade"] = 37, "D"
+    results["health"] = health
+    row.results = results
+    db.commit()
+    db.close()
+
+    fresh = client.post("/analysis", json={"analysis_type": "health"}, headers=h).json()
+    score, grade = fresh["results"]["health"]["overall_score"], fresh["results"]["health"]["grade"]
+    assert score != 37
+
+    last = client.get("/analysis/last", headers=h).json()
+    s = last["results"]["summary"]
+    assert f"{round(score)}/100 ({grade})" in s["executive_summary"] and "37/100" not in s["executive_summary"]
+    assert s["health_score"] == score and s["grade"] == grade
+    assert last["results"]["health"]["overall_score"] == score
+    # The stored record is left as it was.
+    db = client.session_factory()
+    assert "37/100" in db.get(Analysis, full["analysis_id"]).results["summary"]["executive_summary"]
+    db.close()
+
+
+def test_summary_from_the_same_run_as_health_is_left_alone(client):
+    h, _ = user(client)
+    client.post("/profile", json=BASE, headers=h)
+    full = client.post("/analysis", json={"analysis_type": "full"}, headers=h).json()
+    last = client.get("/analysis/last", headers=h).json()
+    assert last["results"]["summary"]["executive_summary"] == full["results"]["summary"]["executive_summary"]
+
+
+# ── AI chat never answered: Groq retired both models on 16 Aug 2026 ────────
+def test_default_groq_models_are_not_the_retired_llama_ones():
+    assert "llama-3.3-70b-versatile" not in lb.DEFAULT_GROQ_MODELS
+    assert "llama-3.1-8b-instant" not in lb.DEFAULT_GROQ_MODELS
+    assert lb.DEFAULT_GROQ_MODELS[0] == "openai/gpt-oss-120b"
+
+
+def test_reasoning_models_get_token_headroom_and_low_effort():
+    opts = lb._groq_options("openai/gpt-oss-120b", 600)
+    assert opts == {"max_tokens": 600 + lb.REASONING_TOKEN_HEADROOM, "reasoning_effort": "low"}
+    assert lb._groq_options("some-other-model", 600) == {"max_tokens": 600}
+
+
+def test_retired_model_404_skips_the_model_instead_of_dropping_the_key(monkeypatch):
+    seen = []
+
+    class FakeGroq:
+        def __init__(self, **kw):
+            self.model = kw["model"]
+            seen.append(kw["model"])
+
+        def invoke(self, messages):
+            if self.model == "retired":
+                raise Exception("Error code: 404 - {'error': {'message': 'The model `retired` has been "
+                                "decommissioned', 'type': 'invalid_request_error', 'code': 'model_decommissioned'}}")
+            class R: content = "answer"
+            return R()
+
+    monkeypatch.setattr(lb, "ChatGroq", FakeGroq)
+    monkeypatch.setattr(lb, "GROQ_KEYS", ["only-key"])
+    monkeypatch.setattr(lb, "GROQ_MODELS", ["retired", "current"])
+    monkeypatch.setattr(lb, "DISABLED_GROQ_MODELS", set())
+    assert lb._call_groq("s", "u", 50, agent_name="t") == "answer"
+    assert seen == ["retired", "current"] and "retired" in lb.DISABLED_GROQ_MODELS
+
+
+def test_plain_groq_api_key_name_is_read(monkeypatch):
+    import importlib
+    monkeypatch.setenv("GROQ_API_KEY", "plain-name-key")
+    for n in ("GROQ_API_KEY_1", "GROQ_API_KEY_2", "GROQ_API_KEY_3", "GROQ_API_KEY_4"):
+        monkeypatch.delenv(n, raising=False)
+    monkeypatch.setattr(lb, "load_dotenv", lambda *a, **k: None, raising=False)
+    import dotenv
+    monkeypatch.setattr(dotenv, "load_dotenv", lambda *a, **k: None)
+    fresh = importlib.reload(lb)
+    try:
+        assert fresh.GROQ_KEYS == ["plain-name-key"]
+    finally:
+        monkeypatch.delenv("GROQ_API_KEY", raising=False)
+        importlib.reload(lb)
+
+
+def test_groq_models_can_be_set_without_a_code_change(monkeypatch):
+    import importlib
+    import dotenv
+    monkeypatch.setattr(dotenv, "load_dotenv", lambda *a, **k: None)
+    monkeypatch.setenv("GROQ_MODELS", "a/one, b/two")
+    try:
+        assert importlib.reload(lb).GROQ_MODELS == ["a/one", "b/two"]
+    finally:
+        monkeypatch.delenv("GROQ_MODELS", raising=False)
+        importlib.reload(lb)
+
+
+# ── "Unable to reach the AI" was also shown when our checks turned an answer down ──
+def test_answer_turned_down_by_checks_says_so_and_not_that_the_ai_is_unreachable(client, monkeypatch):
+    monkeypatch.setattr(cs, "call_llm", lambda **kw: "answer")
+    monkeypatch.setattr(cs.ChatService, "_validate", lambda self, reply, snap: "unsupported_projection")
+    h, _ = user(client)
+    client.post("/profile", json=BASE, headers=h)
+    assert client.post("/privacy/consents", headers=h, json={
+        "purpose": "model_inference", "granted": True, "notice_version": "synthetic-inr-v1"}).status_code == 201
+    out = client.post("/chat", json={"message": "How much emergency fund do I need?"}, headers=h).json()
+    assert out["status"] == "degraded" and out.get("reply_source") == "rules_checks"
+    assert "didn't pass my number checks" in out["reply"] and "unable to reach" not in out["reply"]
