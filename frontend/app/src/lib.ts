@@ -87,3 +87,19 @@ export function nothingToInvest(snapshot: any): boolean {
 }
 
 export { compactInr } from "./format";
+
+/**
+ * Did the AI drop out of the last analysis? Overall status "degraded" also covers sections that are
+ * unavailable for data reasons (the growth outlook without validated assumptions, the optimizer with
+ * nothing to optimise), so it is not a sign of AI trouble on its own. Look at each section's source.
+ * A run saved before section sources existed falls back to the overall status.
+ */
+export function aiFellBack(resp: any): boolean {
+  if (!resp) return false;
+  const st = resp.status;
+  if (st !== "degraded" && st !== "partial") return false;
+  const sections = Object.entries(resp.section_status || {}).filter(([k, v]) => k !== "_meta" && v && typeof v === "object");
+  if (!sections.length) return true;
+  return sections.some(([, v]: [string, any]) =>
+    v.status === "failed" || v.source === "deterministic_fallback" || v.reason === "model_unavailable_or_invalid" || v.reason === "agent_error");
+}

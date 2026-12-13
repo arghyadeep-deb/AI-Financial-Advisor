@@ -3,7 +3,7 @@ import { api, contributionState } from "../lib";
 import { fetchBlob } from "../legacy/api.js";
 import { Button, Card, EmptyState, Ledger, LinkButton, PageHeader, toast } from "../ui";
 import { TaxTab } from "./reports/TaxTab";
-import { formatDate, formatINR } from "../format";
+import { formatDate, formatINR, formatPaise } from "../format";
 import {
   Disclaimer, SourceConflicts, HealthResults, InvestmentResults, LoadingBody, NothingToInvest, ProfileMissing, ProjectionBlock, ProjectionUnavailable, RunBanners, TextList, partlyLine, safeAmount, textOf, tidy, useSaved,
 } from "./analysisShared";
@@ -24,6 +24,30 @@ function useCapability(path: string): boolean {
   return on;
 }
 
+/** The saved Tax (preview) estimate, when the tab is on and an estimate was saved; null otherwise. */
+function useTaxEstimate(on: boolean): any {
+  const [est, setEst] = useState<any>(null);
+  useEffect(() => {
+    if (!on) { setEst(null); return; }
+    let live = true;
+    void api("/tax-suggestions").then((r) => { if (live) setEst(r.ok && r.data?.state === "data" ? r.data.estimate : null); });
+    return () => { live = false; };
+  }, [on]);
+  return est;
+}
+
+/** Summary's tax line: the analysis figure when it has one, else the saving from picking the lower regime in the Tax tab. */
+export function taxSavingText(saved: unknown, est: any, taxOn: boolean): string {
+  if (saved !== null && saved !== undefined) return formatINR(saved);
+  if (est && est.status === "estimate") {
+    const diff = Number(est.difference_old_minus_new_paise);
+    if (est.lower_regime === "same" || diff === 0) return "₹0: both regimes come to about the same (Tax tab estimate)";
+    if (Number.isFinite(diff)) return formatPaise(Math.abs(diff)) + " a year by choosing the " + (est.lower_regime === "old" ? "old" : "new") + " regime (Tax tab estimate)";
+  }
+  if (est && est.status === "outside_scope") return "Not available: outside what the tax estimate covers";
+  return taxOn ? "Not worked out yet: fill in the Tax (preview) tab" : "Not available";
+}
+
 const none = (what: string) => <EmptyState title={`No ${what} yet`} framed><p>This part was not part of your last saved analysis. Run a full analysis from the dashboard to fill it in.</p></EmptyState>;
 
 export function Reports() {
@@ -32,6 +56,7 @@ export function Reports() {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const taxOn = useCapability("/capabilities/tax-suggestions");
   const exportOn = useCapability("/capabilities/analysis-export");
+  const taxEstimate = useTaxEstimate(taxOn && tab === "Summary");
   const TABS: readonly Tab[] = taxOn ? [...BASE_TABS, "Tax"] : BASE_TABS;
 
   const sub = "Your latest saved results, grouped by topic.";
@@ -68,7 +93,7 @@ export function Reports() {
   }
 
   let panel: ReactNode;
-  if (tab === "Summary") panel = <SummaryTab s={res.summary} snap={snap} nothing={nothing} />;
+  if (tab === "Summary") panel = <SummaryTab s={res.summary} snap={snap} nothing={nothing} taxText={taxSavingText(res.summary?.key_numbers?.annual_tax_saving, taxEstimate, taxOn)} />;
   else if (tab === "Health") panel = res.health ? <div className="an-stack"><HealthResults hl={res.health} dateText={ranOn || undefined} suppressAdvice={nothing} /></div> : none("health result");
   else if (tab === "Investment") panel = res.investment ? <div className="an-stack"><InvestmentResults inv={res.investment} snap={snap} sim={res.simulation} start={Number(profile.existing_investments) || 0} /></div> : none("investment result");
   else if (tab === "Optimizer") panel = nothing ? <NothingToInvest snap={snap} /> : <OptimizerTab o={res.optimizer} taxOn={taxOn} openTax={() => setTab("Tax")} />;
@@ -151,7 +176,7 @@ function ReportDetails({ last, profile, snap, exportOn }: { last: any; profile: 
   );
 }
 
-function SummaryTab({ s, snap, nothing }: { s: any; snap: any; nothing: boolean }) {
+function SummaryTab({ s, snap, nothing, taxText }: { s: any; snap: any; nothing: boolean; taxText: string }) {
   if (!s) return none("summary");
   const k = s.key_numbers || {};
   const safe = safeAmount(snap);
@@ -162,7 +187,7 @@ function SummaryTab({ s, snap, nothing }: { s: any; snap: any; nothing: boolean 
     { label: "Monthly shortfall", value: formatINR(k.monthly_shortfall) },
     { label: "Safe to invest each month", value: safe !== null ? formatINR(safe) : "Not available" },
     { label: "Emergency fund gap", value: formatINR(k.emergency_fund_gap) },
-    { label: "Annual tax saving", value: k.annual_tax_saving === null || k.annual_tax_saving === undefined ? "Not available" : formatINR(k.annual_tax_saving) },
+    { label: "Annual tax saving", value: taxText },
   ].filter(Boolean) as { label: string; value: string }[];
   return (
     <div className="an-stack">

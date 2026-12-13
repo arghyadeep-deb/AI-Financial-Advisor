@@ -21,8 +21,12 @@
 .messages-inner { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; min-height: 100%; }
 .msg.user { align-self: flex-end; max-width: 85%; padding: 10px 14px; border-radius: var(--r-md); background: var(--raised); overflow-wrap: anywhere; }
 .msg.user.pending { opacity: .7; }
-.msg-text { white-space: pre-line; }
-.msg-text > p + p { margin-top: var(--s-3); }
+.msg-text > * + * { margin-top: var(--s-3); }
+.msg-text ul, .msg-text ol { margin: 0; padding-left: 1.4em; }
+.msg-text ul { list-style: disc; }
+.msg-text ol { list-style: decimal; }
+.msg-text li + li { margin-top: var(--s-1, 4px); }
+.msg-text strong { font-weight: 600; }
 .msg.assistant { max-width: 68ch; overflow-wrap: anywhere; }
 .msg-who { margin-bottom: 6px; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; }
 .msg-note { margin-top: var(--s-2); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-3); font-size: var(--fs-label); line-height: 1.5; color: var(--ink-2); }

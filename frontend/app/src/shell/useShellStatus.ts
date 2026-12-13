@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ANALYSIS_EVENT, api, loadLast, session, state } from "../lib";
+import { ANALYSIS_EVENT, aiFellBack, api, loadLast, session, state } from "../lib";
 import type { FeatureKey } from "../routes";
 
 /** What the shell can tell from the same API signals the screens use.
@@ -38,7 +38,7 @@ async function loadCapabilities(done: () => void) {
 }
 
 export type ShellStatus = {
-  /** True when the last analysis ran without the AI ("degraded" or "partial"): the footer says "Rules-only text today". */
+  /** True when a section of the last analysis fell back to fixed rules because the AI failed or its text was rejected. */
   rulesOnly: boolean;
   features: Features;
 };
@@ -59,11 +59,10 @@ export function useShellStatus(route: string): ShellStatus {
   }, [route]);
 
   const last = state.last as any;
-  const status = last && last.found ? last.status : null;
   const inv = last?.results?.investment;
   const gated = inv ? (inv.named_products?.status === "gated" || !(inv.stock_recommendations || []).length) : null;
   return {
-    rulesOnly: status === "degraded" || status === "partial",
+    rulesOnly: last && last.found ? aiFellBack(last) : false,
     features: { statements: formatsEnabled, stocks: gated === null ? null : !gated, household: caps.household, protection: caps.protection },
   };
 }

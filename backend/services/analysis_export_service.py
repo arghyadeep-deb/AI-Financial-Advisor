@@ -63,6 +63,20 @@ def paise_text(paise: Any) -> str:
     return 'Not available' if type(paise) is not int else rupees(Decimal(paise) / 100)
 
 
+def tax_saving_text(saved: Any, tax: dict | None) -> str:
+    """The analysis figure when it has one, else the saving from picking the lower regime in the saved tax estimate."""
+    if saved is not None:
+        return rupees(saved)
+    if tax and tax.get('status') == 'estimate':
+        diff = tax.get('difference_old_minus_new_paise')
+        if tax.get('lower_regime') == 'same' or diff == 0:
+            return '₹0: both regimes come to about the same (saved tax estimate)'
+        if type(diff) is int:
+            regime = 'old' if tax.get('lower_regime') == 'old' else 'new'
+            return f'{paise_text(abs(diff))} a year by choosing the {regime} regime (saved tax estimate)'
+    return 'Not available'
+
+
 def _rupee(text: str) -> str:
     """'Rs 2,72,000' -> '₹2,72,000', matching the tables in the same report."""
     return re.sub(r'\bRs\.? ?(?=-?\d)', '₹', text)
@@ -203,7 +217,7 @@ def render(last: dict, profile: Any, tax: dict | None) -> bytes:
             ['Monthly shortfall', rupees(k.get('monthly_shortfall'))],
             ['Safe to invest each month', paise_text(safe) if type(safe) is int and safe >= 0 else 'Not available'],
             ['Emergency fund gap', rupees(k.get('emergency_fund_gap'))],
-            ['Annual tax saving', rupees(k.get('annual_tax_saving'))],
+            ['Annual tax saving', tax_saving_text(k.get('annual_tax_saving'), tax)],
         ], [250, 249])
         if nothing:
             line(snap.get('contribution_reason') or 'Nothing is left to invest each month after expenses and '

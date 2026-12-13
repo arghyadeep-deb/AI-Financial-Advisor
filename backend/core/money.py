@@ -106,6 +106,15 @@ def format_inr(paise: Optional[int]) -> str:
     return f"{sign}Rs {s}.{rem:02d}" if rem else f"{sign}Rs {s}"
 
 
+def format_inr_whole(paise: Optional[int]) -> str:
+    """Like format_inr, rounded to whole rupees (half up), for prose where paise only add noise."""
+    if paise is None:
+        return "unavailable"
+    sign = -1 if paise < 0 else 1
+    rupees = (abs(int(paise)) + PAISE_PER_RUPEE // 2) // PAISE_PER_RUPEE
+    return format_inr(sign * rupees * PAISE_PER_RUPEE)
+
+
 def sum_paise(values) -> int:
     total = 0
     for v in values:

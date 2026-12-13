@@ -113,10 +113,18 @@ export function formatDate(input: unknown): string {
   return `${d} ${MONTHS[m]} ${y}`;
 }
 
-/** Model and rule text: "Rs 43,200" / "Rs. 43200" -> "₹43,200", and Western-grouped "₹272,000" -> "₹2,72,000" and "₹68,921,894" -> "₹6,89,21,894". */
+/** "₹22,666.67" -> "₹22667" (regrouped by the next step). Amounts under ₹100 and "₹3.12 lakh"-style figures keep their decimals. */
+function roundRupeesInText(s: string): string {
+  return s.replace(/₹(\d{1,3}(?:,\d{2,3})+|\d+)\.(\d{1,2})(?!\d)(?!\s?(?:lakhs?|crores?|cr|l|k)\b)/gi, (m, whole: string, frac: string) => {
+    const value = Number(whole.replace(/,/g, "") + "." + frac);
+    if (!Number.isFinite(value) || value < 100) return m;
+    return "₹" + Math.round(value);
+  });
+}
+
+/** Model and rule text: "Rs 43,200" / "Rs. 43200" -> "₹43,200", Western-grouped "₹272,000" -> "₹2,72,000" and "₹68,921,894" -> "₹6,89,21,894", and paise dropped from amounts of ₹100 or more ("₹22,666.67" -> "₹22,667"). */
 export function indianizeText(s: string): string {
-  return String(s)
-    .replace(/\bRs\.?\s?(?=\d)/g, "₹")
+  return roundRupeesInText(String(s).replace(/\bRs\.?\s?(?=\d)/g, "₹"))
     .replace(/₹(\d+)(?!\d|,\d)/g, (m, d: string) => (d.length > 3 ? "₹" + groupIndian(d) : m))
     .replace(/₹(\d{1,3}(?:,\d{3})+)(?!\d|,\d)/g, (_m, g: string) => "₹" + groupIndian(g.replace(/,/g, "")));
 }

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { api, loadLast, section, state } from "../lib";
 import { streamChat, type ChatFigure } from "./chat/stream";
-import { formatDate, formatINR, formatNumber, indianizeText } from "../format";
+import { formatDate, formatINR, formatNumber } from "../format";
 import { Banner, Button, EmptyState, Icon, PageHeader, SkeletonRows, StatusDot } from "../ui";
 import { whenDate } from "./settings/when";
 import { newKey } from "./household/common";
 import { SNAPSHOT_CHANGED_TEXT, currentSnapshotId, loadSnapshot, snapshotEpoch } from "../snapshot";
+import { RichText } from "./chat/RichText";
 import "./chat/chat.css";
 
 type Thread = { id: number; title: string; created_at?: string };
@@ -47,15 +48,12 @@ export function tidyTitle(raw: string | undefined, id: number): string {
   return (at > 20 ? t.slice(0, at) : t).replace(/[,;:\s]+$/, "") + "…";
 }
 
-const paragraphs = (text: string) => indianizeText(text).split(/\n{2,}/).filter((p) => p.trim());
-
 function Bubble({ m }: { m: Msg }) {
   if (m.role === "user") return <div className={"msg user" + (m.pending ? " pending" : "")}><p>{m.content}</p></div>;
-  const body = paragraphs(m.content);
   return (
     <article className="msg assistant" aria-label="Advisor reply">
       <p className="msg-who">Advisor</p>
-      {m.streaming && !m.content ? <p className="msg-typing">Working on your answer…</p> : <div className="msg-text">{body.map((p, i) => <p key={i}>{p}</p>)}</div>}
+      {m.streaming && !m.content ? <p className="msg-typing">Working on your answer…</p> : <div className="msg-text"><RichText text={m.content} /></div>}
       {!m.streaming && m.status === "degraded" ? (
         <p className="msg-note"><StatusDot status="warn">Rules-only reply</StatusDot><span>{RULES_NOTE[m.replySource ?? ""] ?? RULES_NOTE.rules_only}</span></p>
       ) : null}

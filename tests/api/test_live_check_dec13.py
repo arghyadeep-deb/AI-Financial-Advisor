@@ -134,3 +134,61 @@ def test_answer_turned_down_by_checks_says_so_and_not_that_the_ai_is_unreachable
     out = client.post("/chat", json={"message": "How much emergency fund do I need?"}, headers=h).json()
     assert out["status"] == "degraded" and out.get("reply_source") == "rules_checks"
     assert "didn't pass my number checks" in out["reply"] and "unable to reach" not in out["reply"]
+
+
+# ── Second live check: chat answers named four parts, showed paise ─────────
+def _health():
+    from engines.financial_health_engine import FinancialHealthEngine
+    return FinancialHealthEngine().calculate(dict(BASE, credit_score=742))
+
+
+def test_ai_gets_every_part_of_the_score_with_its_aim():
+    text = cs.score_breakdown_for_ai(_health())
+    assert text.startswith("The score has 5 parts")
+    for name in ("Left after expenses and EMIs", "Emergency fund", "EMIs against income",
+                 "Investments held so far", "Credit score"):
+        assert f"  - {name}: " in text
+    assert "aim: EMIs below 36% of income" in text and "aim: 750+" in text
+    assert cs.score_breakdown_for_ai(None) == ""
+
+
+def test_chat_prompt_asks_for_all_parts_and_whole_rupees(client, monkeypatch):
+    seen = {}
+
+    def fake(**kw):
+        seen.update(kw)
+        return "Your score is 59."
+    monkeypatch.setattr(cs, "call_llm", fake)
+    h, _ = user(client)
+    client.post("/profile", json=BASE, headers=h)
+    client.post("/analysis", json={"analysis_type": "health"}, headers=h)
+    assert client.post("/privacy/consents", headers=h, json={
+        "purpose": "model_inference", "granted": True, "notice_version": "synthetic-inr-v1"}).status_code == 201
+    client.post("/chat", json={"message": "Why is my health score what it is?"}, headers=h)
+    prompt = " ".join(str(v) for v in seen.values())
+    assert "cover every part listed in the score breakdown" in prompt
+    assert "never with paise" in prompt and "never invent ranges" in prompt
+    assert "  - EMIs against income: " in prompt
+    facts = prompt.split("=== VERIFIED FACTS")[1].split("=== LATEST ANALYSIS")[0]
+    import re
+    assert "Rs " in facts and not re.search(r"Rs [\d,]+\.\d", facts)
+
+
+def test_whole_rupee_format_rounds_half_up():
+    from backend.core.money import format_inr_whole
+    assert format_inr_whole(2266667) == "Rs 22,667"
+    assert format_inr_whole(209999) == "Rs 2,100"
+    assert format_inr_whole(27200000) == "Rs 2,72,000"
+    assert format_inr_whole(-150) == "-Rs 2"
+    assert format_inr_whole(None) == "unavailable"
+
+
+# ── Summary said "Annual tax saving: Not available" while the Tax tab worked ──
+def test_pdf_tax_saving_comes_from_the_saved_estimate():
+    from backend.services.analysis_export_service import tax_saving_text
+    est = {"status": "estimate", "lower_regime": "new", "difference_old_minus_new_paise": 8060000}
+    assert tax_saving_text(None, est) == "₹80,600 a year by choosing the new regime (saved tax estimate)"
+    assert tax_saving_text(None, {**est, "lower_regime": "old", "difference_old_minus_new_paise": -50000}).startswith("₹500 a year by choosing the old")
+    assert tax_saving_text(None, {**est, "lower_regime": "same", "difference_old_minus_new_paise": 0}).startswith("₹0")
+    assert tax_saving_text(None, None) == "Not available"
+    assert tax_saving_text(1200, est) == "₹1,200"

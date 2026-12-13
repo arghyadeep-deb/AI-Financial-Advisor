@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Banner, Card, EmptyState, Ledger, LinkButton, SkeletonRows, StatusDot, StatusLine, Table, type LedgerRow, type Status } from "../ui";
 import { ProjectionChart, ScoreScale, StackedBar, TargetRow, type StackedItem, type Tone } from "../charts";
 import { compactInr, formatINR, formatNumber, formatPaise, formatPaiseExact, formatDate, indianizeText } from "../format";
-import { contributionReason, contributionState, loadLast, loadProfile } from "../lib";
+import { aiFellBack, contributionReason, contributionState, loadLast, loadProfile } from "../lib";
 import { loadSnapshot } from "../snapshot";
 import "./analysis.css";
 
@@ -69,8 +69,7 @@ export function ProfileMissing({ text = "Complete your profile first." }: { text
 /* ---------- run status: one quiet line, plus banners only for what needs action ---------- */
 
 export function partlyLine(resp: any): ReactNode {
-  const st = resp && resp.status;
-  if (st === "degraded" || st === "partial") return <StatusLine title="AI explanation unavailable or incomplete.">Fixed rules calculate the numbers shown.</StatusLine>;
+  if (aiFellBack(resp)) return <StatusLine title="AI explanation unavailable or incomplete.">Fixed rules calculate the numbers shown.</StatusLine>;
   return undefined;
 }
 

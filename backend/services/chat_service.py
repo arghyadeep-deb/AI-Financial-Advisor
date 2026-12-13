@@ -23,7 +23,7 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.core.money import format_inr
+from backend.core.money import format_inr, format_inr_whole
 from backend.core.telemetry import traceable
 from backend.models.models import Message, Thread
 from backend.services import output_guard
@@ -105,7 +105,7 @@ _COMPONENT_NAMES = (
     ('savings_rate', 'Left after expenses and EMIs'),
     ('emergency_fund', 'Emergency fund'),
     ('debt_ratio', 'EMIs against income'),
-    ('investment_rate', 'Investments so far'),
+    ('investment_rate', 'Investments held so far'),
     ('credit_score', 'Credit score'),
 )
 
@@ -132,6 +132,22 @@ def score_explanation(health: Optional[dict]) -> str:
         lost, name, benchmark = gaps[0]
         text += f"The most points are lost on {name.lower()} ({lost} points); the aim there is {benchmark}."
     return text.strip()
+
+
+def score_breakdown_for_ai(health: Optional[dict]) -> str:
+    """Every part of the score on its own line, with points and the app's own aim, for the AI prompt."""
+    if not health or health.get("overall_score") is None:
+        return ""
+    components = health.get("components") or {}
+    lines = []
+    for key, name in _COMPONENT_NAMES:
+        item = components.get(key) or {}
+        if not item:
+            continue
+        points = (f"{item['score']}/{item['max']} points" if item.get("score") is not None
+                  else "not scored yet, left out of the score")
+        lines.append(f"  - {name}: {item.get('value', 'unknown')}; {points}; aim: {item.get('benchmark', 'none given')}")
+    return (f"The score has {len(lines)} parts (do not call them pillars):\n" + "\n".join(lines)) if lines else ""
 
 
 _EMERGENCY_Q = re.compile(r"emergency|rainy[- ]day|safety net|contingency", re.I)
@@ -389,13 +405,13 @@ class ChatService:
         else:
             facts = "\n".join([
                 f"Where the figures come from: {_source_note(snap)} (as of {snap.as_of}) {snap.contribution_reason}",
-                f"Monthly income            : {format_inr(snap.income_paise)}",
-                f"Monthly expenses          : {format_inr(snap.expenses_paise)}",
-                (f"MONTHLY SHORTFALL         : {format_inr(snap.shortfall_paise)} (expenses exceed income)"
-                 if snap.shortfall_paise > 0 else f"Monthly surplus           : {format_inr(snap.surplus_paise)}"),
-                f"Emergency fund gap        : {format_inr(snap.emergency_gap_paise)}",
+                f"Monthly income            : {format_inr_whole(snap.income_paise)}",
+                f"Monthly expenses          : {format_inr_whole(snap.expenses_paise)}",
+                (f"MONTHLY SHORTFALL         : {format_inr_whole(snap.shortfall_paise)} (expenses exceed income)"
+                 if snap.shortfall_paise > 0 else f"Monthly surplus           : {format_inr_whole(snap.surplus_paise)}"),
+                f"Emergency fund gap        : {format_inr_whole(snap.emergency_gap_paise)}",
                 f"Available to invest/month : "
-                f"{format_inr(snap.available_contribution_paise) if snap.available_contribution_paise is not None else 'UNAVAILABLE'}"
+                f"{format_inr_whole(snap.available_contribution_paise) if snap.available_contribution_paise is not None else 'UNAVAILABLE'}"
                 f" ({snap.contribution_status}; {snap.contribution_reason})",
                 f"Credit score              : {snap.credit_score if snap.credit_score is not None else 'UNKNOWN - never guess'}",
             ])
@@ -411,6 +427,7 @@ class ChatService:
         analysis_txt = (
             f"Health score: {health.get('overall_score', 'not run yet')}/100 (grade {health.get('grade', 'N/A')})\n"
             + (f"Score breakdown (use it when asked about the score): {score_explanation(health)}\n"
+               f"{score_breakdown_for_ai(health)}\n"
                if health.get('overall_score') is not None else "")
             + f"Planned monthly investments (generic instruments):\n{chr(10).join(plan) if plan else '  none'}\n"
             f"Top credit card: {(credit.get('recommendations') or [{}])[0].get('card_name', '') if credit else ''}\n"
@@ -435,6 +452,11 @@ Use ONLY the verified facts below for any number about this user. Never invent o
 If AVAILABLE TO INVEST is UNAVAILABLE or zero, do not recommend any SIP or investment amount.
 If there is a shortfall, never describe a surplus. If the credit score is UNKNOWN, say it is unknown.
 Do not name specific stocks or funds. Keep replies to 3-6 sentences and end with one concrete next step.
+When you explain the health score, cover every part listed in the score breakdown, with its points.
+Use only the aims given in the breakdown; never invent ranges or benchmarks.
+"Investments held so far" is money already invested, compared with a year's income; it is not a monthly amount.
+Write rupee amounts as whole rupees with Indian digit grouping (for example ₹22,667 or ₹2,72,000), never with paise.
+Plain text only: no Markdown headings or tables. Short "- " lists are fine, one item per line.
 
 === VERIFIED FACTS (computed by the app) ===
 {facts}
