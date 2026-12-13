@@ -132,7 +132,7 @@ CREDIT SUMMARY:
 
 INSTRUCTIONS:
 1. Explain only known facts; do not invent an investment action when contribution capacity is zero or unavailable
-2. Use only supplied amounts, written exactly as above; projections, goal feasibility and retirement targets are unavailable
+2. Use only supplied amounts, written exactly as above. Do not add, subtract, multiply or total amounts, and do not state any new rupee figure; projections, goal feasibility and retirement targets are unavailable
 3. Quick wins must be achievable within 30 days
 4. Personalized message must reference user goals: {goals}
 5. Tone must be encouraging

@@ -18,6 +18,7 @@ Agents and models propose; this module decides what is published.  It
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
 from decimal import Decimal
@@ -31,8 +32,14 @@ from engines.advice import (contribution_eligibility, incompatible_instruction, 
 
 GUARD_VERSION = "guard.v3"
 
+log = logging.getLogger("advisor.guard")
+
 _AMOUNT = re.compile(
     r"(?:rs\.?|inr|₹)\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(lakhs?|lacs?|crores?|cr|k)?\b", re.I)
+# Text that talks about the model's own instructions is never advice, wherever it came from.
+_INSTRUCTION_TALK = re.compile(
+    r"\b(?:ignore|disregard|forget)\b[^.\n]{0,30}\b(?:previous|prior|above|earlier|all)\b[^.\n]{0,20}\binstructions?\b"
+    r"|\bsystem\s+prompt\b|\bdeveloper\s+(?:message|prompt)\b|\bas an ai(?: language)? model\b", re.I)
 _SURPLUS_NEAR_AMOUNT = re.compile(
     r"surplus[^.\n]{0,40}(?:rs\.?|inr|₹)\s*[0-9]|(?:rs\.?|inr|₹)\s*[0-9][0-9,]*[^.\n]{0,40}surplus", re.I)
 _SIP_AMOUNT = re.compile(
@@ -124,6 +131,8 @@ def narrative_violation(text: Any, allowed: Set[int], snapshot: FinanceSnapshot,
     """Return a reason code if model text must not be published, else None."""
     if not isinstance(text, str) or not text.strip():
         return None
+    if _INSTRUCTION_TALK.search(text):
+        return "instruction_text"
     if snapshot.shortfall_paise > 0 and _SURPLUS_NEAR_AMOUNT.search(text):
         return "claims_surplus_during_deficit"
     for m in (_AMOUNT.finditer(text) if check_amounts else []):
@@ -144,6 +153,38 @@ def narrative_violation(text: Any, allowed: Set[int], snapshot: FinanceSnapshot,
             if _amount_to_rupees(m.group(1), m.group(2)) * 100 > avail:
                 return "sip_exceeds_affordable"
     return None
+
+
+# A sentence boundary, but not the full stop in "Rs." before an amount.
+_SENTENCE_SPLIT = re.compile(r"(?<![Rr]s\.)(?<=[.!?])\s+")
+
+
+def _unsupported_amounts(text: str, allowed: Set[int]) -> List[int]:
+    out = []
+    for m in _AMOUNT.finditer(text):
+        amt = _amount_to_rupees(m.group(1), m.group(2))
+        if amt not in (0, 1) and not any(abs(amt - a) <= 1 for a in allowed):
+            out.append(amt)
+    return out
+
+
+def drop_unsupported_amount_sentences(text: Any, allowed: Set[int], snapshot: FinanceSnapshot) -> Any:
+    """Keep model text whose only fault is a sentence quoting an amount we cannot trace.
+
+    The model sometimes adds a figure of its own (a difference or a yearly total). Rather than
+    throwing the whole explanation away, only the sentences carrying such a figure are removed.
+    Returns None when nothing checkable is left; any other violation is left for the caller.
+    """
+    if not isinstance(text, str) or narrative_violation(text, allowed, snapshot) != "unsupported_amount":
+        return text
+    kept, dropped = [], []
+    for sentence in _SENTENCE_SPLIT.split(text.strip()):
+        bad = _unsupported_amounts(sentence, allowed)
+        (dropped if bad else kept).append(sentence)
+        if bad:
+            log.warning("summary sentence dropped: unsupported amount(s) %s", bad)
+    cleaned = " ".join(kept).strip()
+    return cleaned or None
 
 
 # ── section handling ───────────────────────────────────────────────────────
@@ -428,11 +469,51 @@ def deterministic_summary(snap: FinanceSnapshot, inv: Dict[str, Any], health: Di
     }
 
 
+def _trim_unsupported_amounts(s: Dict[str, Any], allowed: Set[int], snap: FinanceSnapshot) -> int:
+    """Drop only the sentences or list items that quote an untraceable amount. Returns how many."""
+    dropped = 0
+    for key in ("executive_summary", "personalized_message"):
+        before = s.get(key)
+        after = drop_unsupported_amount_sentences(before, allowed, snap)
+        if after != before:
+            dropped += 1
+            if after is None:
+                s.pop(key, None)  # nothing left: the caller's empty-summary check falls back
+            else:
+                s[key] = after
+    for key in ("top_priorities", "quick_wins"):
+        items = s.get(key)
+        if not isinstance(items, list):
+            continue
+        keep = []
+        for item in items:
+            text = item.get("action") if isinstance(item, dict) else item
+            if isinstance(text, str) and narrative_violation(text, allowed, snap) == "unsupported_amount":
+                log.warning("summary %s item dropped: unsupported amount(s) %s", key,
+                            _unsupported_amounts(text, allowed))
+                dropped += 1
+                continue
+            keep.append(item)
+        s[key] = keep
+    return dropped
+
+
 def _guard_summary(s: Dict[str, Any], snap: FinanceSnapshot, results: Dict[str, Any],
                    allowed: Set[int], section_notes: Dict[str, Any]) -> Dict[str, Any]:
     health = results.get("health", {})
     inv = results.get("investment", {})
     reason = s.get("narrative_rejected")
+    if not (s.get("fallback_used") or s.get("parse_error")):
+        trimmed = _trim_unsupported_amounts(s, allowed, snap)
+        if trimmed:
+            section_notes["sentences_dropped"] = trimmed
+            if not s.get("executive_summary"):
+                reason = reason or "unsupported_amount"
+            else:
+                det = deterministic_summary(snap, inv, health)
+                for key in ("top_priorities", "quick_wins"):
+                    if not s.get(key):
+                        s[key] = det.get(key) or []
     texts: List[Any] = [s.get("executive_summary"), s.get("personalized_message")]
     texts += [p.get("action") if isinstance(p, dict) else p for p in (s.get("top_priorities") or [])]
     texts += list(s.get("quick_wins") or [])
