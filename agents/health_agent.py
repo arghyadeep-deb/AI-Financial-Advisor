@@ -6,6 +6,7 @@ from agents._llm_json import call_agent, parse_json_reply
 from intelligence.system_prompts import HEALTH_AGENT_PROMPT
 from rag.rag_pipeline import build_health_context
 from engines.financial_health_engine import FinancialHealthEngine
+from engines.credit_bands import GOOD_FROM, band_for, band_phrase
 
 
 def _generate_detailed_warnings(profile: dict, engine_result: dict) -> list:
@@ -171,11 +172,12 @@ def _generate_detailed_warnings(profile: dict, engine_result: dict) -> list:
         pass   # unknown stays unknown: no credit warning is invented
     elif credit_score < 650:
         warnings.append({
-            "title": "Low Credit Score",
+            "title": ("Very Low Credit Score" if credit_score < 550 else "Low Credit Score"),
             "severity": "critical",
-            "summary": f"Credit score is {credit_score}, below 650.",
+            "summary": f"Credit score is {credit_score}, below 650 ({band_phrase(credit_score) or 'outside the 300 to 900 range'}).",
             "detail": (
-                "This score can lead to lower approval odds and higher borrowing rates for major loans."
+                "This score can lead to lower approval odds and higher borrowing rates for major loans. "
+                "Each lender sets its own rules."
             ),
             "impact": "A higher interest rate over long tenures can increase total repayment substantially.",
             "action_steps": [
@@ -188,11 +190,11 @@ def _generate_detailed_warnings(profile: dict, engine_result: dict) -> list:
         })
     elif credit_score < 700:
         warnings.append({
-            "title": "Below Average Credit Score",
+            "title": "Fair Credit Score",
             "severity": "medium",
-            "summary": f"Credit score is {credit_score}; target 750+.",
-            "detail": "Score is serviceable but not optimal for the best lending terms.",
-            "impact": "Improving score can reduce borrowing costs and improve card/loan offers.",
+            "summary": f"Credit score is {credit_score} ({band_phrase(credit_score)}); 750 or more is generally seen as good in India.",
+            "detail": "Lenders may offer less favourable terms in this band. Each lender sets its own rules.",
+            "impact": "A higher score can help with loan and card terms, though nothing is promised.",
             "action_steps": [
                 "Pay statement balances in full each month.",
                 "Maintain low utilization.",
@@ -267,7 +269,7 @@ COMPONENT SCORES:
 - Emergency Fund : {comp_scores['emergency_fund']}/25  — current {metrics['emergency_months']:.1f} months — benchmark 6 months
 - EMI load       : {('unknown (EMI not declared; excluded from score)' if comp_scores['debt_ratio'] is None else str(comp_scores['debt_ratio']) + '/25')}      — EMIs are {('unknown' if metrics['dti_ratio'] is None else format(metrics['dti_ratio'], '.1f') + '%')} of monthly income — benchmark below 36% (debt still owed is {metrics['debt_balance_ratio']:.1f}% of a year's income; context only)
 - Investments    : {comp_scores['investment_rate']}/15  — invested so far {metrics['investment_rate']:.1f}% of a year's income — benchmark 20%+
-- Credit Score   : {('unknown (excluded from score)' if comp_scores['credit_score'] is None else str(comp_scores['credit_score']) + '/10')}    — current {credit_score if credit_score is not None else 'unknown'} — benchmark 750+
+- Credit Score   : {('unknown (excluded from score)' if comp_scores['credit_score'] is None else str(comp_scores['credit_score']) + '/10')}    — current {credit_score if credit_score is not None else 'unknown'}{(' (' + band_phrase(credit_score) + ')') if band_phrase(credit_score) else ''} — 800+ for full points (750+ is good); typed by the user, not checked with a bureau
 
 RAW METRICS:
 - Monthly Surplus  : {rs(metrics['monthly_surplus'])}
@@ -297,6 +299,7 @@ INSTRUCTIONS:
 4. Priority actions must be specific with rupee amounts and timelines
 5. Budget suggestion must use the 50/20/30 numbers provided above
 6. Tone must be encouraging
+7. Describe the credit score only with the band word given above; do not call a score below 750 good, and do not call 800+ ideal or a target
 
 Respond in valid JSON only. No extra text. No markdown.
 """
@@ -355,7 +358,9 @@ def _fallback_response(
     if metrics["emergency_months"] >= 6: strengths.append(f"Emergency fund fully funded at {metrics['emergency_months']:.1f} months")
     if metrics["dti_ratio"] is not None and metrics["dti_ratio"] < 20 and metrics.get("monthly_debt_payment"):
         strengths.append(f"Loan EMIs are light at {metrics['dti_ratio']:.1f}% of income")
-    if credit_score is not None and credit_score >= 750: strengths.append(f"Strong credit score of {credit_score}")
+    if credit_score is not None and credit_score >= GOOD_FROM:
+        strengths.append(f"Credit score of {credit_score} is in the Good band ({band_for(credit_score)['range']})"
+                         if band_for(credit_score) else f"Credit score of {credit_score} is good")
     if metrics["investment_rate"]  >= 15: strengths.append(f"Investments already worth {metrics['investment_rate']:.1f}% of a year's income")
 
     if not strengths:
@@ -381,8 +386,9 @@ def _fallback_response(
         if gap > 0:
             priority_actions.append(f"Increase savings rate to 20% — reduce spending by {rs(gap)}/month")
     # Investment instructions (SIPs, funds, tax-saving) belong to Portfolio, which gates them on eligible capacity.
-    if credit_score is not None and credit_score < 750:
-        priority_actions.append("Improve credit score to 750+ — pay full credit card outstanding every month")
+    if credit_score is not None and credit_score < GOOD_FROM:
+        priority_actions.append(f"Credit score {credit_score} is in the {(band_for(credit_score) or {}).get('label', 'lower')} band "
+                                "(750+ is good) — pay card bills in full and on time every month")
 
     if not priority_actions:
         priority_actions = [

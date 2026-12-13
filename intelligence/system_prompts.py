@@ -1,3 +1,9 @@
+from engines.credit_bands import BANDS as _CREDIT_BANDS
+
+# One line per band, shared by the health prompt and the chat prompt (backend/services/chat_service.py).
+CREDIT_BANDS_TEXT = "\n".join(f"- {label}: {low} to {high}" for low, high, _key, label in _CREDIT_BANDS)
+
+
 # ─── Credit Card Agent ───────────────────────────────────────────────────────
 
 CREDIT_AGENT_PROMPT = """You are an expert Indian Credit Card Advisor with deep knowledge of the Indian credit card market in 2026.
@@ -133,6 +139,12 @@ SCORING BREAKDOWN:
 - Investment Rate  (15 points) : 20%+ = 15, 15-19% = 12, 10-14% = 8, below 10% = 3
 - Credit Score     (10 points) : 800+ = 10, 750-799 = 8, 700-749 = 6, 650-699 = 4, below 650 = 2
 
+CREDIT SCORE BANDS (usual Indian 300 to 900 range; the Credit page and the chat use the same words):
+{CREDIT_BANDS}
+- The credit score is the number the user typed. Advisor never checks it with a credit bureau.
+- The credit_score status is "good" only for 750 or more (the Good band); any lower score is "needs_work".
+- 800+ only earns full points in this score. Never call 800+ ideal or a target, and never say a score guarantees a loan or card.
+
 GRADE SCALE:
 90-100 = A+, 80-89 = A, 70-79 = B+, 60-69 = B, 50-59 = C, below 50 = D
 
@@ -179,8 +191,9 @@ RESPONSE FORMAT — respond in valid JSON only, no extra text, no markdown:
       "score": 8,
       "max": 10,
       "value": "760",
-      "benchmark": "750+",
-      "status": "excellent"
+      "benchmark": "800+ for full points (750+ is good)",
+      "status": "good",
+      "band": "Good"
     }
   },
   "strengths": [
@@ -207,6 +220,7 @@ RESPONSE FORMAT — respond in valid JSON only, no extra text, no markdown:
     "action3"
   ]
 }"""
+HEALTH_AGENT_PROMPT = HEALTH_AGENT_PROMPT.replace("{CREDIT_BANDS}", CREDIT_BANDS_TEXT)
 
 
 # ─── Summary Agent ───────────────────────────────────────────────────────────

@@ -6,6 +6,7 @@ import { ProjectionChart, ScoreScale, StackedBar, TargetRow, type StackedItem, t
 import { compactInr, formatINR, formatNumber, formatPaise, formatPaiseExact, formatDate, indianizeText } from "../format";
 import { aiFellBack, contributionReason, contributionState, loadLast, loadProfile } from "../lib";
 import { loadSnapshot } from "../snapshot";
+import { CREDIT_GOOD_FROM, healthRowText } from "./money/creditShown";
 import "./analysis.css";
 
 /* ---------- loading the saved profile and the last saved analysis ---------- */
@@ -182,10 +183,12 @@ export function componentRows(hl: any): CompRow[] {
     const pct = !unknown && c.max ? (c.score / c.max) * 100 : 0;
     const status: Status = unknown ? "neutral" : pct < 40 ? "bad" : pct < 70 ? "close" : "ok";
     const word = unknown ? "Not provided" : pct < 40 ? "Needs work" : pct < 70 ? "Close" : "On track";
-    const value = unknown ? "" : tidy(c.value);
-    const benchmark = tidy(c.benchmark ?? "");
+    // Credit: show its band and the 750 "good" line the Credit page and the chat use, not 800 (that only earns full points).
+    const credit = key === "credit_score" && !unknown ? healthRowText(num(c.value)) : null;
+    const value = unknown ? "" : credit ? credit.value : tidy(c.value);
+    const benchmark = credit ? credit.benchmark : key === "credit_score" ? `${CREDIT_GOOD_FROM}+, the Good band` : tidy(c.benchmark ?? "");
     const percent = /%/.test(String(c.value)) || /%/.test(String(c.benchmark));
-    return { key, label: COMPONENT_LABEL[key] || key, unknown, pct, status, word, value, benchmark, v: unknown ? null : num(c.value), t: num(c.benchmark), max: key === "credit_score" ? 900 : percent ? 100 : undefined };
+    return { key, label: COMPONENT_LABEL[key] || key, unknown, pct, status, word, value, benchmark, v: unknown ? null : num(c.value), t: credit ? credit.target : num(c.benchmark), max: key === "credit_score" ? 900 : percent ? 100 : undefined };
   });
 }
 
