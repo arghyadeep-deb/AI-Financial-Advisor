@@ -136,7 +136,8 @@ def projection_availability(profile):
     return {"status": "unavailable" if missing else "gated", "missing_inputs": missing,
             "assumptions_version": profile.get("projection_assumption_version"),
             "rule_version": "projection-publication.v1", "assumption_status": "not_validated",
-            "reason": "Forecasts need explicit inputs and validated, current versioned assumptions. Public recommendations remain gated under D05."}
+            "reason": ("Growth forecasts are turned off in this pilot. They need your retirement plans plus "
+                       "checked assumptions for returns and inflation, which are not in place yet.")}
 
 
 def withhold_unsupported_projections(value):

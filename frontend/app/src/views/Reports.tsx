@@ -98,7 +98,26 @@ export function Reports() {
 const MISSING_LABEL: Record<string, string> = {
   credit_score: "Credit score", monthly_debt_payment: "Monthly debt payment", monthly_credit_spend: "Monthly card spend",
   existing_savings: "Savings", existing_investments: "Existing investments", existing_debts: "Total debt",
+  forward_flow: "Expected income and bills for the coming months", eligible_liquid_cash: "How much of your cash is free to use",
+  household_inventory: "Confirmed household finances", profile: "Saved profile",
 };
+
+/** Plain sentence on where the figures come from; mirrors finance_snapshot_service.source_note. */
+function sourceNote(snap: any): string {
+  const coverage = String(snap?.coverage || "");
+  const raw = String(snap?.source_revision_vector?.ledger_month || snap?.as_of || "");
+  const m = /^(\d{4})-(\d{2})/.exec(raw);
+  const month = m ? new Date(Number(m[1]), Number(m[2]) - 1, 1).toLocaleString("en-IN", { month: "long", year: "numeric" }) : raw;
+  if (coverage.startsWith("observed_ledger")) {
+    let note = "income and spending come from your imported bank entries for " + month;
+    if (coverage.includes("partial_or_unverified")) note += "; some rows in that month still need a category, so treat these totals as rough";
+    if (coverage.includes("stale_sources")) note += "; entries changed after this month was summed up, so refresh the monthly report";
+    return note;
+  }
+  let note = "your saved profile figures, not verified against bank records";
+  if (coverage.includes("ledger_month_unverified")) note += ". Your imported entries for " + month + " are not used yet because some rows still need a category or a matching transfer, such as cash withdrawals or a card bill payment";
+  return note;
+}
 const STATUS_TEXT: Record<string, string> = { complete: "Complete", degraded: "Partly rules-only", partial: "Partial", failed: "Failed" };
 
 /** Report row, sources and assumptions, and export state. Only the latest saved analysis exists in this build. */
@@ -121,7 +140,7 @@ function ReportDetails({ last, profile, snap, exportOn }: { last: any; profile: 
       <div className="rp-sources">
         <h3 className="rp-h3">Sources and assumptions</h3>
         <ul className="an-list">
-          <li>Source coverage: {snap.coverage?.startsWith("observed_ledger") ? "observed account entries; review their coverage and verification status" : "declared profile figures, not verified against bank records"}.</li>
+          <li>Where the figures come from: {sourceNote(snap)}.</li>
           <li>Emergency fund target: 6 months of declared expenses (fixed rule).</li>
           <li>Buffer: 10% of the amount left after expenses, debt payments and the reserve top-up is kept back (fixed rule).</li>
           <li>{missing.length ? "Missing from the saved inputs: " + missing.join(", ") + "." : "No missing inputs were recorded in this snapshot."}</li>
@@ -137,7 +156,9 @@ function SummaryTab({ s, snap, nothing }: { s: any; snap: any; nothing: boolean 
   const k = s.key_numbers || {};
   const safe = safeAmount(snap);
   const rows = [
-    { label: "Monthly surplus", value: formatINR(k.monthly_surplus) },
+    { label: "Left after everyday expenses", value: formatINR(k.monthly_surplus) },
+    ...(Number.isSafeInteger(snap?.monthly_debt_payment_paise) && snap.monthly_debt_payment_paise > 0 && Number.isSafeInteger(snap?.surplus_paise)
+      ? [{ label: "Left after expenses and EMIs", value: formatINR(Math.max(0, snap.surplus_paise - snap.monthly_debt_payment_paise) / 100) }] : []),
     { label: "Monthly shortfall", value: formatINR(k.monthly_shortfall) },
     { label: "Safe to invest each month", value: safe !== null ? formatINR(safe) : "Not available" },
     { label: "Emergency fund gap", value: formatINR(k.emergency_fund_gap) },

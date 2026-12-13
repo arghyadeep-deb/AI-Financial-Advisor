@@ -1,3 +1,4 @@
+from backend.core.money import rs
 import json
 from backend.core.telemetry import traceable
 from utils.llm_brain import call_llm
@@ -48,8 +49,8 @@ def run_rebalance_agent(
 === USER PORTFOLIO DATA ===
 Age                    : {age}
 Risk Tolerance         : {risk}
-Total Portfolio Value  : Rs {existing_invest:,.0f}
-Monthly SIP            : Rs {total_sip:,.0f}
+Total Portfolio Value  : {rs(existing_invest)}
+Monthly SIP            : {rs(total_sip)}
 
 === CURRENT ALLOCATION ===
 {json.dumps(current_alloc, indent=2)}

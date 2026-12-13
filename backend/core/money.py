@@ -111,3 +111,15 @@ def sum_paise(values) -> int:
     for v in values:
         total += check_paise(v)
     return check_paise(total)
+
+
+def rs(amount) -> str:
+    """Whole-rupee narrative amount with Indian grouping: rs(272000) -> 'Rs 2,72,000'.
+
+    For rule and agent text that holds rupee floats; exact money uses format_inr on paise.
+    """
+    if amount is None:
+        return "unavailable"
+    value = int(round(float(amount)))
+    sign = "-" if value < 0 else ""
+    return sign + format_inr(abs(value) * PAISE_PER_RUPEE)

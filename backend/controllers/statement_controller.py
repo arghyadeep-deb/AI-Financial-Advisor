@@ -1,9 +1,10 @@
 from typing import Literal
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, Query
 from sqlalchemy.orm import Session
 from backend.core.database import get_db
 from backend.core.dependencies import get_current_user
 from backend.core.config import config
+from backend.core.background import read_statements_soon
 from backend.models.models import User, StatementAccount, StatementDocument, StatementImport, StatementRow, LedgerEntry, LedgerCorrection
 from backend.schemas.statements import AccountCreate, Operation, Review, Split, LinkCreate, ReportCreate
 from backend.services import statement_service as service, monthly_report_service as reports
@@ -37,7 +38,7 @@ def scope_vector(user: User = Depends(get_current_user), db: Session = Depends(g
 
 
 @router.post('/statement-accounts/{account_id}/uploads', status_code=202)
-async def upload(account_id: str, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+async def upload(account_id: str, request: Request, background: BackgroundTasks, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     service.owned(db, StatementAccount, user.id, account_id)
     service.enabled()
     kind = request.headers.get('content-type', '').split(';')[0].strip().lower()
@@ -50,7 +51,9 @@ async def upload(account_id: str, request: Request, user: User = Depends(get_cur
         if len(data) + len(chunk) > config.STATEMENT_MAX_BYTES:
             raise HTTPException(413, 'Statement exceeds the configured byte limit.')
         data.extend(chunk)
-    return service.describe(service.upload(db, user.id, account_id, bytes(data)))
+    out = service.describe(service.upload(db, user.id, account_id, bytes(data)))
+    background.add_task(read_statements_soon)
+    return out
 
 
 @router.get('/statement-imports')
@@ -105,8 +108,10 @@ def cancel(import_id: str, payload: Operation, user: User = Depends(get_current_
 
 
 @router.post('/statement-imports/{import_id}/reprocess')
-def reprocess(import_id: str, payload: Operation, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return ledger.reprocess(db, user.id, import_id, payload)
+def reprocess(import_id: str, payload: Operation, background: BackgroundTasks, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    out = ledger.reprocess(db, user.id, import_id, payload)
+    background.add_task(read_statements_soon)
+    return out
 
 
 @router.get('/statement-imports/{import_id}/events')

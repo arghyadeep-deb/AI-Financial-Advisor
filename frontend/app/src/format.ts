@@ -113,10 +113,10 @@ export function formatDate(input: unknown): string {
   return `${d} ${MONTHS[m]} ${y}`;
 }
 
-/** Model and rule text: "Rs 43,200" / "Rs. 43200" -> "₹43,200", and Western-grouped "₹68,921,894" -> "₹6,89,21,894". */
+/** Model and rule text: "Rs 43,200" / "Rs. 43200" -> "₹43,200", and Western-grouped "₹272,000" -> "₹2,72,000" and "₹68,921,894" -> "₹6,89,21,894". */
 export function indianizeText(s: string): string {
   return String(s)
     .replace(/\bRs\.?\s?(?=\d)/g, "₹")
     .replace(/₹(\d+)(?!\d|,\d)/g, (m, d: string) => (d.length > 3 ? "₹" + groupIndian(d) : m))
-    .replace(/₹(\d{1,3}(?:,\d{3}){2,})(?!\d|,\d)/g, (_m, g: string) => "₹" + groupIndian(g.replace(/,/g, "")));
+    .replace(/₹(\d{1,3}(?:,\d{3})+)(?!\d|,\d)/g, (_m, g: string) => "₹" + groupIndian(g.replace(/,/g, "")));
 }

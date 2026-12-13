@@ -5,6 +5,7 @@ import { Banner, Button, Checkbox, Ledger, Select, Skeleton, StatusDot, Table } 
 import type { Status } from "../../ui";
 import { newKey } from "../money/common";
 import { formatPaiseExact } from "../../format";
+import { suggestCategory } from "./suggest";
 
 const STATE: Record<string, [string, Status]> = {
   queued: ["Waiting to be read", "neutral"], needs_review: ["Needs your review", "warn"], completed: ["Imported", "ok"], cancelled: ["Cancelled", "neutral"],
@@ -69,6 +70,16 @@ function Review({ job, onChange }: { job: any; onChange: () => void }) {
   const difference = paise(job.difference_paise);
   const mismatch = difference !== null && difference !== 0n;
   const unverified = difference === null;
+  // Rows still marked "Not sure yet" that the description gives a clear hint for.
+  const suggestions: Record<string, string> = {};
+  for (const r of rows) {
+    if ((cat[r.id] || r.category) !== "unknown" || (choice[r.id] || "keep").startsWith("m:")) continue;
+    const amount = paise(r.amount_paise);
+    const guess = suggestCategory(r.description, amount);
+    if (guess && categoryChoices(amount, r.category).includes(guess)) suggestions[r.id] = guess;
+  }
+  const suggestionCount = Object.keys(suggestions).length;
+  const unknownCount = rows.filter((r) => (cat[r.id] || r.category) === "unknown" && !(choice[r.id] || "keep").startsWith("m:")).length;
   const sum = (positive: boolean): bigint | null => {
     let total = 0n;
     for (const row of rows) {
@@ -106,6 +117,13 @@ function Review({ job, onChange }: { job: any; onChange: () => void }) {
         { label: "Money out", op: "−", value: exactPaise(sum(false)) },
         { label: "Balance check", kind: "sub", value: difference === 0n ? "Matches" : unverified ? "Unverified" : "Off by " + exactPaise(difference) },
       ]} />
+      {suggestionCount ? (
+        <div className="mn-stack-sm">
+          <p className="mn-note">{suggestionCount} of the rows marked "Not sure yet" have a likely category from their description, such as salary, UPI spends, EMIs or card bills.</p>
+          <div><Button onClick={() => setCat((c) => ({ ...c, ...suggestions }))}>Fill in suggested categories ({suggestionCount})</Button></div>
+        </div>
+      ) : null}
+      {unknownCount ? <p className="mn-note">{unknownCount} {unknownCount === 1 ? "row is" : "rows are"} still "Not sure yet". Those rows are left out of income and spending until you pick a category. Cash withdrawals, card bill payments and transfers also stay out until they are matched, so reports use your profile figures for that month.</p> : null}
       <Table caption="Rows to review" captionHidden minWidth={680} columns={[
         { key: "d", header: "Date", render: (r: any) => formatDate(r.posting_date) },
         { key: "t", header: "Description", render: (r: any) => r.description },

@@ -221,6 +221,8 @@ def estimate(inputs: Dict[str, Any], *, can_invest: Optional[bool] = None) -> Di
 
     room = _room(inputs)
     total_room = sum(room.values())
+    # When even every deduction used in full leaves the old regime dearer, say so on each room line.
+    new_stays_lower = bool(total_room) and old_regime(inputs, extra=room)['total_tax_paise'] > new['total_tax_paise']
     for key, amount in room.items():
         if not amount:
             continue
@@ -231,7 +233,8 @@ def estimate(inputs: Dict[str, Any], *, can_invest: Optional[bool] = None) -> Di
         suggestions.append({'id': 'room_' + key, 'saving_paise': saving, 'room_paise': amount,
             'title': f'{_rs(amount)} of room left in {DEDUCTION_LABEL[key]}',
             'detail': (f'Using it would lower old-regime tax by about {_rs(saving)}. This only helps if you '
-                       'choose the old regime.')})
+                       'choose the old regime.' + (' With your figures the new regime stays lower even then, so '
+                       'this is not a reason to invest more.' if new_stays_lower else ''))})
     if can_invest is False and any(item['id'].startswith('room_') for item in suggestions):
         suggestions.append({'id': 'cash_first', 'title': 'Cover your monthly costs first',
             'detail': ('Your last analysis found no money left to invest each month. Cover expenses and your '

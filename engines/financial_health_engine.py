@@ -1,3 +1,4 @@
+from backend.core.money import rs
 from typing import Optional
 from rag.kb_loader import get_health_benchmarks, get_budget_rules
 
@@ -40,30 +41,37 @@ class FinancialHealthEngine:
         monthly_expenses = profile.get("monthly_expenses",      0)
         existing_savings = profile.get("existing_savings",      0)
         existing_invest  = profile.get("existing_investments",  0)
-        existing_debts   = profile.get("existing_debts",        0)
+        existing_debts   = profile.get("existing_debts",        0) or 0
+        # Loan EMIs are declared apart from everyday expenses (see engines/cashflow.py).
+        # None == not declared: with a debt balance the EMI load is then unknown, never guessed.
+        debt_payment     = profile.get("monthly_debt_payment")
+        if debt_payment is None and existing_debts <= 0:
+            debt_payment = 0
         credit_score     = profile.get("credit_score")        # None == unknown (never defaulted)
         age              = profile.get("age",                   30)
 
         # ── Core Metrics ──────────────────────────────────────────────────
         monthly_surplus  = monthly_income - monthly_expenses
-        savings_rate     = self._savings_rate(monthly_income, monthly_expenses)
+        savings_rate     = self._savings_rate(monthly_income, monthly_expenses + (debt_payment or 0))
         emergency_months = self._emergency_months(existing_savings, monthly_expenses)
-        dti_ratio        = self._dti_ratio(existing_debts, monthly_income)
+        dti_ratio        = self._dti_ratio(debt_payment, monthly_income)       # None == unknown
+        debt_balance_ratio = self._debt_balance_ratio(existing_debts, monthly_income)
         investment_rate  = self._investment_rate(existing_invest, monthly_income)
 
         # ── Component Scores ──────────────────────────────────────────────
         savings_score    = self._score_savings_rate(savings_rate)
         emergency_score  = self._score_emergency_fund(emergency_months)
-        debt_score       = self._score_debt_ratio(dti_ratio)
+        debt_score       = self._score_debt_ratio(dti_ratio) if dti_ratio is not None else None
         invest_score     = self._score_investment_rate(investment_rate)
         credit_comp      = (self._score_credit_score(credit_score)
                             if credit_score is not None else None)
 
         # Unknown inputs are excluded, not guessed: the score is points earned
         # over the points that can be assessed, and the basis is reported.
-        points           = savings_score + emergency_score + debt_score + invest_score + (credit_comp or 0)
-        available_points = 100 if credit_comp is not None else 90
-        excluded         = [] if credit_comp is not None else ["credit_score"]
+        points           = savings_score + emergency_score + (debt_score or 0) + invest_score + (credit_comp or 0)
+        available_points = 100 - (10 if credit_comp is None else 0) - (25 if debt_score is None else 0)
+        excluded         = ([] if debt_score is not None else ["debt_ratio"]) + \
+                           ([] if credit_comp is not None else ["credit_score"])
         overall_score    = points / available_points * 100
 
         grade            = self._get_grade(overall_score)
@@ -90,7 +98,9 @@ class FinancialHealthEngine:
                 "monthly_shortfall": round(max(0, -monthly_surplus), 2),
                 "savings_rate":      round(savings_rate,     2),
                 "emergency_months":  round(emergency_months, 2),
-                "dti_ratio":         round(dti_ratio,        2),
+                "dti_ratio":         round(dti_ratio, 2) if dti_ratio is not None else None,
+                "debt_balance_ratio": round(debt_balance_ratio, 2),
+                "monthly_debt_payment": debt_payment,
                 "investment_rate":   round(investment_rate,  2),
                 "emergency_gap":     round(emergency_gap,    2),
                 "emergency_needed":  round(emergency_needed, 2)
@@ -109,7 +119,7 @@ class FinancialHealthEngine:
                     "score":     savings_score,
                     "max":       25,
                     "value":     f"{savings_rate:.1f}%",
-                    "benchmark": "20%+",
+                    "benchmark": "20%+ of income left after expenses and EMIs",
                     "status":    "good" if savings_rate >= 20 else "needs_work"
                 },
                 "emergency_fund": {
@@ -122,15 +132,17 @@ class FinancialHealthEngine:
                 "debt_ratio": {
                     "score":     debt_score,
                     "max":       25,
-                    "value":     f"{dti_ratio:.1f}%",
-                    "benchmark": "below 36%",
-                    "status":    "good" if dti_ratio < 36 else "needs_work"
+                    "value":     (f"{dti_ratio:.1f}% of income goes to EMIs" if dti_ratio is not None
+                                  else "unknown (add your monthly EMI)"),
+                    "benchmark": "EMIs below 36% of income",
+                    "status":    ("unknown" if dti_ratio is None
+                                  else "good" if dti_ratio < 36 else "needs_work")
                 },
                 "investment_rate": {
                     "score":     invest_score,
                     "max":       15,
-                    "value":     f"{investment_rate:.1f}%",
-                    "benchmark": "20%+",
+                    "value":     f"{investment_rate:.1f}% of a year's income",
+                    "benchmark": "20%+ of a year's income invested so far",
                     "status":    "good" if investment_rate >= 15 else "needs_work"
                 },
                 "credit_score": {
@@ -170,28 +182,43 @@ class FinancialHealthEngine:
 
     def _dti_ratio(
         self,
-        existing_debts:  float,
-        monthly_income:  float
-    ) -> float:
-        """Annual debt as % of annual income."""
+        monthly_debt_payment: Optional[float],
+        monthly_income:       float
+    ):
+        """Monthly EMIs as % of monthly income (the debt-to-income / FOIR test lenders use).
+
+        None when the EMI is not declared. The debt balance is not a monthly burden and is
+        never compared with this benchmark (a home loan balance can be several years' income).
+        """
+        if monthly_debt_payment is None:
+            return None
         if monthly_income <= 0:
             return 0.0
-        annual_income = monthly_income * 12
-        return (existing_debts / annual_income * 100) if annual_income > 0 else 0.0
+        return monthly_debt_payment / monthly_income * 100
+
+    def _debt_balance_ratio(
+        self,
+        existing_debts: float,
+        monthly_income: float
+    ) -> float:
+        """Debt still owed as % of a year's income. Context only; not scored."""
+        if monthly_income <= 0:
+            return 0.0
+        return existing_debts / (monthly_income * 12) * 100
 
     def _investment_rate(
         self,
         existing_investments: float,
         monthly_income:       float
     ) -> float:
-        """
-        Monthly equivalent of investments as % of income.
-        Assumes existing_investments grew over ~2 years.
+        """Investments built up so far as % of a year's income.
+
+        The profile records what is invested today, not a monthly SIP, so this is a
+        stock measure and is labelled as one (no guessed holding period).
         """
         if monthly_income <= 0:
             return 0.0
-        monthly_equiv = existing_investments / 24   # assume 2 years
-        return (monthly_equiv / monthly_income * 100)
+        return existing_investments / (monthly_income * 12) * 100
 
     # ─── Score Calculators ────────────────────────────────────────────────
 
@@ -217,7 +244,7 @@ class FinancialHealthEngine:
 
     def _score_debt_ratio(self, dti: float) -> int:
         """
-        Debt-to-Income → Score (max 25)
+        EMI-to-income → Score (max 25)
         <20% = 25 | 20-35% = 18 | 36-49% = 10 | 50%+ = 3
         """
         if dti < 20:     return 25
@@ -289,10 +316,10 @@ class FinancialHealthEngine:
         if shortfall > 0:
             suggestions.append({
                 "area":     "Monthly Deficit",
-                "current":  f"Expenses exceed income by Rs {shortfall:,.0f}",
+                "current":  f"Expenses exceed income by {rs(shortfall)}",
                 "target":   "Income at or above expenses",
                 "action_steps": [
-                    f"Close the monthly gap of Rs {shortfall:,.0f} by reducing spending or raising income",
+                    f"Close the monthly gap of {rs(shortfall)} by reducing spending or raising income",
                     "Review recurring subscriptions and large discretionary categories first",
                     "Do not start new investments until the monthly gap is closed",
                 ]
@@ -307,8 +334,8 @@ class FinancialHealthEngine:
                 "current":  f"{metrics['emergency_months']:.1f} months",
                 "target":   "6 months",
                 "action_steps": [
-                    f"Save Rs {monthly:,.0f}/month in an easy-access savings account",
-                    f"Target: Rs {gap:,.0f} total to reach 6 months",
+                    f"Save {rs(monthly)}/month in an easy-access savings account",
+                    f"Target: {rs(gap)} total to reach 6 months",
                     "Keep emergency money separate from everyday spending"
                 ]
             })
@@ -316,14 +343,14 @@ class FinancialHealthEngine:
         # ── Savings Rate ──────────────────────────────────────────────────
         if metrics["savings_rate"] < 20 and shortfall <= 0:
             target_saving  = round(monthly_income * 0.20)
-            current_saving = round(monthly_income - monthly_expenses)
+            current_saving = round(monthly_income - monthly_expenses - (metrics.get("monthly_debt_payment") or 0))
             gap            = max(0, target_saving - current_saving)
             suggestions.append({
                 "area":     "Savings Rate",
-                "current":  f"{metrics['savings_rate']:.1f}%",
-                "target":   "20%+",
+                "current":  f"{metrics['savings_rate']:.1f}% of income",
+                "target":   "20%+ of income",
                 "action_steps": [
-                    f"Increase monthly savings by Rs {gap:,.0f}",
+                    f"Increase monthly savings by {rs(gap)}",
                     "Review subscriptions and discretionary spending",
                     "Set up auto-transfer on salary credit date"
                 ]
@@ -333,21 +360,21 @@ class FinancialHealthEngine:
         can_invest = available == "unset" and shortfall <= 0 or (available != "unset" and bool(available))
         if metrics["investment_rate"] < 15 and can_invest:
             suggestions.append({
-                "area":     "Investment Rate",
-                "current":  f"{metrics['investment_rate']:.1f}%",
-                "target":   "20%+",
+                "area":     "Investments",
+                "current":  f"{metrics['investment_rate']:.1f}% of a year's income",
+                "target":   "20%+ of a year's income",
                 "action_steps": [
-                    "Investing is below 15% of income; Portfolio shows what your monthly position supports",
+                    "Your investments so far are under 15% of a year's income; Portfolio shows what your monthly position supports",
                     "Investment products and tax treatment are not advised on this page"
                 ]
             })
 
         # ── Debt Ratio ────────────────────────────────────────────────────
-        if metrics["dti_ratio"] > 36:
+        if metrics["dti_ratio"] is not None and metrics["dti_ratio"] > 36:
             suggestions.append({
                 "area":     "Debt Management",
-                "current":  f"DTI {metrics['dti_ratio']:.1f}%",
-                "target":   "Below 36%",
+                "current":  f"EMIs are {metrics['dti_ratio']:.1f}% of income",
+                "target":   "Below 36% of income",
                 "action_steps": [
                     "List all debts by interest rate",
                     "Pay highest interest debt first",

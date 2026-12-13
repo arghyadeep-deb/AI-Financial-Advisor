@@ -295,7 +295,8 @@ export function Profile() {
                 <Field label="Monthly income" id="monthly_income" error={err("monthly_income")} required>
                   <ProfileMoney value={form.income} onChange={(v) => set("income", v)} />
                 </Field>
-                <Field label="Monthly expenses" id="monthly_expenses" error={err("monthly_expenses")} required>
+                <Field label="Monthly expenses" id="monthly_expenses" error={err("monthly_expenses")} required
+                  hint="Everyday spending such as rent, food, bills and travel. Leave out loan EMIs; they go in the next box.">
                   <ProfileMoney value={form.expenses} onChange={(v) => set("expenses", v)} />
                 </Field>
                 <Field label="Monthly debt payments" id="monthly_debt_payment" error={err("monthly_debt_payment")} optional
@@ -400,7 +401,7 @@ export function Profile() {
             <div>
               <h2 className="mn-rail-title">Saved now</h2>
               <Ledger caption="What is saved on your profile" rows={[
-                { label: "Monthly surplus", value: surplus === null ? "Not provided" : declared(surplus) },
+                { label: "Left after everyday expenses", value: surplus === null ? "Not provided" : declared(surplus) },
                 { label: "Credit score", value: p.credit_score ? String(p.credit_score) : "Not provided" },
                 { label: "Profile revision", value: String(p.revision) },
               ]} />

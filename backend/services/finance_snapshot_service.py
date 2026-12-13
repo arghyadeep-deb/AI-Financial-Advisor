@@ -97,6 +97,53 @@ def partial_profile_snapshot(profile):
         source_revision_vector={'profile_revision': profile.revision})
 
 
+_MONTHS = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
+           'October', 'November', 'December')
+
+
+def month_label(month):
+    """'2026-11' -> 'November 2026'; anything else is returned unchanged."""
+    try:
+        year, number = str(month).split('-')[:2]
+        return _MONTHS[int(number) - 1] + ' ' + year
+    except (ValueError, IndexError):
+        return str(month)
+
+
+_MISSING_LABELS = {
+    'credit_score': 'credit score', 'monthly_debt_payment': 'monthly EMI or debt payment',
+    'monthly_credit_spend': 'monthly card spend', 'existing_savings': 'savings', 'existing_investments':
+    'existing investments', 'existing_debts': 'total debt', 'profile': 'saved profile',
+    'forward_flow': 'expected income and bills for the coming months',
+    'eligible_liquid_cash': 'how much of your cash is free to use',
+    'household_inventory': 'confirmed household finances',
+}
+
+
+def missing_label(key):
+    """Plain words for a missing input key."""
+    return _MISSING_LABELS.get(str(key), str(key).replace('_', ' '))
+
+
+def source_note(snapshot):
+    """One plain sentence on where the snapshot's figures come from, for chat, reports and exports."""
+    data = snapshot.to_dict() if hasattr(snapshot, 'to_dict') else dict(snapshot or {})
+    coverage = str(data.get('coverage') or '')
+    month = month_label((data.get('source_revision_vector') or {}).get('ledger_month') or data.get('as_of') or '')
+    if coverage.startswith('observed_ledger'):
+        note = 'Income and spending come from your imported bank entries for ' + month + '.'
+        if 'partial_or_unverified' in coverage:
+            note += ' Some rows in that month still need a category, so treat these totals as rough.'
+        if 'stale_sources' in coverage:
+            note += ' Entries changed after this month was summed up; refresh the monthly report.'
+        return note
+    note = 'Figures come from your saved profile, not from bank records.'
+    if 'ledger_month_unverified' in coverage:
+        note += (' Your imported entries for ' + month + ' are not used yet because some rows still need a '
+                 'category or a matching transfer (for example cash withdrawals or a card bill payment).')
+    return note
+
+
 def sources_changed(db, owner, snapshot):
     """Invalidate stored consumers when ledger appears or its source vector changes."""
     if not snapshot:
@@ -120,6 +167,7 @@ def current_snapshot(db, owner):
         return _seal(base) if base is not None else None
     view = reports.read(db, owner, report.id)
     facts = report.snapshot['metrics']
+    profile_based = base is not None
     if base is None:
         # No profile: balances and the reserve are UNKNOWN, never zero.
         base = replace(build_snapshot({'income_paise': 0, 'expenses_paise': 0}, owner_id=owner),
@@ -133,6 +181,16 @@ def current_snapshot(db, owner):
     today = datetime.now(ZoneInfo('Asia/Kolkata')).date()
     historic = report.month != today.strftime('%Y-%m')
     verified = report.snapshot['selected_scope_complete'] and facts['classification_complete']
+    ledger_vector = {'ledger_report_id': report.id, 'ledger_month': report.month, 'accounts': report.vector,
+                     'planning': report.snapshot.get('planning_vector', {})}
+    if not verified and profile_based:
+        # A month with untagged or unlinked rows would show income or spending as zero. Keep the
+        # saved profile figures in charge and say plainly why the imported month is not used yet.
+        return _seal(replace(base, coverage=base.coverage + ';ledger_month_unverified',
+            metric_provenance={**base.metric_provenance, 'ledger_month': 'unverified_not_used'},
+            source_revision_vector={**base.source_revision_vector, **ledger_vector},
+            rule_versions={'ledger_report': report.rule_version},
+            source_conflicts=_ledger_conflicts(profile, facts, report)))
     labels = ['observed_ledger', 'household_inventory_unconfirmed']
     if historic:
         labels.append('historical_month')
@@ -140,8 +198,9 @@ def current_snapshot(db, owner):
         labels.append('stale_sources')
     if not verified:
         labels.append('partial_or_unverified')
-    reason = ('Observed ledger month ' + report.month + ' (' + ', '.join(labels) +
-              '). Historical surplus does not establish future income, eligible liquid cash or investment capacity.')
+    reason = ('Income and spending for ' + month_label(report.month) + ' come from your imported bank entries. '
+              'Historical surplus from a past month does not prove future income or cash you can set aside, '
+              'so no monthly investment amount is worked out from it. Your profile figures drive the plan.')
     return _seal(replace(base, income_paise=facts['income_paise'], expenses_paise=facts['spending_paise'],
         surplus_paise=facts['recognized_surplus_paise'], shortfall_paise=facts['shortfall_paise'],
         flow_capacity_paise=None, available_contribution_paise=0 if facts['shortfall_paise'] else None,
@@ -151,7 +210,6 @@ def current_snapshot(db, owner):
         metric_provenance={**base.metric_provenance, 'income': 'observed_ledger', 'expenses': 'observed_ledger',
                            'emergency_gap': 'profile_estimate_not_ledger_verified',
                            'available_contribution': 'unavailable_from_historical_surplus'},
-        source_revision_vector={'profile_revision': base.profile_revision, 'ledger_report_id': report.id,
-                                'accounts': report.vector, 'planning': report.snapshot.get('planning_vector', {})},
+        source_revision_vector={'profile_revision': base.profile_revision, **ledger_vector},
         rule_versions={'ledger_report': report.rule_version},
         source_conflicts=_ledger_conflicts(profile, facts, report)))

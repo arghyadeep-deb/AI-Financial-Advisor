@@ -10,6 +10,7 @@
   during a deficit, a SIP amount recommended when none is affordable) is
   replaced by the same deterministic reply.
 """
+from backend.core.money import rs
 from decimal import Decimal
 import logging
 import re
@@ -98,21 +99,114 @@ def before_reserves_reply(user_name: str, snap: FinanceSnapshot, reason: str = "
             "Source: your saved profile, declared figures and not verified against bank records.")
 
 
+_SCORE_Q = re.compile(r"score|health|grade|rating|how\s+am\s+i\s+doing|how\s+(good|bad|healthy)", re.I)
+
+_COMPONENT_NAMES = (
+    ('savings_rate', 'Left after expenses and EMIs'),
+    ('emergency_fund', 'Emergency fund'),
+    ('debt_ratio', 'EMIs against income'),
+    ('investment_rate', 'Investments so far'),
+    ('credit_score', 'Credit score'),
+)
+
+
+def score_explanation(health: Optional[dict]) -> str:
+    """Plain breakdown of the latest health score: each part, its points and the biggest gap."""
+    if not health or health.get("overall_score") is None:
+        return ""
+    components = health.get("components") or {}
+    parts, gaps = [], []
+    for key, name in _COMPONENT_NAMES:
+        item = components.get(key) or {}
+        if item.get("score") is None:
+            if item:
+                parts.append(f"{name}: not scored yet ({item.get('value', 'unknown')})")
+            continue
+        parts.append(f"{name}: {item.get('value')} ({item['score']}/{item['max']})")
+        gaps.append((item["max"] - item["score"], name, item.get("benchmark")))
+    text = f"Your health score is {health['overall_score']:g}/100 (grade {health.get('grade', '?')}). "
+    if parts:
+        text += "; ".join(parts) + ". "
+    gaps.sort(key=lambda g: g[0], reverse=True)
+    if gaps and gaps[0][0] > 0:
+        lost, name, benchmark = gaps[0]
+        text += f"The most points are lost on {name.lower()} ({lost} points); the aim there is {benchmark}."
+    return text.strip()
+
+
+_EMERGENCY_Q = re.compile(r"emergency|rainy[- ]day|safety net|contingency", re.I)
+_DEBT_Q = re.compile(r"\bemis?\b|\bloans?\b|\bdebts?\b|prepay", re.I)
+
+
+def topic_facts(snap: FinanceSnapshot, question: Optional[str]):
+    """Rules-only answers for the two questions people ask most, from the same snapshot figures."""
+    if not question:
+        return None
+    if _EMERGENCY_Q.search(question) and snap.emergency_target_paise:
+        saved = snap.savings_paise
+        gap = snap.emergency_gap_paise
+        text = (f"The usual aim is 6 months of everyday expenses: 6 × {format_inr(snap.expenses_paise)} = "
+                f"{format_inr(snap.emergency_target_paise)}.")
+        if saved is not None and gap is not None:
+            if gap > 0:
+                text += f" You have {format_inr(saved)} saved, so {format_inr(gap)} is still to build."
+                if snap.shortfall_paise > 0:
+                    text += " Start once your monthly gap is closed, since spending is above income right now."
+                elif snap.reserve_funding_paise:
+                    text += (f" Setting aside {format_inr(snap.reserve_funding_paise)} a month closes it in about "
+                             "12 months.")
+            else:
+                text += f" Your savings of {format_inr(saved)} already cover it."
+        if snap.monthly_debt_payment_paise:
+            text += (f" If you want EMIs covered too, aim for 6 × {format_inr(snap.expenses_paise + snap.monthly_debt_payment_paise)}"
+                     f" = {format_inr((snap.expenses_paise + snap.monthly_debt_payment_paise) * 6)}.")
+        return text, "Next step: keep this money in a savings account or liquid fund you can reach within a day."
+    if _DEBT_Q.search(question) and snap.income_paise:
+        emi = snap.monthly_debt_payment_paise
+        owed = snap.debt_balance_paise
+        if emi is None:
+            if owed:
+                return (f"You owe {format_inr(owed)} but no monthly EMI is recorded, so I can't judge how heavy it is.",
+                        "Next step: add your monthly EMI in Profile.")
+            return None
+        if not emi:
+            return ("No loan EMIs are recorded in your profile.", "Next step: add any EMI you pay in Profile.")
+        share = emi * 100 / snap.income_paise
+        weight = ("light" if share < 20 else "manageable" if share < 36 else "on the high side" if share <= 50
+                  else "heavy")
+        text = (f"Your EMIs are {format_inr(emi)} a month, {share:.1f}% of your income, which is {weight} "
+                "(lenders usually want EMIs under 40 to 50% of income).")
+        if owed:
+            text += f" You still owe {format_inr(owed)} in total."
+        return text, ("Next step: keep paying on time; prepaying makes sense only after your emergency fund is "
+                      "built.")
+    return None
+
+
 def deterministic_reply(user_name: str, snap: Optional[FinanceSnapshot], question: Optional[str] = None,
-                        reason: str = "provider") -> str:
+                        reason: str = "provider", health: Optional[dict] = None) -> str:
     """Rules-only reply. ``reason`` says why the model was not used: 'consent_off' or 'provider'."""
     if (question and snap is not None and not snap.coverage.startswith('observed_ledger')
             and _BEFORE_RESERVES_Q.search(question)):
         return before_reserves_reply(user_name, snap, reason)
+    score = score_explanation(health) if question and _SCORE_Q.search(question) else ""
     if snap is not None and snap.coverage.startswith('observed_ledger'):
-        return (f'Observed account activity for {snap.as_of}: income {format_inr(snap.income_paise)}, '
-                f'net spending {format_inr(snap.expenses_paise)}, '
-                f'shortfall {format_inr(snap.shortfall_paise)}. {snap.contribution_reason} '
-                'Review coverage, source revisions and confirmed upcoming obligations before making a plan.')
+        from backend.services.finance_snapshot_service import month_label
+        reply = (f'From your imported bank entries for {month_label(snap.as_of)} ({snap.as_of}): income '
+                 f'{format_inr(snap.income_paise)}, spending {format_inr(snap.expenses_paise)}, '
+                 + (f'a shortfall of {format_inr(snap.shortfall_paise)}. ' if snap.shortfall_paise
+                    else f'leaving {format_inr(snap.surplus_paise)}. ')
+                 + f'{snap.contribution_reason} '
+                 'Before making a plan, check that every account for that month is imported and that any '
+                 'upcoming bills or EMIs are in your profile.')
+        return f"{score} {reply}".strip() if score else reply
     if snap is None:
         return (f"I can't reach my analysis models right now, {user_name}, and your profile isn't complete yet. "
                 "Please complete your profile and try again shortly.")
-    if snap.shortfall_paise > 0:
+    topic = topic_facts(snap, question)
+    if topic:
+        facts, step = topic
+    elif snap.shortfall_paise > 0:
         facts = (f"Your monthly expenses exceed your income by {format_inr(snap.shortfall_paise)}, so there is "
                  "nothing to invest right now.")
         step = "Next step: list your three biggest expenses today and pick one to reduce this week."
@@ -132,7 +226,14 @@ def deterministic_reply(user_name: str, snap: Optional[FinanceSnapshot], questio
     else:
         lead = (f"I'm temporarily unable to reach the AI models, {user_name}, so here are the recorded numbers "
                 "from your profile.")
+    if score:
+        return f"{lead} {score} {facts} {step}"
     return f"{lead} {facts} {step}"
+
+
+def _source_note(snap) -> str:
+    from backend.services.finance_snapshot_service import source_note
+    return source_note(snap)
 
 
 class ChatService:
@@ -256,6 +357,14 @@ class ChatService:
         """Model calls need the model_inference choice; never_chosen and denied both mean no model call."""
         return consent_allowed(self.db, user_id, "model_inference")
 
+    def _last_health(self, user_id: int) -> Optional[dict]:
+        """Latest saved health result, used to explain the score in rules-only replies."""
+        try:
+            last = AnalysisService(self.db).get_last(user_id)
+        except Exception:
+            return None
+        return ((last or {}).get("results") or {}).get("health") or None
+
     def _snapshot(self, user_id: int) -> Optional[FinanceSnapshot]:
         from backend.services.finance_snapshot_service import current_snapshot
         return current_snapshot(self.db, user_id)
@@ -276,7 +385,7 @@ class ChatService:
             facts = "The user's profile is missing or incomplete. Ask them to complete it before giving numbers."
         else:
             facts = "\n".join([
-                f"Source coverage and period: {snap.coverage}; {snap.as_of}; {snap.contribution_reason}",
+                f"Where the figures come from: {_source_note(snap)} (as of {snap.as_of}) {snap.contribution_reason}",
                 f"Monthly income            : {format_inr(snap.income_paise)}",
                 f"Monthly expenses          : {format_inr(snap.expenses_paise)}",
                 (f"MONTHLY SHORTFALL         : {format_inr(snap.shortfall_paise)} (expenses exceed income)"
@@ -287,7 +396,7 @@ class ChatService:
                 f" ({snap.contribution_status}; {snap.contribution_reason})",
                 f"Credit score              : {snap.credit_score if snap.credit_score is not None else 'UNKNOWN - never guess'}",
             ])
-        plan = [f"  - {s.get('instrument', '')}: Rs {s.get('monthly_amount', 0):,.0f}/month"
+        plan = [f"  - {s.get('instrument', '')}: {rs(s.get('monthly_amount', 0))}/month"
                 for s in (inv.get("monthly_sip_plan") or [])]
         if health.get('overall_score') is not None:
             self._figures.append({'label': 'Health score', 'value': str(health['overall_score']),
@@ -298,7 +407,9 @@ class ChatService:
                                   'source': 'stored_analysis', 'status': 'unverified', 'stale': stale})
         analysis_txt = (
             f"Health score: {health.get('overall_score', 'not run yet')}/100 (grade {health.get('grade', 'N/A')})\n"
-            f"Planned monthly investments (generic instruments):\n{chr(10).join(plan) if plan else '  none'}\n"
+            + (f"Score breakdown (use it when asked about the score): {score_explanation(health)}\n"
+               if health.get('overall_score') is not None else "")
+            + f"Planned monthly investments (generic instruments):\n{chr(10).join(plan) if plan else '  none'}\n"
             f"Top credit card: {(credit.get('recommendations') or [{}])[0].get('card_name', '') if credit else ''}\n"
             + ("NOTE: these analysis results are OUTDATED because the profile changed since they were produced.\n"
                if stale else ""))
@@ -376,11 +487,11 @@ Do not name specific stocks or funds. Keep replies to 3-6 sentences and end with
         snap = self._snapshot(user_id)
         self._figures = snapshot_figures(snap)
         if snap and snap.coverage.startswith('observed_ledger'):
-            stored = self.finish_turn(thread_id, deterministic_reply(user_name, snap), 'degraded', client_message_id)
+            stored = self.finish_turn(thread_id, deterministic_reply(user_name, snap, message, health=self._last_health(user_id)), 'degraded', client_message_id)
             return {'reply': stored, 'thread_id': thread_id, 'status': 'degraded', 'replayed': False, **self._receipt(thread_id, client_message_id)}
         if not self._ai_allowed(user_id):
             # No model call without the model_inference choice; the rules-only reply says why.
-            reply = deterministic_reply(user_name, snap, message, reason="consent_off")
+            reply = deterministic_reply(user_name, snap, message, reason="consent_off", health=self._last_health(user_id))
             stored = self.finish_turn(thread_id, reply, "degraded", client_message_id, reply_source="rules_consent_off")
             return {"reply": stored, "thread_id": thread_id, "status": "degraded", "replayed": False, **self._receipt(thread_id, client_message_id)}
         status = "ok"
@@ -389,10 +500,10 @@ Do not name specific stocks or funds. Keep replies to 3-6 sentences and end with
             reply = call_llm(system_prompt=system_prompt, user_message=user_message,
                              max_tokens=600, agent_name="chat_agent")
             if self._validate(reply, snap):
-                reply, status = deterministic_reply(user_name, snap, message), "degraded"
+                reply, status = deterministic_reply(user_name, snap, message, health=self._last_health(user_id)), "degraded"
         except Exception as exc:                      # provider outage, timeout, bad key...
             log.warning("chat model unavailable: %s", type(exc).__name__)
-            reply, status = deterministic_reply(user_name, snap, message), "degraded"
+            reply, status = deterministic_reply(user_name, snap, message, health=self._last_health(user_id)), "degraded"
 
         stored = self.finish_turn(thread_id, reply, status, client_message_id)
         return {"reply": stored, "thread_id": thread_id, "status": status, "replayed": False, **self._receipt(thread_id, client_message_id)}
@@ -413,12 +524,12 @@ Do not name specific stocks or funds. Keep replies to 3-6 sentences and end with
         snap = self._snapshot(user_id)
         self._figures = snapshot_figures(snap)
         if snap and snap.coverage.startswith('observed_ledger'):
-            stored = self.finish_turn(thread_id, deterministic_reply(user_name, snap), 'degraded', client_message_id)
+            stored = self.finish_turn(thread_id, deterministic_reply(user_name, snap, message, health=self._last_health(user_id)), 'degraded', client_message_id)
             yield {'chunk': stored, 'thread_id': thread_id}
             yield {'done': True, 'full_reply': stored, 'status': 'degraded', 'replayed': False, 'thread_id': thread_id, **self._receipt(thread_id, client_message_id)}
             return
         if not self._ai_allowed(user_id):
-            stored = self.finish_turn(thread_id, deterministic_reply(user_name, snap, message, reason="consent_off"),
+            stored = self.finish_turn(thread_id, deterministic_reply(user_name, snap, message, reason="consent_off", health=self._last_health(user_id)),
                                       "degraded", client_message_id, reply_source="rules_consent_off")
             yield {"chunk": stored, "thread_id": thread_id}
             yield {"done": True, "full_reply": stored, "status": "degraded", "replayed": False, "thread_id": thread_id, **self._receipt(thread_id, client_message_id)}
@@ -432,7 +543,7 @@ Do not name specific stocks or funds. Keep replies to 3-6 sentences and end with
                 buffer += chunk
                 chunks.append(chunk)
         except ProviderUnavailable:
-            reply = deterministic_reply(user_name, snap, message)
+            reply = deterministic_reply(user_name, snap, message, health=self._last_health(user_id))
             stored = self.finish_turn(thread_id, reply, "degraded", client_message_id)
             yield {"chunk": stored, "thread_id": thread_id}
             yield {"done": True, "full_reply": stored, "status": "degraded", "replayed": False, "thread_id": thread_id, **self._receipt(thread_id, client_message_id)}
@@ -445,7 +556,7 @@ Do not name specific stocks or funds. Keep replies to 3-6 sentences and end with
 
         status = "ok"
         if self._validate(buffer, snap):
-            buffer, status = deterministic_reply(user_name, snap, message), "degraded"
+            buffer, status = deterministic_reply(user_name, snap, message, health=self._last_health(user_id)), "degraded"
         stored = self.finish_turn(thread_id, buffer, status, client_message_id)
         # Validate the whole response before exposing any provider text: a later
         # chunk can change an otherwise benign prefix into an unsafe instruction.

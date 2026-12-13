@@ -169,7 +169,7 @@ export function CashLedger({ snap }: { snap: any }) {
 
 /* ---------- health ---------- */
 
-export const COMPONENT_LABEL: Record<string, string> = { savings_rate: "Savings rate", emergency_fund: "Emergency fund", debt_ratio: "Debt load", investment_rate: "Investing", credit_score: "Credit score" };
+export const COMPONENT_LABEL: Record<string, string> = { savings_rate: "Savings rate", emergency_fund: "Emergency fund", debt_ratio: "EMIs vs income", investment_rate: "Investments so far", credit_score: "Credit score" };
 const num = (s: unknown): number | null => {
   const m = String(s ?? "").replace(/,/g, "").match(/-?\d+(\.\d+)?/);
   return m ? Number(m[0]) : null;

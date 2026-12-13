@@ -106,3 +106,28 @@ def test_no_shortfall_observed_ledger_capacity_stays_null(client, synthetic_conf
         assert snap.available_contribution_paise is None
         assert snap.contribution_status == "unavailable"
         assert "Historical surplus" in snap.contribution_reason
+
+
+def test_unverified_ledger_month_keeps_profile_figures(client, synthetic_config):
+    """A month with an uncategorised row must not zero income or spending; the profile stays in charge."""
+    from backend.services.finance_snapshot_service import current_snapshot, sources_changed, source_note
+    from tests.api.test_statements_reports_contract import account, confirm, process, report, upload
+    from tests.test_stage_c_statements import load
+
+    headers, owner = user(client)
+    save(client, headers, monthly_income="85000", monthly_expenses="52000", existing_savings="40000",
+         existing_debts="0", monthly_debt_payment="0")
+    acct = account(client, headers)
+    content = load().replace(b"-55000.00,purchase", b"-55000.00,unknown")
+    job = process(client, headers, upload(client, headers, acct["id"], content))
+    confirm(client, headers, job)
+    view = report(client, headers, [acct["id"]])
+    assert view["snapshot"]["metrics"]["classification_complete"] is False
+    with client.session_factory() as db:
+        snap = current_snapshot(db, owner)
+        assert not snap.coverage.startswith("observed_ledger")
+        assert "ledger_month_unverified" in snap.coverage
+        assert snap.income_paise == 85_000 * 100 and snap.expenses_paise == 52_000 * 100
+        assert snap.source_revision_vector["ledger_report_id"] == view["id"]
+        assert not sources_changed(db, owner, snap.to_dict())
+        assert "January 2026" in source_note(snap)

@@ -7,6 +7,7 @@ It never re-runs an analysis or a model. Off unless ``config.pilot_preview_activ
 from __future__ import annotations
 
 import io
+import re
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -16,8 +17,8 @@ from fastapi import HTTPException
 from backend.core.config import config
 from backend.core.limits import reserve
 
-COMPONENT_LABEL = {'savings_rate': 'Savings rate', 'emergency_fund': 'Emergency fund', 'debt_ratio': 'Debt load',
-                   'investment_rate': 'Investing', 'credit_score': 'Credit score'}
+COMPONENT_LABEL = {'savings_rate': 'Savings rate', 'emergency_fund': 'Emergency fund', 'debt_ratio': 'EMIs vs income',
+                   'investment_rate': 'Investments so far', 'credit_score': 'Credit score'}
 STATUS_TEXT = {'complete': 'Complete', 'degraded': 'Partly rules-only', 'partial': 'Partial', 'failed': 'Failed'}
 DISCLAIMER = ('Educational estimates from the information you entered. Not licensed investment, tax or '
               'credit advice. Projections are not promises.')
@@ -62,14 +63,30 @@ def paise_text(paise: Any) -> str:
     return 'Not available' if type(paise) is not int else rupees(Decimal(paise) / 100)
 
 
+def _rupee(text: str) -> str:
+    """'Rs 2,72,000' -> '₹2,72,000', matching the tables in the same report."""
+    return re.sub(r'\bRs\.? ?(?=-?\d)', '₹', text)
+
+
 def _text(item: Any) -> str:
     if isinstance(item, str):
-        return item
+        return _rupee(item)
     if isinstance(item, dict):
+        if isinstance(item.get('area'), str):
+            # An improvement area or a saving opportunity: say what it is, where you are, where to aim, how.
+            now = item.get('current') or item.get('current_state')
+            aim = item.get('target') or item.get('optimized_state')
+            text = item['area'] + (': now ' + str(now) if now else '') + ('; aim for ' + str(aim) if aim else '') + '.'
+            steps = [str(x).rstrip('.') for x in (item.get('action_steps') or item.get('steps') or []) if x]
+            if steps:
+                text += ' ' + '. '.join(steps) + '.'
+            return _rupee(text)
+        if isinstance(item.get('title'), str) and isinstance(item.get('summary'), str):
+            return _rupee(item['title'] + ': ' + item['summary'])
         for key in ('title', 'action', 'text', 'description'):
             if isinstance(item.get(key), str):
-                return item[key]
-    return '' if item is None else str(item)
+                return _rupee(item[key])
+    return '' if item is None else _rupee(str(item))
 
 
 def _contribution_state(snap: dict) -> str:
@@ -138,7 +155,7 @@ def render(last: dict, profile: Any, tax: dict | None) -> bytes:
     story: list = []
 
     def para(value, style=body):
-        return Paragraph(escape(str(value)), style)
+        return Paragraph(escape(_rupee(str(value))), style)
 
     def line(value, style=body):
         if value not in (None, ''):
@@ -179,7 +196,10 @@ def render(last: dict, profile: Any, tax: dict | None) -> bytes:
         k = s.get('key_numbers') or {}
         safe = snap.get('available_contribution_paise')
         table(['Key number', 'Value'], [
-            ['Monthly surplus', rupees(k.get('monthly_surplus'))],
+            ['Left after everyday expenses', rupees(k.get('monthly_surplus'))],
+            *([['Left after expenses and EMIs', paise_text(max(0, snap['surplus_paise'] - snap['monthly_debt_payment_paise']))]]
+              if type(snap.get('monthly_debt_payment_paise')) is int and snap['monthly_debt_payment_paise'] > 0
+              and type(snap.get('surplus_paise')) is int else []),
             ['Monthly shortfall', rupees(k.get('monthly_shortfall'))],
             ['Safe to invest each month', paise_text(safe) if type(safe) is int and safe >= 0 else 'Not available'],
             ['Emergency fund gap', rupees(k.get('emergency_fund_gap'))],
@@ -204,7 +224,7 @@ def render(last: dict, profile: Any, tax: dict | None) -> bytes:
     line('Financial health', heading)
     if hl:
         score = hl.get('overall_score')
-        line(f"Score: {round(score) if isinstance(score, (int, float)) else 'Not available'} / 100"
+        line((f"Score: {score:g} / 100" if isinstance(score, (int, float)) else "Score: Not available / 100")
              + (f" · grade {hl.get('grade')}" if hl.get('grade') else ''))
         comps = hl.get('components') or {}
         if comps:
@@ -327,10 +347,10 @@ def render(last: dict, profile: Any, tax: dict | None) -> bytes:
 
     # Sources
     line('Sources and assumptions', heading)
-    missing = [str(m).replace('_', ' ') for m in snap.get('missing_inputs') or []]
+    from backend.services.finance_snapshot_service import missing_label, source_note
+    missing = [missing_label(m) for m in snap.get('missing_inputs') or []]
     bullets([
-        'Source coverage: ' + ('observed account entries.' if str(snap.get('coverage', '')).startswith('observed_ledger')
-                               else 'declared profile figures, not verified against bank records.'),
+        'Where the figures come from: ' + source_note(snap),
         'Emergency fund target: 6 months of declared expenses (fixed rule).',
         'Buffer: 10% of the amount left after expenses, debt payments and the reserve top-up is kept back (fixed rule).',
         ('Missing from the saved inputs: ' + ', '.join(missing) + '.') if missing else 'No missing inputs were recorded.',

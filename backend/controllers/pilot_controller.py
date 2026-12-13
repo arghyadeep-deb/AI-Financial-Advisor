@@ -2,10 +2,11 @@
 from datetime import date, datetime
 from typing import Literal
 from uuid import uuid4
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlalchemy.orm import Session
 from backend.core.config import config
+from backend.core.background import read_statements_soon
 from backend.core.database import get_db
 from backend.core.dependencies import get_current_user
 from backend.finance.importers import mapped
@@ -56,7 +57,7 @@ def mapped_preview(account_id: str, payload: MappedPreview, user: User = Depends
 
 
 @router.post('/statement-accounts/{account_id}/mapped-uploads', status_code=202)
-def mapped_upload(account_id: str, payload: MappedUpload, user: User = Depends(get_current_user),
+def mapped_upload(account_id: str, payload: MappedUpload, background: BackgroundTasks, user: User = Depends(get_current_user),
                   db: Session = Depends(get_db)):
     service.enabled()
     account = service.owned(db, StatementAccount, user.id, account_id)
@@ -66,7 +67,9 @@ def mapped_upload(account_id: str, payload: MappedUpload, user: User = Depends(g
                                   'errors': result['errors'][:20]})
     if result['row_count'] != payload.expected_rows:
         raise HTTPException(409, 'The file no longer matches the preview you confirmed.')
-    return service.describe(service.upload(db, user.id, account.id, mapped.to_canonical(account.token, result)))
+    out = service.describe(service.upload(db, user.id, account.id, mapped.to_canonical(account.token, result)))
+    background.add_task(read_statements_soon)
+    return out
 
 
 @router.post('/credit/manual', status_code=201)

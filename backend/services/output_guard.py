@@ -379,9 +379,11 @@ def deterministic_summary(snap: FinanceSnapshot, inv: Dict[str, Any], health: Di
         flow = (f"Your monthly expenses exceed your income by {format_inr(snap.shortfall_paise)}. "
                 "Closing that gap comes before any new investing.")
     elif snap.available_contribution_paise:
-        flow = (f"You have an estimated {format_inr(snap.surplus_paise)} monthly surplus; "
-                f"up to {format_inr(snap.available_contribution_paise)} a month looks available to invest "
-                "after obligations and emergency-fund top-up.")
+        emi = snap.monthly_debt_payment_paise or 0
+        flow = (f"About {format_inr(snap.surplus_paise)} is left each month after everyday expenses"
+                + (f", and {format_inr(max(0, snap.surplus_paise - emi))} after EMIs" if emi else "") + ". "
+                f"After the emergency-fund top-up and a 10% safety buffer, up to "
+                f"{format_inr(snap.available_contribution_paise)} a month looks available to invest.")
     elif snap.contribution_status == "unavailable":
         flow = snap.contribution_reason
     else:

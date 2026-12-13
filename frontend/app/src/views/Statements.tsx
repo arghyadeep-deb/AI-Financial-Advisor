@@ -78,7 +78,7 @@ export function Statements() {
           <form className="mn-form" onSubmit={addAccount} noValidate aria-label="Add an account">
             <div className="mn-grid">
               <Field label="Name you will recognise" id="acct_label"><TextInput maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
-              <Field label="Account token from the file header" id="acct_token"><TextInput maxLength={60} value={token} onChange={(e) => setToken(e.target.value)} /></Field>
+              <Field label="Account token from the file header" id="acct_token" hint="Only needed for the sample text format. For a bank CSV, any short code works, such as the last 4 digits of the account."><TextInput maxLength={60} value={token} onChange={(e) => setToken(e.target.value)} /></Field>
             </div>
             {addMsg ? <Banner kind="bad">{addMsg}</Banner> : null}
             <div className="mn-actions"><Button type="submit">Add account</Button></div>

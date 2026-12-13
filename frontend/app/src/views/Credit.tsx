@@ -217,10 +217,18 @@ export function Credit() {
         <Section id="c-score" title="Your credit score" hint="Enter the score you were shown, and when. It is kept as you report it and is never checked or updated for you.">
           {manualErr ? <Banner kind="bad">{manualErr}</Banner> : latest ? (
             latest.status === "unknown" ? (
+              p?.credit_score ? (
+                <div className="mn-stack-sm">
+                  <p className="cr-score">From your profile: <strong>{p.credit_score}</strong> <span className="mn-note-2">(self-reported, not checked with a bureau)</span></p>
+                  <p><StatusDot status="neutral">No date yet</StatusDot></p>
+                  <p className="mn-note">Add a dated entry below so Advisor can tell you when this score is out of date.</p>
+                </div>
+              ) : (
               <div className="mn-stack-sm">
                 <p className="mn-strong">No credit score on record. We never guess one.</p>
                 <StatusDot status="neutral" />
               </div>
+              )
             ) : (
               <div className="mn-stack-sm">
                 <p className="cr-score">Your entry: <strong>{latest.score}</strong> <span className="mn-note-2">(self-reported, not checked with a bureau)</span></p>
@@ -231,7 +239,8 @@ export function Credit() {
               </div>
             )
           ) : null}
-          {profileScoreNoEntry ? <p className="mn-note-2">Your profile carries a score of {p.credit_score}{" "}with no date on this log. Add a dated entry below to track how old it is.</p> : null}
+          {profileScoreNoEntry && latest && latest.status !== "unknown" ? <p className="mn-note-2">Your profile says {p.credit_score}, which differs from your latest dated entry ({latest.score}). Update whichever one is out of date.</p> : null}
+          {profileScoreNoEntry && !latest && !manualErr ? <p className="mn-note-2">Your profile has a score of {p.credit_score} with no date yet. Add a dated entry below to track how old it is.</p> : null}
           <p className="mn-note">Automatic credit-bureau lookup: {manual?.provider.status === "disabled" ? "not available yet." : manual?.provider.status}</p>
 
           <form className="mn-form" onSubmit={saveEntry} noValidate aria-label="Add a credit score entry">

@@ -46,6 +46,7 @@ def test_bad_sslmode_and_missing_journal_are_refused(monkeypatch):
 
 def test_tick_runs_retention_and_notifications_and_survives_failure(monkeypatch):
     from backend.workers import notifications, operations
+    monkeypatch.setattr(config, "STATEMENT_IMPORT_ENABLED", False)
     calls = []
     monkeypatch.setattr("backend.services.privacy.lifecycle.configured_journal", lambda: "journal")
     monkeypatch.setattr(operations, "run_once", lambda db, journal: calls.append(("ops", journal)) or {"ok": 1})
@@ -122,3 +123,20 @@ def test_keep_awake_workflow_skips_without_url_and_has_no_hardcoded_address():
     triggers = flow.get("on") or flow[True]
     assert "workflow_dispatch" in triggers and triggers["schedule"][0]["cron"].endswith("*/3 * *")
     assert "vars.APP_URL" in text and "skipping" in text and "onrender.com\n" not in text.replace("`", "")
+
+
+def test_tick_reads_queued_statements_when_imports_are_on(monkeypatch):
+    from backend.workers import notifications, operations, statements
+    monkeypatch.setattr(config, "STATEMENT_IMPORT_ENABLED", True)
+    monkeypatch.setattr("backend.services.privacy.lifecycle.configured_journal", lambda: "journal")
+    monkeypatch.setattr(operations, "run_once", lambda db, journal: {"ok": 1})
+    monkeypatch.setattr(notifications, "run_once", lambda db: False)
+    queue = [True, True, False]
+    monkeypatch.setattr(statements, "run_once", lambda db: queue.pop(0))
+    assert background.tick()["statements"] == 2
+
+    def boom(db):
+        raise RuntimeError("bad file")
+    monkeypatch.setattr(statements, "run_once", boom)
+    result = background.tick()                      # logged, not raised; notifications still ran
+    assert result["statements"] == 0 and result["notifications"] is False

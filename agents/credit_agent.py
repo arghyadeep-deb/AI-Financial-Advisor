@@ -1,3 +1,4 @@
+from backend.core.money import rs
 from decimal import Decimal
 from backend.core.telemetry import traceable
 from utils.llm_brain import call_llm
@@ -78,10 +79,10 @@ Recommend the TOP 3 to 4 credit cards for this user.
 
 USER DETAILS:
 - Age                  : {age}
-- Monthly Income       : Rs {monthly_income:,.0f}
+- Monthly Income       : {rs(monthly_income)}
 - Employment Type      : {employment}
-- Monthly Credit Spend : Rs {credit_spend:,.0f}
-- Annual Credit Spend  : Rs {credit_spend * 12:,.0f}
+- Monthly Credit Spend : {rs(credit_spend)}
+- Annual Credit Spend  : {rs(credit_spend * 12)}
 - Top Spend Categories : {categories}
 - Credit Score         : {credit_score if credit_score is not None else 'unknown (not provided) - do not assume a value'}
 - Financial Goals      : {goals}

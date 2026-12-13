@@ -41,6 +41,29 @@ function headerCells(text: string, delimiter: string): string[] {
   return cells.slice(0, 40);
 }
 
+/** Best guess at the column layout from header names and the first date. Display-only; every choice stays editable. */
+export function guessMapping(text: string, delimiter: string) {
+  const head = headerCells(text, delimiter).map((c) => c.trim().toLowerCase());
+  const find = (re: RegExp, skip: number[] = []) => head.findIndex((c, i) => !skip.includes(i) && re.test(c));
+  const date = find(/(^|\b)(txn |transaction |value |posting )?date\b/);
+  const desc = find(/desc|narration|particular|details|remark/);
+  const ref = find(/ref|chq|cheque|utr/, [date, desc]);
+  const debit = find(/debit|withdraw|\bdr\b|paid out|money out/);
+  const credit = find(/credit|deposit|\bcr\b|paid in|money in/, [desc]);
+  const amount = find(/amount|amt/, [debit, credit]);
+  const second = text.replace(/^\uFEFF/, "").split(/\r?\n/)[1] || "";
+  const firstDate = date >= 0 ? headerCells(second, delimiter)[date]?.trim() || "" : "";
+  const fmt = /^\d{4}-\d{2}-\d{2}$/.test(firstDate) ? "%Y-%m-%d" : /^\d{2}-\d{2}-\d{4}$/.test(firstDate) ? "%d-%m-%Y"
+    : /^\d{2}\/\d{2}\/\d{4}$/.test(firstDate) ? "%d/%m/%Y" : null;
+  const found = [date, desc, debit, credit, amount].filter((i) => i >= 0).length;
+  return {
+    found: found >= 2,
+    mode: debit >= 0 && credit >= 0 ? "debit_credit" : amount >= 0 ? "signed" : null,
+    cols: { date, desc, ref, amount, debit, credit },
+    fmt,
+  };
+}
+
 type Problem = { line: number; code: string; other_line?: number };
 
 function Problems({ list, kind }: { list: Problem[]; kind: "bad" | "warn" }) {
@@ -86,7 +109,17 @@ export function Mapped({ accounts, onChange }: { accounts: { id: string; label: 
     if (f.size > 5 * 1024 * 1024) { setMsg("That file is too large."); setMsgKind("bad"); return; }
     const t = await f.text();
     const n = headerCells(t, delim).length;
-    setCols({ date: "0", desc: n > 1 ? "1" : "0", ref: "", amount: n > 2 ? "2" : "0", debit: "0", credit: n > 1 ? "1" : "0" });
+    const base = { date: "0", desc: n > 1 ? "1" : "0", ref: "", amount: n > 2 ? "2" : "0", debit: "0", credit: n > 1 ? "1" : "0" };
+    const g = guessMapping(t, delim);
+    if (g.found) {
+      const pick = (i: number, fallback: string) => (i >= 0 ? String(i) : fallback);
+      setCols({ date: pick(g.cols.date, base.date), desc: pick(g.cols.desc, base.desc), ref: pick(g.cols.ref, ""),
+        amount: pick(g.cols.amount, base.amount), debit: pick(g.cols.debit, base.debit), credit: pick(g.cols.credit, base.credit) });
+      if (g.mode) setMode(g.mode);
+      if (g.fmt) setFmt(g.fmt);
+      setHeader(true);
+      setMsg("Columns were matched from the file's header row. Check them, then press Preview."); setMsgKind("warn");
+    } else setCols(base);
     setText(t);
   }
 

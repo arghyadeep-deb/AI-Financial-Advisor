@@ -1,3 +1,4 @@
+from backend.core.money import rs
 import json
 from decimal import Decimal
 from backend.core.telemetry import traceable
@@ -374,7 +375,7 @@ Total Monthly SIP: {money(sip_data['total_sip'])}
 TAX SAVING PLAN:
 {json.dumps(sip_data['tax_plan'], indent=2)}
 
-EMERGENCY FUND GAP: Rs {sip_data['emergency_gap']:,.0f}
+EMERGENCY FUND GAP: {rs(sip_data['emergency_gap'])}
 
 PROJECTION AVAILABILITY:
 {json.dumps(retirement, indent=2)}
@@ -383,7 +384,7 @@ No numerical projection or retirement target is publishable.
 USER PROFILE:
 - Age: {age} | Employment: {employment} | Risk: {final_risk}
 - Horizon: {horizon} | Goals: {goals}
-- Monthly Income: Rs {monthly_income:,.0f} | Surplus: Rs {monthly_surplus:,.0f}
+- Monthly Income: {rs(monthly_income)} | Surplus: {rs(monthly_surplus)}
 
 INSTRUCTIONS:
 1. Use the EXACT SIP plan and allocation from engine; explain contribution constraints

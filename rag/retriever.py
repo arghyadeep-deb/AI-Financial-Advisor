@@ -357,6 +357,7 @@ def calculate_health_metrics(profile: dict) -> dict:
         "savings_rate":      raw["savings_rate"],
         "emergency_months":  raw["emergency_months"],
         "dti_ratio":         raw["dti_ratio"],
+        "debt_balance_ratio": raw.get("debt_balance_ratio", 0),
         "investment_rate":   raw["investment_rate"],
         "overall_score":     result["overall_score"],
         "grade":             result["grade"],
