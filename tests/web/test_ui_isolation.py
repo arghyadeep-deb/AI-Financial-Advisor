@@ -96,7 +96,11 @@ def test_import_status_and_review_survive_reload_and_login_again(page, live_url,
     expect(page.get_by_text("Waiting to be read")).to_be_visible()
     with Session(db_engine) as db:
         worker.run_once(db)                                                  # the worker restarts independently of the browser
-    page.reload()                                                            # token lived in memory only, so this logs out
+    page.reload()                                                            # the stay-signed-in cookie keeps the person signed in
+    page.goto(f"{live_url}/app/#/statements")
+    expect(page.get_by_role("heading", name="Statements")).to_be_visible()
+    expect(page.get_by_role("heading", name="Welcome back")).to_have_count(0)
+    page.get_by_role("button", name="Log out").first.click()               # and logging in again still shows the same import
     expect(page.get_by_role("heading", name="Welcome back")).to_be_visible()
     page.fill("#email", email)
     page.fill("#password", PASSWORD)

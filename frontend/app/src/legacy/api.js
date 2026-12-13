@@ -17,6 +17,17 @@ export const session = {
   onChange(fn) { listeners.add(fn); },
 };
 
+// The user id inside an access token (its "sub" claim), or null if it can't be read. Used only to compare.
+function tokenUser(t) {
+  try {
+    const part = String(t).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const sub = JSON.parse(atob(part + "===".slice((part.length + 3) % 4))).sub;
+    return sub === undefined || sub === null ? null : String(sub);
+  } catch (e) {
+    return null;
+  }
+}
+
 let resuming = null;
 // Ask the server for a new access token using the stay-signed-in cookie. Resolves to the sign-in data or null.
 // Concurrent callers share one request.
@@ -86,7 +97,10 @@ export async function api(path, { method = "GET", body, raw, contentType, auth =
   }
   if (res.status === 401 && auth && token && !reauth) {
     // The access token may simply have expired: try the stay-signed-in cookie once before ending the session.
-    if (!retried && path !== "/auth/logout" && await resumeSession()) {
+    // Only carry on as the same person: another tab may have signed in as someone else since this page loaded.
+    const before = tokenUser(token);
+    const resumed = !retried && path !== "/auth/logout" ? await resumeSession() : null;
+    if (resumed && before !== null && String(resumed.user_id) === before) {
       return api(path, { method, body, raw, contentType, auth, signal, reauth, retried: true });
     }
     session.clear();

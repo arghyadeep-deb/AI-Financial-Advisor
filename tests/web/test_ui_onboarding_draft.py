@@ -3,18 +3,14 @@ from tests.web.test_ui import PASSWORD, live_url, signup  # noqa: F401
 
 
 def test_draft_partial_reopens_with_exact_values_and_blank(page, live_url):
-    email = signup(page, live_url)
+    signup(page, live_url)
     page.fill('#monthly_income', '65000.23')
     page.fill('#monthly_expenses', '55000.01')
     with page.expect_request(lambda r: r.url.endswith('/profile/onboarding') and r.method == 'PUT') as request:
         page.get_by_role('button', name='Save and continue').click()
     assert request.value.post_data_json['draft_essentials']['monthly_debt_payment'] is None
     expect(page.get_by_role('heading', name='Savings and reserves')).to_be_visible()
-    page.reload()
-    page.fill('#email', email)
-    page.fill('#password', PASSWORD)
-    page.get_by_role('button', name='Log in', exact=True).click()
-    expect(page.get_by_role('heading', name='Dashboard')).to_be_visible()
+    page.reload()                                         # the stay-signed-in cookie keeps the person signed in
     page.goto(live_url + '/app/#/profile')
     expect(page.get_by_role('heading', name='Savings and reserves')).to_be_visible()
     page.get_by_role('button', name='Back').click()

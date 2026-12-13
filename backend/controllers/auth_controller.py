@@ -79,15 +79,17 @@ def resume(request: Request, db: Session = Depends(get_db)):
     The custom header keeps other sites from calling this (it forces a CORS preflight), on top of
     the cookie being SameSite=Strict, HttpOnly and scoped to /auth.
     """
-    fail = Response(status_code=401)
-    _clear_resume_cookie(fail)
+    from fastapi.responses import JSONResponse
     if request.headers.get("x-advisor-resume") != "1":
-        return fail
+        return Response(status_code=403)
     claims = authlib.decode_resume_token(request.cookies.get(authlib.RESUME_COOKIE, ""))
     result = AuthService(db).resume(claims) if claims else None
     if not result:
-        return fail
-    from fastapi.responses import JSONResponse
+        # Not signed in is a normal answer here (every page load asks), so it is not an error status.
+        none = JSONResponse({"resumed": False})
+        if request.cookies.get(authlib.RESUME_COOKIE):
+            _clear_resume_cookie(none)
+        return none
     sid, created = result.pop("_sid"), result.pop("_created_at")
     out = JSONResponse(AuthResponse(**result).model_dump())
     out.set_cookie(authlib.RESUME_COOKIE, authlib.create_resume_token(result["user_id"], sid, created),

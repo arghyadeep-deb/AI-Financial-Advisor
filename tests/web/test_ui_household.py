@@ -68,7 +68,9 @@ def test_networth_exact_share_provenance_edit_and_conflict(page, live_url, track
 
 def test_household_invite_accept_account_grants_and_revoke(page, context, live_url, tracker, db_engine, households_enabled):
     signup(page, live_url)
-    other = context.new_page()
+    # A second person needs their own browser: tabs in one browser share the stay-signed-in cookie.
+    other_context = context.browser.new_context()
+    other = other_context.new_page()
     email = signup(other, live_url)
     from backend.models.models import User
     with Session(db_engine) as db:
@@ -119,6 +121,7 @@ def test_household_invite_accept_account_grants_and_revoke(page, context, live_u
     other.get_by_role('button', name='Refresh shared snapshot').click()
     expect(shared).to_contain_text('Unavailable: no declared observations.')
     other.close()
+    other_context.close()
 
 
 def test_household_disabled_notice(page, live_url, monkeypatch):

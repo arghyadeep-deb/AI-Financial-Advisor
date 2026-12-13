@@ -4,11 +4,7 @@ from tests.web.test_ui_onboarding_draft import advance_to_credit
 
 
 def reopen(page, live_url, email):
-    page.reload()
-    page.fill('#email', email)
-    page.fill('#password', PASSWORD)
-    page.get_by_role('button', name='Log in', exact=True).click()
-    expect(page.get_by_role('heading', name='Dashboard')).to_be_visible()
+    page.reload()                                         # the stay-signed-in cookie keeps the person signed in
     page.goto(live_url + '/app/#/profile')
 
 

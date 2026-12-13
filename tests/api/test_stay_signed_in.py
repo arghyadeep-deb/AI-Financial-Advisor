@@ -32,6 +32,19 @@ def test_resume_gives_a_working_token_after_the_page_forgets_it(client):
     assert client.get("/profile/status", headers={"Authorization": "Bearer " + tok}).status_code == 200
 
 
+def _refused(r):
+    # Not signed in is a normal answer on every page load, so it is 200 with no token, not an error status.
+    assert r.status_code == 200
+    assert r.json() == {"resumed": False}
+
+
+def test_refused_resume_clears_a_bad_cookie(client):
+    client.cookies.set(authlib.RESUME_COOKIE, "not-a-token", path="/auth")
+    r = client.post("/auth/resume", headers=H)
+    _refused(r)
+    assert authlib.RESUME_COOKIE in r.headers.get("set-cookie", "")
+
+
 def test_resume_cookie_is_not_an_api_token(client):
     _signup(client)
     raw = client.cookies.get(authlib.RESUME_COOKIE)
@@ -42,19 +55,20 @@ def test_resume_cookie_is_not_an_api_token(client):
 def test_resume_needs_the_custom_header(client):
     _signup(client)
     r = client.post("/auth/resume")
-    assert r.status_code == 401
-    assert client.post("/auth/resume", headers=H).status_code == 401  # a refused try also clears the cookie
+    assert r.status_code == 403
+    assert "access_token" not in r.text
+    assert "access_token" in client.post("/auth/resume", headers=H).json()  # the cookie itself was left alone
 
 
 def test_resume_without_a_cookie_fails(client):
-    assert client.post("/auth/resume", headers=H).status_code == 401
+    _refused(client.post("/auth/resume", headers=H))
 
 
 def test_logout_ends_resume(client):
     _, r = _signup(client)
     tok = r.json()["access_token"]
     assert client.post("/auth/logout", headers={"Authorization": "Bearer " + tok}).status_code == 204
-    assert client.post("/auth/resume", headers=H).status_code == 401
+    _refused(client.post("/auth/resume", headers=H))
 
 
 def test_logout_revokes_even_a_stolen_cookie(client):
@@ -62,7 +76,7 @@ def test_logout_revokes_even_a_stolen_cookie(client):
     raw = client.cookies.get(authlib.RESUME_COOKIE)
     client.post("/auth/logout", headers={"Authorization": "Bearer " + r.json()["access_token"]})
     client.cookies.set(authlib.RESUME_COOKIE, raw, path="/auth")
-    assert client.post("/auth/resume", headers=H).status_code == 401
+    _refused(client.post("/auth/resume", headers=H))
 
 
 def test_resume_stops_after_the_session_age_limit(client):
@@ -73,7 +87,7 @@ def test_resume_stops_after_the_session_age_limit(client):
     row = db.get(AuthSession, sid)
     row.created_at = row.created_at - timedelta(days=config.RESUME_DAYS + 1)
     db.commit(); db.close()
-    assert client.post("/auth/resume", headers=H).status_code == 401
+    _refused(client.post("/auth/resume", headers=H))
 
 
 def test_survives_a_restart_with_the_same_signing_key(client):
