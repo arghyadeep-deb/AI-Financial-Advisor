@@ -85,13 +85,18 @@ function setup(snap, investment = inv) {
 function renderView(name, values = {}) {
   const file = path.join(src, `views/${name}.tsx`);
   const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  hookNames = [];
-  const visit = (n) => {
+  // The mocked useState hands out values by call order. React renders the view's own
+  // hooks first and its child components after, so list the view function's hooks
+  // first and the other components' hooks after them, each in source order.
+  const own = [], others = [];
+  const visit = (n, inView) => {
+    const here = inView || (ts.isFunctionDeclaration(n) && n.name?.text === name);
     if (ts.isVariableDeclaration(n) && n.initializer && ts.isCallExpression(n.initializer)
-        && n.initializer.expression.getText(source) === 'useState') hookNames.push(n.name.elements[0].name.text);
-    ts.forEachChild(n, visit);
+        && n.initializer.expression.getText(source) === 'useState') (here ? own : others).push(n.name.elements[0].name.text);
+    ts.forEachChild(n, (c) => visit(c, here));
   };
-  visit(source);
+  visit(source, false);
+  hookNames = [...own, ...others];
   hookIndex = 0;
   hookValues = { data: fixture, ready: true, p: fixture.profile, last: fixture.last, ...values };
   return renderToStaticMarkup(h(load(file)[name]));
