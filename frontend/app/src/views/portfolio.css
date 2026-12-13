@@ -45,3 +45,18 @@
 .pf-alloc-fill { fill: var(--ink-2); }
 .pf-tech { margin-top: var(--s-4); border-top: 1px solid var(--border); }
 .pf-tech > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 500; }
+
+/* Current values (pilot preview). */
+.pf-cv-table th[scope="row"] { min-width: 180px; }
+.pf-cv-name { display: block; overflow-wrap: anywhere; }
+.pf-cv-sub { display: block; margin-top: 2px; font-size: var(--fs-small); color: var(--ink-2); font-weight: 400; overflow-wrap: anywhere; }
+.pf-cv-missing { color: var(--ink-2); }
+.pf-cv-stale { color: var(--ink); font-weight: 500; }
+.pf-cv-up { color: var(--pos); }
+.pf-cv-down { color: var(--neg); }
+.pf-cv-more { margin-top: var(--s-2); font-size: var(--fs-small); }
+.pf-cv-more summary { cursor: pointer; color: var(--ink-2); min-height: 32px; display: flex; align-items: center; }
+.pf-cv-code { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2) 0; max-width: 320px; }
+.pf-cv-code .ui-btn { align-self: flex-start; }
+.pf-cv-err { margin: 0; color: var(--neg); }
+.pf-cv-hint { margin: 0; color: var(--ink-2); }

@@ -55,6 +55,12 @@ class Config:
     # in production. It only takes effect while sign-up is invite-only with a non-empty invite list, so
     # opening sign-up to the public switches these features off again. See docs/pilot/before-public-launch.md.
     PILOT_PREVIEW_FEATURES = os.getenv('PILOT_PREVIEW_FEATURES', 'false').strip().lower() == 'true'
+    # Mutual fund NAVs from AMFI's free public file (NAVAll.txt), downloaded server-side and cached in
+    # memory. Only ever used while the pilot preview is active (see amfi_nav_active); on by default
+    # there, and AMFI_NAV_ENABLED=false turns the download off while keeping the rest of the preview.
+    AMFI_NAV_ENABLED = os.getenv('AMFI_NAV_ENABLED', 'true').strip().lower() == 'true'
+    AMFI_NAV_REFRESH_HOURS = min(24, max(1, _int('AMFI_NAV_REFRESH_HOURS', 12)))  # at most a few downloads a day
+    AMFI_NAV_URL = os.getenv('AMFI_NAV_URL', 'https://www.amfiindia.com/spages/NAVAll.txt').strip()  # AMFI hosts only
 
     MAIL_PROVIDER = os.getenv('MAIL_PROVIDER', 'fake')
     MAIL_LIVE_ENABLED = os.getenv('MAIL_LIVE_ENABLED', 'false').lower() == 'true'
@@ -214,6 +220,11 @@ class Config:
     def pilot_preview_active(self) -> bool:
         """True only while the owner's testing switch is on and sign-up is limited to an invite list."""
         return bool(self.PILOT_PREVIEW_FEATURES and self.SIGNUP_INVITE_ONLY and self.SIGNUP_ALLOWED_EMAILS)
+
+    @property
+    def amfi_nav_active(self) -> bool:
+        """Live AMFI NAV download: AMFI_NAV_ENABLED (default on), and only while the invite-only pilot preview is on."""
+        return bool(self.AMFI_NAV_ENABLED and self.pilot_preview_active)
 
     @property
     def households_active(self) -> bool:

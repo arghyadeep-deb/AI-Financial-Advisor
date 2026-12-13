@@ -1,11 +1,12 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, loadLast, contributionState, runAnalysis } from "../lib";
-import { Banner, Button, Card, EmptyState, Field, PageHeader, Select, StatBlock } from "../ui";
+import { Banner, Button, Card, EmptyState, Field, PageHeader, Select, StatBlock, TextInput } from "../ui";
 import { QuotaMeter } from "../charts";
 import { formatDate, formatINR, formatPaiseExact } from "../format";
 import {
   CashLedger, Disclaimer, HORIZON_LABEL, InvestmentResults, LoadingBody, ProfileMissing, RISK_LABEL, RunBanners, partlyLine, safeAmount, useSaved,
 } from "./analysisShared";
+import { newKey } from "./money/common";
 import "./portfolio.css";
 
 const RISKS = Object.entries(RISK_LABEL).map(([value, label]) => ({ value, label }));
@@ -30,7 +31,7 @@ export function Portfolio() {
     return (
       <>
         <PageHeader title="Portfolio planner" subtitle={sub} />
-        <div className="an-stack"><ProfileMissing /><ObservedHoldings /></div>
+        <div className="an-stack"><ProfileMissing /><ObservedHoldings /><CurrentValues /></div>
       </>
     );
   }
@@ -114,6 +115,7 @@ export function Portfolio() {
         )}
 
         <ObservedHoldings />
+        <CurrentValues />
         <Disclaimer />
       </div>
     </>
@@ -244,6 +246,130 @@ function ObservedHoldings() {
     <Card title="Observed holdings">
       <p className="an-card-sub">What you have declared you hold, kept separate from projections. Named stock or fund picks are not offered.</p>
       {body}
+    </Card>
+  );
+}
+
+/* ---------- current values (pilot preview): AMFI NAV for funds, else the owner's dated price ---------- */
+
+const NO_PRICE = "No current price yet";
+// Whole rupees in Indian grouping, no paise. A missing figure is never shown as ₹0.
+const rupees = (p: unknown, missing = NO_PRICE) => formatPaiseExact(p, { decimals: "none", missing });
+const signedRupees = (p: unknown) => (typeof p === "number" && p > 0 ? "+" : "") + rupees(p, "—");
+const pct = (bps: unknown) => {
+  if (typeof bps !== "number" || !Number.isFinite(bps)) return "—";
+  return (bps > 0 ? "+" : bps < 0 ? "−" : "") + (Math.abs(bps) / 100).toFixed(2) + "%";
+};
+const gainText = (paise: unknown, bps: unknown) => (typeof paise === "number" ? `${signedRupees(paise)} (${pct(bps)})` : "—");
+const gainClass = (paise: unknown) => (typeof paise === "number" ? (paise > 0 ? " pf-cv-up" : paise < 0 ? " pf-cv-down" : "") : "");
+
+function sourceLine(src: any): string {
+  const read = src?.fetched_at ? formatDate(src.fetched_at) : null;
+  switch (src?.state) {
+    case "ok": return `Fund values use the latest NAV in AMFI's public daily NAV file${read ? ", read " + read : ""}.`;
+    case "stale": return `AMFI's NAV file could not be refreshed just now, so funds use the last copy we read${read ? " on " + read : ""}.`;
+    case "unavailable": return "AMFI's NAV file could not be reached, so funds use the dated price you entered, where you gave one.";
+    default: return "Fund NAVs from AMFI are switched off, so values use the dated price you entered.";
+  }
+}
+
+function FundCodeForm({ row, revision, onSaved }: { row: any; revision: number; onSaved: () => void }) {
+  const [code, setCode] = useState<string>(row.fund_code ?? "");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const key = useRef({ sig: "", key: newKey() });
+  const id = "pf_cv_" + String(row.account_ref + "_" + row.instrument_id).replace(/[^A-Za-z0-9_-]/g, "_");
+  async function save() {
+    setBusy(true); setMsg(null);
+    const sig = code.trim() + "@" + revision;
+    if (key.current.sig !== sig) key.current = { sig, key: newKey() };
+    const r = await api("/portfolio/holdings/fund-code", { method: "POST", body: {
+      expected_revision: revision, idempotency_key: key.current.key, reason: "Owner set AMFI fund code",
+      account_ref: row.account_ref, instrument_id: row.instrument_id, fund_code: code.trim() || null } });
+    setBusy(false);
+    if (r.ok) { onSaved(); return; }
+    setMsg(r.status === 409 ? "Your holdings changed since this page loaded. Reload and try again." : r.error ?? "Could not save the fund code.");
+  }
+  return (
+    <div className="pf-cv-code">
+      <Field label="AMFI scheme code or ISIN (optional)" id={id}>
+        <TextInput value={code} maxLength={20} autoComplete="off" spellCheck={false} onChange={(e) => setCode(e.target.value)} />
+      </Field>
+      <Button variant="secondary" size="sm" loading={busy} loadingLabel="Saving…" disabled={busy} onClick={save}>{code.trim() ? "Save fund code" : "Clear fund code"}</Button>
+      {msg ? <p className="pf-cv-err" role="alert">{msg}</p> : null}
+      <p className="pf-cv-hint">Saving keeps every other detail and adds a new revision of your holdings. You can find the code on your account statement or AMFI's site.</p>
+    </div>
+  );
+}
+
+function CurrentValues() {
+  const [v, setV] = useState<any>(null);
+  const [state, setState] = useState<"loading" | "hidden" | "error" | "ready">("loading");
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    void api("/portfolio/current-values").then((r) => {
+      if (!live) return;
+      // 404: the pilot preview is off. Show nothing, so the page is exactly as before.
+      if (r.ok) { setV(r.data); setState("ready"); } else setState(r.status === 404 ? "hidden" : "error");
+    });
+    return () => { live = false; };
+  }, [tick]);
+
+  if (state === "hidden" || state === "loading") return null;
+  if (state === "error") {
+    return <Card title="Current values"><Banner kind="info">Current values could not be loaded just now. The holdings above are unchanged.</Banner></Card>;
+  }
+  const rows: any[] = v?.holdings || [];
+  if (v?.status === "no_holdings" || !rows.length) return null;
+  const complete = typeof v.total_value_paise === "number";
+  return (
+    <Card title="Current values">
+      <p className="an-card-sub">What each declared holding is worth at the latest price we have: AMFI's published NAV for mutual funds, otherwise the dated price you entered.</p>
+      <div className="pf-sum">
+        <StatBlock size="md" label={complete ? "Current value" : "Current value of priced holdings"}
+          value={complete ? rupees(v.total_value_paise) : rupees(v.known_value_paise)}
+          note={`${v.priced_holdings} of ${v.total_holdings} holdings priced`} />
+        <StatBlock size="md" label="Gain or loss" value={gainText(v.gain_paise, v.gain_bps)}
+          note={typeof v.gain_cost_paise === "number" ? `On ${rupees(v.gain_cost_paise)} invested, ${v.gain_holdings} of ${v.total_holdings} holdings with a cost` : "Needs a cost for at least one priced holding"} />
+        <StatBlock size="md" label="As of" value={formatDate(v.as_of)} note="Each holding shows its own price date" />
+      </div>
+      {!complete ? <p className="pf-obs-rule">A total appears only when every holding has a current price. A missing price is never counted as zero.</p> : null}
+      <div className="table-scroll ui-tablebox" tabIndex={0} role="region" aria-label="Current value of each holding">
+        <table className="ui-table pf-cv-table">
+          <caption className="sr-only">Current value, price source and gain or loss of each holding</caption>
+          <thead><tr>
+            <th scope="col">Holding</th><th scope="col" className="ui-right">Units</th><th scope="col" className="ui-right">Current value</th>
+            <th scope="col">Price source</th><th scope="col" className="ui-right">Gain or loss</th>
+          </tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.account_ref + "|" + r.instrument_id}>
+                <th scope="row">
+                  <span className="pf-cv-name">{r.instrument_id}</span>
+                  <span className="pf-cv-sub">{r.account_ref}{r.scheme_name && r.scheme_name !== r.instrument_id ? " • " + r.scheme_name : ""}</span>
+                </th>
+                <td className="ui-right">{r.units}</td>
+                <td className={"ui-right" + (r.value_paise == null ? " pf-cv-missing" : "")}>{rupees(r.value_paise)}</td>
+                <td>
+                  <span className={r.stale ? "pf-cv-stale" : undefined}>{r.label}</span>
+                  {r.basis === "amfi_nav" ? <span className="pf-cv-sub">NAV ₹{r.nav} • scheme {r.scheme_code}</span> : null}
+                  {r.fund_code_not_found ? <span className="pf-cv-sub">No NAV in AMFI's file for fund code {r.fund_code}.</span> : null}
+                  <details className="pf-cv-more">
+                    <summary>{r.fund_code ? "Change fund code" : "Match to an AMFI fund"}</summary>
+                    <FundCodeForm row={r} revision={v.holdings_revision} onSaved={() => setTick((t) => t + 1)} />
+                  </details>
+                </td>
+                <td className={"ui-right" + gainClass(r.gain_paise)}>{gainText(r.gain_paise, r.gain_bps)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="pf-obs-note">{sourceLine(v.nav_source)} Funds are matched by ISIN, then AMFI scheme code, then exact scheme name.</p>
+      <p className="pf-obs-note">Stock prices: we have no free live source we may use, so stocks show the dated price you entered.</p>
+      <p className="pf-obs-note">{v.notice}</p>
     </Card>
   );
 }

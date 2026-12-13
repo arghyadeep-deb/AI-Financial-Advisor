@@ -25,7 +25,8 @@ services:
       - { key: SIGNUP_INVITE_ONLY, value: "true" }
       - { key: SIGNUP_ALLOWED_EMAILS, sync: false }
       - { key: PILOT_SIGNUP_CLOSES_AFTER, value: "2027-03-31" }   # new sign-ups close after this date
-      - { key: PILOT_PREVIEW_FEATURES, value: "true" }   # owner testing: Household, Protection, stock ideas, Tax tab, analysis PDF. Turn off before public launch; see docs/pilot/before-public-launch.md
+      - { key: PILOT_PREVIEW_FEATURES, value: "true" }   # owner testing: Household, Protection, stock ideas, Tax tab, analysis PDF, Portfolio current values. Turn off before public launch; see docs/pilot/before-public-launch.md
+      - { key: AMFI_NAV_ENABLED, value: "true" }          # fund NAVs from AMFI's public file, only while the pilot preview is on
       - { key: STATEMENT_IMPORT_ENABLED, value: "true" }          # CSV/text statements only
       - { key: STATEMENT_MAX_BYTES, value: "1048576" }            # 1 MB
       - { key: STATEMENT_MAX_ROWS, value: "5000" }

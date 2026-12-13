@@ -14,6 +14,7 @@ Do not open sign-up to the public until a lawyer or the college legal cell has a
 | Tax tab in Reports (FY 2026-27 old vs new regime estimate and suggestions) | `PILOT_PREVIEW_FEATURES=true` on Render | Same switch. Saved tax details stay in the database and in the owner's data download. |
 | Download PDF of the latest analysis (Reports, About this report) | `PILOT_PREVIEW_FEATURES=true` on Render | Same switch. Limited by `EXPORT_DAILY_LIMIT`. |
 | Goal tracking (Plan > Goals, and chat answers to "am I on track for my goal?") | `PILOT_PREVIEW_FEATURES=true` on Render | Same switch. Nothing extra is stored: it is worked out on each read from saved goals and the safe-to-invest amount, with 0% return. Saying whether a goal is on track and what it needs each month reads close to advice, so it carries the same SEBI question. |
+| Current values on the Portfolio page (mutual fund NAVs from AMFI's public NAVAll.txt, else the owner's dated price; gain or loss per holding and in total) | `PILOT_PREVIEW_FEATURES=true` on Render; the AMFI download is on by default with it (`AMFI_NAV_ENABLED=true`, cached in memory for `AMFI_NAV_REFRESH_HOURS=12`, file address `AMFI_NAV_URL`) | Same switch hides the whole section and the fund-code endpoint. `AMFI_NAV_ENABLED=false` keeps the section but stops the download (owner prices only). Fund codes owners saved stay in their holdings revisions. Check that AMFI's terms allow showing its NAVs in a public app, and confirm the file address on the live server (the build could not reach AMFI to check it). |
 
 `PILOT_PREVIEW_FEATURES` only works while sign-up is invite-only with a non-empty invite list, so
 switching `SIGNUP_INVITE_ONLY` off also switches these features off. Still set it to `false` on purpose.
@@ -40,6 +41,13 @@ named securities to a few invited testers is fine.
   carries the same SEBI question.
 
 ## Not built (stays off, nothing to switch)
+
+- Live stock prices: there is no free, key-less source that is reliable and that we are allowed to use
+  (NSE and BSE do not offer one for apps; scraping their sites or unofficial quote endpoints is not
+  allowed and breaks without warning). Stocks show the owner's own dated price only. Live prices need a
+  paid, keyed market-data provider: an exchange-licensed data vendor, a broker's market-data API
+  (which usually needs the user's own broker account), or a commercial quote API with an Indian
+  exchange licence. No key is in the app; adding one needs a provider agreement and its own review.
 
 - The full tax framework under `/tax` (cases, filing support) still runs only in tests. The pilot Tax
   tab above is a separate, smaller estimate.
