@@ -161,8 +161,28 @@ _GOAL_PROMISE = re.compile(
     r"(?:buy|afford|retire|reach|achieve|secure|meet|hit|fund|purchase))"
     r"|\bsecure (?:a |your )?comfortable retirement\b"
     r"|\b(?:reach|achieve|meet|hit)\s+(?:all\s+)?(?:of\s+)?your\s+(?:goals|retirement|car|home|house)\b"
-    r"|\byou(?:'re| are)\s+on track (?:for|to)\b",
+    r"|\byou(?:'re| are)\s+on track (?:for|to)\b"
+    # Progress toward a goal is not checked either ("steadily moving toward your car purchase").
+    r"|\b(?:moving|progressing|heading|working your way|getting closer|on your way)\s+(?:steadily\s+)?"
+    r"(?:toward|towards|to)\s+(?:your\s+)?(?:car|retirement|home|house|goals?)\b"
+    r"|\bsteadily\s+(?:moving|progressing|heading|building)\b",
     re.IGNORECASE)
+
+# How long the emergency fund takes is not checked, so the model must not say it comes soon.
+_UNCHECKED_TIMING = re.compile(
+    r"(?<!as )\bsoon\b|\bquickly\b|\bin no time\b|\bshortly\b|\bbefore long\b"
+    r"|\bin (?:just |only )?(?:a )?few (?:weeks|months)\b",
+    re.IGNORECASE)
+
+# 750+ is a good credit score in India; 800+ only earns full points on Advisor's own scale.
+_WRONG_CREDIT_IDEAL = re.compile(
+    r"\b(?:ideal|target|recommended|optimal)\b[^.!?]{0,40}\b800\b|\b800\+?[^.!?]{0,25}\b(?:ideal|target|optimal)\b",
+    re.IGNORECASE)
+
+
+def _unchecked_claim(text: str) -> bool:
+    return bool(_GOAL_PROMISE.search(text) or _UNCHECKED_TIMING.search(text)
+                or _WRONG_CREDIT_IDEAL.search(text))
 
 
 # A sentence boundary, but not the full stop in "Rs." before an amount.
@@ -179,13 +199,16 @@ def _unsupported_amounts(text: str, allowed: Set[int]) -> List[int]:
 
 
 def drop_goal_promise_sentences(text: Any) -> Any:
-    """Drop sentences that promise a goal is reachable; feasibility is not checked."""
-    if not isinstance(text, str) or not _GOAL_PROMISE.search(text):
+    """Drop sentences that promise a goal, progress toward it or a timeline, or call 800+ ideal.
+
+    None of these is checked by the rules, so they would read as advice the app cannot back.
+    """
+    if not isinstance(text, str) or not _unchecked_claim(text):
         return text
     kept = []
     for sentence in _SENTENCE_SPLIT.split(text.strip()):
-        if _GOAL_PROMISE.search(sentence):
-            log.warning("summary sentence dropped: promises a goal is reachable")
+        if _unchecked_claim(sentence):
+            log.warning("summary sentence dropped: unchecked goal, timing or credit claim")
             continue
         kept.append(sentence)
     cleaned = " ".join(kept).strip()
@@ -517,8 +540,8 @@ def _trim_unsupported_amounts(s: Dict[str, Any], allowed: Set[int], snap: Financ
                             _unsupported_amounts(text, allowed))
                 dropped += 1
                 continue
-            if isinstance(text, str) and _GOAL_PROMISE.search(text):
-                log.warning("summary %s item dropped: promises a goal is reachable", key)
+            if isinstance(text, str) and _unchecked_claim(text):
+                log.warning("summary %s item dropped: unchecked goal, timing or credit claim", key)
                 dropped += 1
                 continue
             keep.append(item)

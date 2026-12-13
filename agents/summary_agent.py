@@ -137,6 +137,9 @@ INSTRUCTIONS:
 4. Personalized message may name the user's goals ({goals}) but must not say they are reachable or on track; goal feasibility is not checked
 5. Tone must be encouraging
 6. If monthly expenses exceed income, closing that gap is priority 1; otherwise, if there is an emergency gap, building the emergency fund is priority 1
+7. Do not say how soon or how fast the emergency fund or any goal will be reached (no "soon", "quickly", "in a few months"); the time it takes is not checked
+8. Do not say the user is moving, progressing or getting closer toward a goal such as a car, home or retirement; progress toward goals is not checked
+9. In India a credit score of 750 or more is good. Do not call 800+ the ideal or the target, and do not call a score of 750 or more weak or below ideal
 
 Respond in valid JSON only. No extra text. No markdown.
 """
