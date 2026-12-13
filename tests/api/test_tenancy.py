@@ -12,6 +12,7 @@ PUBLIC = {
     ("POST", "/auth/mfa/verify"),  # short-lived single-use challenge; DB throttle and MFA proof, tested in Lane K
     ("POST", "/auth/resume"),  # signs in only with its own HttpOnly cookie; no cookie gives no token (tests/api/test_stay_signed_in.py)
     ("POST", "/auth/password-reset/request"), ("POST", "/auth/password-reset/confirm"),
+    ("GET", "/auth/password-reset/status"),  # same answer for everyone: whether reset email is switched on; no account data
     ("POST", "/privacy/deletion-receipt"),  # post-deletion bearer capability: indexed digest, constant-time compare,
     # per-source + global DB admission BEFORE lookup (Lane K concurrency/cap tests); no account/session access
 }

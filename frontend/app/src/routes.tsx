@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import type { IconName } from "./ui/Icons";
 import { Landing } from "./views/Landing";
 import { Auth } from "./views/Auth";
+import { ForgotPassword, ResetPassword } from "./views/PasswordReset";
 import { Demo } from "./views/Demo";
 import { Dashboard } from "./views/Dashboard";
 import { Monthly } from "./views/Monthly";
@@ -42,6 +43,8 @@ export const ROUTES: Record<string, Route> = {
   demo: { view: Demo, title: "Sample", public: true },
   login: { view: () => <Auth mode="login" />, title: "Log in", public: true },
   signup: { view: () => <Auth mode="signup" />, title: "Create account", public: true },
+  forgot: { view: ForgotPassword, title: "Forgot password", public: true },
+  reset: { view: ResetPassword, title: "Choose a new password", public: true },
   dashboard: { view: Dashboard, title: "Dashboard", nav: { label: "Dashboard", icon: "home", group: "Money" }, tab: "home" },
   monthly: { view: Monthly, title: "Monthly report", nav: { label: "Monthly report", icon: "calendar", group: "Money", feature: "statements" } },
   statements: { view: Statements, title: "Statements", nav: { label: "Statements", icon: "doc", group: "Money", feature: "statements" } },

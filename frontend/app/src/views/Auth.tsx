@@ -1,12 +1,13 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, session, state } from "../lib";
 import { Banner, Button, Checkbox, Field, Ledger, TextInput } from "../ui";
 import { LANDING_SCENARIO as sample, money } from "./landing/storyScenario";
+import { resetHandoff, resetStatus } from "./PasswordReset";
 import "./auth.css";
 
 type Name = "full_name" | "email" | "password";
 type Errors = Partial<Record<Name, string>>;
-type Msg = { kind: "bad" | "warn" | "info"; text: string } | null;
+type Msg = { kind: "bad" | "warn" | "info" | "ok"; text: string } | null;
 
 const ORDER: Name[] = ["full_name", "email", "password"];
 const FIELD_NAMES: Name[] = ["full_name", "email", "password"];
@@ -43,10 +44,13 @@ function fieldErrors(data: any): Errors {
 export function Auth({ mode }: { mode: "login" | "signup" }) {
   const signup = mode === "signup";
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<Errors>({});
-  const [msg, setMsg] = useState<Msg>(null);
+  // Arriving from a finished password reset: say so once, then forget it.
+  const [msg, setMsg] = useState<Msg>(() => signup || !resetHandoff.done ? null
+    : { kind: "ok", text: "Password changed. You were signed out everywhere. Log in with your new password." });
+  const [email, setEmail] = useState(signup ? "" : resetHandoff.email);
+  const [resetOff, setResetOff] = useState(false);
   const [busy, setBusy] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [adult, setAdult] = useState(false);
@@ -97,13 +101,19 @@ export function Auth({ mode }: { mode: "login" | "signup" }) {
     location.hash = signup ? "#/profile" : "#/dashboard";
   }
 
-  async function reset() {
-    if (!email.trim()) { show({ email: "Enter your email above first." }, { kind: "warn", text: "Enter your email above first, then choose Forgot password again." }); return; }
-    setErrors({});
-    const r = await api("/auth/password-reset/request", { method: "POST", body: { email: email.trim() }, auth: false });
-    setMsg(r.ok
-      ? { kind: "info", text: "If that account exists, reset instructions will be sent. Email delivery is not set up yet in this environment." }
-      : { kind: "bad", text: r.error ?? "Request failed." });
+  // The server says whether reset email is switched on (the same answer for everyone).
+  useEffect(() => {
+    if (signup) return;
+    resetHandoff.done = false;
+    let live = true;
+    resetStatus().then((s) => { if (live && s) setResetOff(!s.email_enabled); });
+    return () => { live = false; };
+  }, [signup]);
+
+  /** Forgot password: open the request page, carrying the email typed here (in memory, not in the address). */
+  function reset() {
+    resetHandoff.email = email.trim();
+    location.hash = "#/forgot";
   }
 
   return (
@@ -144,6 +154,7 @@ export function Auth({ mode }: { mode: "login" | "signup" }) {
             {signup ? <a href="#/login">Already have an account? Log in</a> : <a href="#/signup">New here? Create an account</a>}
             {signup ? null : <Button variant="ghost" size="sm" onClick={reset}>Forgot password?</Button>}
           </div>
+          {!signup && resetOff ? <p className="au-side-note">Password reset by email is not switched on yet. Choose Forgot password? to see how to get help.</p> : null}
         </div>
 
         <aside className="au-side" aria-labelledby="au-side-h">
