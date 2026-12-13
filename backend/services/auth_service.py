@@ -78,6 +78,34 @@ class AuthService:
             "mfa_enrollment_required": bool(config.MFA_REQUIRED and not mfa_verified),
         }
 
+    def resume(self, claims: dict) -> Optional[dict]:
+        """A fresh access token for a live session named by a resume cookie, or None."""
+        now = _now()
+        row = self.db.get(AuthSession, claims.get("sid"))
+        if row is None or row.revoked_at is not None or str(row.user_id) != claims.get("sub"):
+            return None
+        if row.created_at + timedelta(days=config.RESUME_DAYS) <= now:
+            return None
+        user = self.db.get(User, row.user_id)
+        if not user or not user.is_active:
+            return None
+        from backend.models.models import MfaCredential
+        credential = self.db.get(MfaCredential, user.id)
+        if (config.MFA_REQUIRED or (credential and credential.enabled)) and not row.mfa_verified:
+            return None
+        row.expires_at = now + timedelta(minutes=config.ACCESS_TOKEN_MINUTES)
+        self.db.commit()
+        return {
+            "access_token": authlib.create_access_token(user.id, row.id),
+            "user_id": user.id, "full_name": user.full_name, "email": user.email,
+            "expires_in": config.ACCESS_TOKEN_MINUTES * 60, "mfa_enrollment_required": False,
+            "_sid": row.id, "_created_at": row.created_at,
+        }
+
+    def session_created_at(self, session_id: str) -> Optional[datetime]:
+        row = self.db.get(AuthSession, session_id)
+        return row.created_at if row else None
+
     def revoke_user_sessions(self, user_id: int, reason: str) -> int:
         res = self.db.execute(
             update(AuthSession)

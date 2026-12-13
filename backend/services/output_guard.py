@@ -155,6 +155,16 @@ def narrative_violation(text: Any, allowed: Set[int], snapshot: FinanceSnapshot,
     return None
 
 
+# Goal feasibility is never checked, so the model must not promise a goal is reachable.
+_GOAL_PROMISE = re.compile(
+    r"\b(?:you(?:'ll| will| can| are|'re)\s+(?:be\s+)?(?:well\s+)?(?:ready|able|on track|set|positioned)\s+to\s+"
+    r"(?:buy|afford|retire|reach|achieve|secure|meet|hit|fund|purchase))"
+    r"|\bsecure (?:a |your )?comfortable retirement\b"
+    r"|\b(?:reach|achieve|meet|hit)\s+(?:all\s+)?(?:of\s+)?your\s+(?:goals|retirement|car|home|house)\b"
+    r"|\byou(?:'re| are)\s+on track (?:for|to)\b",
+    re.IGNORECASE)
+
+
 # A sentence boundary, but not the full stop in "Rs." before an amount.
 _SENTENCE_SPLIT = re.compile(r"(?<![Rr]s\.)(?<=[.!?])\s+")
 
@@ -166,6 +176,20 @@ def _unsupported_amounts(text: str, allowed: Set[int]) -> List[int]:
         if amt not in (0, 1) and not any(abs(amt - a) <= 1 for a in allowed):
             out.append(amt)
     return out
+
+
+def drop_goal_promise_sentences(text: Any) -> Any:
+    """Drop sentences that promise a goal is reachable; feasibility is not checked."""
+    if not isinstance(text, str) or not _GOAL_PROMISE.search(text):
+        return text
+    kept = []
+    for sentence in _SENTENCE_SPLIT.split(text.strip()):
+        if _GOAL_PROMISE.search(sentence):
+            log.warning("summary sentence dropped: promises a goal is reachable")
+            continue
+        kept.append(sentence)
+    cleaned = " ".join(kept).strip()
+    return cleaned or None
 
 
 def drop_unsupported_amount_sentences(text: Any, allowed: Set[int], snapshot: FinanceSnapshot) -> Any:
@@ -474,7 +498,7 @@ def _trim_unsupported_amounts(s: Dict[str, Any], allowed: Set[int], snap: Financ
     dropped = 0
     for key in ("executive_summary", "personalized_message"):
         before = s.get(key)
-        after = drop_unsupported_amount_sentences(before, allowed, snap)
+        after = drop_goal_promise_sentences(drop_unsupported_amount_sentences(before, allowed, snap))
         if after != before:
             dropped += 1
             if after is None:
@@ -493,9 +517,48 @@ def _trim_unsupported_amounts(s: Dict[str, Any], allowed: Set[int], snap: Financ
                             _unsupported_amounts(text, allowed))
                 dropped += 1
                 continue
+            if isinstance(text, str) and _GOAL_PROMISE.search(text):
+                log.warning("summary %s item dropped: promises a goal is reachable", key)
+                dropped += 1
+                continue
             keep.append(item)
         s[key] = keep
     return dropped
+
+
+_CORE_PRIORITY_WORDS = (("shortfall", ("shortfall", "monthly gap", "close the", "expenses exceed", "overspend")),
+                        ("emergency", ("emergency",)))
+
+
+def _core_priorities_first(s: Dict[str, Any], det: Dict[str, Any], snap: FinanceSnapshot) -> None:
+    """Closing a monthly gap and building the emergency fund outrank everything else.
+
+    The model may drop them or rank something minor above them; put the rule-based
+    item first (or move the model's own wording of it there), then the rest, at most three.
+    """
+    items = [p for p in (s.get("top_priorities") or []) if p]
+    text = lambda p: (p.get("action") if isinstance(p, dict) else p) or ""
+    front = []
+    for kind, words in _CORE_PRIORITY_WORDS:
+        if kind == "shortfall" and snap.shortfall_paise <= 0:
+            continue
+        if kind == "emergency" and not (snap.emergency_gap_paise and snap.emergency_gap_paise > 0
+                                        and snap.shortfall_paise <= 0):
+            continue
+        match = next((p for p in items if any(w in text(p).lower() for w in words)), None)
+        if match is not None:
+            items.remove(match)
+            front.append(match)
+        else:
+            det_item = next((p for p in det.get("top_priorities") or []
+                             if any(w in text(p).lower() for w in words)), None)
+            if det_item:
+                front.append(dict(det_item))
+    ordered = (front + items)[:3]
+    for i, p in enumerate(ordered, 1):
+        if isinstance(p, dict):
+            p["priority"] = i
+    s["top_priorities"] = ordered
 
 
 def _guard_summary(s: Dict[str, Any], snap: FinanceSnapshot, results: Dict[str, Any],
@@ -511,9 +574,11 @@ def _guard_summary(s: Dict[str, Any], snap: FinanceSnapshot, results: Dict[str, 
                 reason = reason or "unsupported_amount"
             else:
                 det = deterministic_summary(snap, inv, health)
-                for key in ("top_priorities", "quick_wins"):
+                for key in ("top_priorities", "quick_wins", "personalized_message"):
                     if not s.get(key):
-                        s[key] = det.get(key) or []
+                        s[key] = det.get(key) or ([] if key != "personalized_message" else "")
+        if s.get("executive_summary"):
+            _core_priorities_first(s, deterministic_summary(snap, inv, health), snap)
     texts: List[Any] = [s.get("executive_summary"), s.get("personalized_message")]
     texts += [p.get("action") if isinstance(p, dict) else p for p in (s.get("top_priorities") or [])]
     texts += list(s.get("quick_wins") or [])

@@ -1,5 +1,7 @@
-// HTTP layer.  The bearer token lives ONLY in this module's memory (not localStorage / sessionStorage / cookies):
-// a page reload means logging in again, and injected script cannot read it from storage.
+// HTTP layer.  The bearer token lives ONLY in this module's memory (not localStorage / sessionStorage / readable
+// cookies), so injected script cannot read it from storage. To survive a reload or a server restart, sign-in also
+// sets an HttpOnly, SameSite=Strict cookie scoped to /auth that script cannot read; resumeSession() trades it
+// for a new access token.
 import { uid } from "./dom.js";
 
 const meta = document.querySelector('meta[name="api-base"]');
@@ -14,6 +16,32 @@ export const session = {
   clear() { token = null; listeners.forEach((fn) => fn("logout")); },
   onChange(fn) { listeners.add(fn); },
 };
+
+let resuming = null;
+// Ask the server for a new access token using the stay-signed-in cookie. Resolves to the sign-in data or null.
+// Concurrent callers share one request.
+export function resumeSession() {
+  if (!resuming) {
+    resuming = (async () => {
+      try {
+        const res = await fetch(BASE + "/auth/resume", {
+          method: "POST", credentials: "same-origin",
+          headers: { Accept: "application/json", "X-Advisor-Resume": "1" },
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (!data || typeof data.access_token !== "string") return null;
+        token = data.access_token;
+        return data;
+      } catch (e) {
+        return null;
+      } finally {
+        setTimeout(() => { resuming = null; }, 0);
+      }
+    })();
+  }
+  return resuming;
+}
 
 export function errorText(data, status) {
   if (Array.isArray(data?.field_errors) && data.field_errors.length) {
@@ -40,7 +68,7 @@ export function errorText(data, status) {
 }
 
 // reauth: true means a 401 is a WRONG PASSWORD for a sensitive action, not an ended session: keep the user signed in.
-export async function api(path, { method = "GET", body, raw, contentType, auth = true, signal, reauth = false } = {}) {
+export async function api(path, { method = "GET", body, raw, contentType, auth = true, signal, reauth = false, retried = false } = {}) {
   const headers = { Accept: "application/json" };
   if (raw !== undefined) headers["Content-Type"] = contentType || "application/octet-stream";   // raw file bytes
   else if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -57,6 +85,10 @@ export async function api(path, { method = "GET", body, raw, contentType, auth =
     try { data = await res.json(); } catch (e) { data = null; }
   }
   if (res.status === 401 && auth && token && !reauth) {
+    // The access token may simply have expired: try the stay-signed-in cookie once before ending the session.
+    if (!retried && path !== "/auth/logout" && await resumeSession()) {
+      return api(path, { method, body, raw, contentType, auth, signal, reauth, retried: true });
+    }
     session.clear();
     return { ok: false, status: 401, data, error: "Your session has ended. Please log in again." };
   }

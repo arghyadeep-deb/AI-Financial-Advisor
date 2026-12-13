@@ -386,3 +386,66 @@ def test_dropping_an_amount_sentence_never_lets_instruction_text_through():
     out = og._guard_summary(s, snap, {"health": {}, "investment": {}}, allowed, {})
     assert out["narrative_source"] == "deterministic_after_rejection"
     assert "system prompt" not in repr(out).lower()
+
+
+def _live_snap():
+    from backend.services import output_guard as og
+    from engines.advice import snapshot_from_profile
+    snap = snapshot_from_profile({**BASE, "available_monthly_contribution": 2100})
+    return og, snap, og.allowed_amounts(snap, [], {})
+
+
+def test_emergency_fund_stays_top_priority_when_its_ai_wording_is_dropped():
+    # Live run, 13 Dec: both emergency-fund priorities quoted a made-up monthly figure and were
+    # dropped, leaving "check your credit score" as the only top priority.
+    og, snap, allowed = _live_snap()
+    assert snap.emergency_gap_paise > 0
+    s = {"executive_summary": "Your emergency fund is only 0.8 months of expenses.",
+         "personalized_message": "Keep going.",
+         "top_priorities": [{"priority": 1, "action": "Save ₹15,000 a month into an emergency fund"},
+                            {"priority": 2, "action": "Review and improve your credit score"},
+                            {"priority": 3, "action": "Put ₹18,000 a month toward the fund"}],
+         "quick_wins": ["Check your credit report for errors"]}
+    out = og._guard_summary(s, snap, {"health": {}, "investment": {}}, allowed, {})
+    assert out["narrative_source"] == "model_validated"
+    first = out["top_priorities"][0]
+    assert "emergency fund" in first["action"].lower() and first["priority"] == 1
+    assert [p["priority"] for p in out["top_priorities"]] == list(range(1, len(out["top_priorities"]) + 1))
+    assert any("credit" in p["action"].lower() for p in out["top_priorities"])
+
+
+def test_ai_emergency_priority_is_moved_first_not_replaced():
+    og, snap, allowed = _live_snap()
+    s = {"executive_summary": "Your emergency fund is thin.",
+         "top_priorities": [{"priority": 1, "action": "Check your credit report"},
+                            {"priority": 2, "action": "Grow your emergency fund to six months of expenses"}],
+         "quick_wins": ["Review fees"]}
+    out = og._guard_summary(s, snap, {"health": {}, "investment": {}}, allowed, {})
+    assert out["top_priorities"][0]["action"] == "Grow your emergency fund to six months of expenses"
+    assert len(out["top_priorities"]) == 2
+
+
+def test_summary_never_promises_a_goal_is_reachable():
+    og, snap, allowed = _live_snap()
+    s = {"executive_summary": "You keep about ₹33,000 a month after everyday costs.",
+         "personalized_message": ("You're on the right track—by building a 6-month emergency cushion, investing "
+                                  "the rest of your surplus, and tightening your credit, you'll be ready to buy "
+                                  "that car and secure a comfortable retirement."),
+         "top_priorities": [{"action": "Build your emergency fund"}],
+         "quick_wins": ["Open a savings account for the emergency fund"]}
+    notes = {}
+    out = og._guard_summary(s, snap, {"health": {}, "investment": {}}, allowed, notes)
+    assert out["narrative_source"] == "model_validated"
+    assert "ready to buy" not in out["personalized_message"]
+    assert "retirement" not in out["personalized_message"]
+    assert out["personalized_message"]  # replaced with the checked rules wording, not left blank
+    assert out["executive_summary"] == "You keep about ₹33,000 a month after everyday costs."
+
+
+def test_goal_names_without_promises_are_kept():
+    og, snap, allowed = _live_snap()
+    msg = "Your car and retirement goals are worth planning for, starting with the emergency fund."
+    s = {"executive_summary": "Your emergency fund is thin.", "personalized_message": msg,
+         "top_priorities": [{"action": "Build your emergency fund"}], "quick_wins": ["Review fees"]}
+    out = og._guard_summary(s, snap, {"health": {}, "investment": {}}, allowed, {})
+    assert out["personalized_message"] == msg

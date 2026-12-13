@@ -119,6 +119,41 @@ def decode_token(token: str) -> Optional[dict]:
     return None
 
 
+RESUME_COOKIE = "advisor_resume"
+
+
+def create_resume_token(user_id: int, session_id: str, created_at: datetime) -> str:
+    """Long-lived, cookie-only token that can do one thing: ask /auth/resume for a new access token.
+
+    It never authorises an API call (``typ`` is not ``access``), and it dies with its session row.
+    """
+    created = created_at if created_at.tzinfo else created_at.replace(tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": str(user_id), "sid": session_id, "jti": uuid.uuid4().hex,
+        "iat": now, "nbf": now, "exp": created + timedelta(days=config.RESUME_DAYS),
+        "iss": config.TOKEN_ISSUER, "aud": config.TOKEN_AUDIENCE, "typ": "resume",
+    }
+    return jwt.encode(payload, config.SECRET_KEY, algorithm=config.ALGORITHM)
+
+
+def decode_resume_token(token: str) -> Optional[dict]:
+    if not token or not isinstance(token, str) or config.RESUME_DAYS <= 0:
+        return None
+    for key in [config.SECRET_KEY, *config.SECRET_KEY_PREVIOUS]:
+        try:
+            claims = jwt.decode(token, key, algorithms=[config.ALGORITHM], audience=config.TOKEN_AUDIENCE,
+                                issuer=config.TOKEN_ISSUER, leeway=5, options={"require": REQUIRED_CLAIMS})
+        except jwt.InvalidSignatureError:
+            continue
+        except jwt.PyJWTError:
+            return None
+        if claims.get("typ") != "resume" or not str(claims.get("sub", "")).isdigit() or not claims.get("sid"):
+            return None
+        return claims
+    return None
+
+
 # ── Recovery tokens ────────────────────────────────────────────────────────
 
 def new_recovery_token() -> str:

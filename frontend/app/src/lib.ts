@@ -1,5 +1,5 @@
 // Typed wrappers over the shared HTTP/session/state modules. The token lives only in api.js memory (never storage).
-import { api as rawApi, session as rawSession } from "./legacy/api.js";
+import { api as rawApi, session as rawSession, resumeSession as rawResume } from "./legacy/api.js";
 import { state as rawState, resetState as rawReset, loadProfile as rawLoadProfile, loadLast as rawLoadLast, runAnalysis as rawRun } from "./legacy/state.js";
 import { currentTheme as rawTheme, toggleTheme as rawToggle, themePreference as rawPreference, setThemePreference as rawSetPreference, subscribeTheme as rawSubscribe } from "./legacy/theme.js";
 import { SNAPSHOT_CHANGED_TEXT, currentSnapshotId, isStaleSnapshot, loadSnapshot, snapshotEpoch } from "./snapshot";
@@ -12,6 +12,8 @@ export type AppState = { user: User | null; profile: any; last: any; scenario: a
 export const api = rawApi as (path: string, opts?: Record<string, unknown>) => Promise<ApiResult>;
 export const session = rawSession as { active: boolean; set(t: string): void; clear(): void; onChange(fn: (e: string) => void): void };
 export const state = rawState as unknown as AppState;
+/** Trade the HttpOnly stay-signed-in cookie for a new access token. Resolves to the sign-in data or null. */
+export const resumeSession = rawResume as () => Promise<{ access_token: string; user_id: number; full_name: string; email: string } | null>;
 export const resetState = rawReset as () => void;
 export const loadProfile = rawLoadProfile as (force?: boolean) => Promise<any>;
 /** Fired on window whenever the saved analysis was (re)loaded or a run finished, so the shell can refresh its AI status line. */

@@ -133,6 +133,9 @@ class Config:
     TOKEN_ISSUER      = os.getenv("TOKEN_ISSUER", "ai-advisory")
     TOKEN_AUDIENCE    = os.getenv("TOKEN_AUDIENCE", "ai-advisory-api")
     ACCESS_TOKEN_MINUTES = _int("ACCESS_TOKEN_MINUTES", 60)
+    # "Stay signed in": an HttpOnly cookie lets the page get a fresh access token after a reload or a
+    # server restart, for at most this many days from sign-in. 0 turns it off.
+    RESUME_DAYS = _int("RESUME_DAYS", 7)
     PASSWORD_RESET_MINUTES = _int("PASSWORD_RESET_MINUTES", 30)
     MIN_PASSWORD_LENGTH = _int("MIN_PASSWORD_LENGTH", 10)
 

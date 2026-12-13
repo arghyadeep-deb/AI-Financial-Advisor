@@ -134,8 +134,9 @@ INSTRUCTIONS:
 1. Explain only known facts; do not invent an investment action when contribution capacity is zero or unavailable
 2. Use only supplied amounts, written exactly as above. Do not add, subtract, multiply or total amounts, and do not state any new rupee figure; projections, goal feasibility and retirement targets are unavailable
 3. Quick wins must be achievable within 30 days
-4. Personalized message must reference user goals: {goals}
+4. Personalized message may name the user's goals ({goals}) but must not say they are reachable or on track; goal feasibility is not checked
 5. Tone must be encouraging
+6. If monthly expenses exceed income, closing that gap is priority 1; otherwise, if there is an emergency gap, building the emergency fund is priority 1
 
 Respond in valid JSON only. No extra text. No markdown.
 """
