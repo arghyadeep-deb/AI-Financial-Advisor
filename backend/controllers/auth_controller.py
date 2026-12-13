@@ -1,6 +1,8 @@
 import hashlib
+import logging
+import re
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from backend.core import auth as authlib
@@ -16,6 +18,7 @@ from backend.services.auth_service import AuthService
 from backend.schemas.mfa import MfaChallengeResponse
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+log = logging.getLogger("advisor.auth")
 
 
 def _ip_admission(bucket: str, limit_name: str):
@@ -107,16 +110,52 @@ def logout(ctx: AuthContext = Depends(get_auth_context), db: Session = Depends(g
     return out
 
 
+def _support_email() -> str | None:
+    value = config.SUPPORT_EMAIL
+    return value if value and re.fullmatch(r"[^@\s<>\"]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,63}", value) else None
+
+
+@router.get("/password-reset/status")
+def password_reset_status():
+    """Whether reset emails can be sent at all. The same for everyone; says nothing about any account."""
+    return {"email_enabled": config.reset_email_enabled,
+            "support_email": _support_email(),
+            "expires_minutes": config.PASSWORD_RESET_MINUTES}
+
+
+def _reset_after_response(engine, email: str) -> None:
+    """Runs after the 202 has gone, so response time does not show whether the account exists."""
+    from sqlalchemy.orm import sessionmaker
+    factory = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+    with factory() as db:
+        try:
+            AuthService(db).request_reset(email)
+        except Exception:
+            db.rollback()
+            log.warning("recovery request could not be recorded")
+            return
+    if config.reset_email_enabled:
+        # Free hosting has no mail worker: send now instead of waiting for the next operations tick.
+        from backend.services.mail_service import deliver_pending
+        deliver_pending(factory)
+
+
 @router.post("/password-reset/request", response_model=MessageOnly, status_code=202,
              dependencies=[Depends(_ip_admission("reset", "AUTH_IP_RESET_LIMIT"))])
-def request_password_reset(payload: PasswordResetRequest, db: Session = Depends(get_db)):
+def request_password_reset(payload: PasswordResetRequest, background: BackgroundTasks,
+                           db: Session = Depends(get_db)):
     """Always answers identically, whether or not the account exists."""
-    AuthService(db).request_reset(payload.email)
+    background.add_task(_reset_after_response, db.get_bind(), payload.email)
     return MessageOnly(message="If an account exists for that address, recovery instructions have been issued.")
 
 
 @router.post("/password-reset/confirm", response_model=MessageOnly)
-def confirm_password_reset(payload: PasswordResetConfirm, db: Session = Depends(get_db)):
-    """Single-use token; revokes every existing session for the account."""
+def confirm_password_reset(payload: PasswordResetConfirm, response: Response, db: Session = Depends(get_db)):
+    """Single-use token; revokes every existing session for the account.
+
+    Revoking the sessions also ends every stay-signed-in cookie (resume checks the session). This
+    browser's cookie is cleared as well, so it is not sent again.
+    """
     AuthService(db).confirm_reset(payload.token, payload.new_password)
+    _clear_resume_cookie(response)
     return MessageOnly(message="Password updated. Please sign in again.")

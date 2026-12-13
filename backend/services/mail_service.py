@@ -20,7 +20,13 @@ from backend.workers import queue
 
 log = logging.getLogger('advisor.mail')
 TEMPLATES = {
-    'password_reset': ('Reset your password', 'Use this single-use recovery code in the password recovery form: {token}'),
+    'password_reset': ('Reset your Advisor password', (
+        'Someone asked to reset the password for your Advisor account.\n\n'
+        'To choose a new password, open this link:\n{link}\n\n'
+        'The link works once and stops working after {minutes} minutes. '
+        'Changing your password signs you out on every device.\n\n'
+        'If the link does not open, go to {page} and enter this reset code:\n{token}\n\n'
+        'If you did not ask for this, you can ignore this email. Your password stays the same.')),
     'report_ready': ('Report ready', 'Your report is ready. Open the app to review it.'),
     'reminder': ('Reminder', 'You have a reminder to review. Open the app for details.'),
 }
@@ -41,6 +47,11 @@ def render(to, template_id, variables):
     if set(variables) != expected or (expected and (not isinstance(variables['token'], str) or not re.fullmatch(r'[A-Za-z0-9_-]{32,128}', variables['token']))):
         raise ValueError('Invalid template variables')
     subject, text = TEMPLATES[template_id]
+    if template_id == 'password_reset':
+        # The link always points at the app's own address from config, never at anything a request supplied.
+        page = config.reset_link_base() + '/#/reset'
+        return subject, text.format(token=variables['token'], link=page + '?token=' + variables['token'],
+                                    page=page, minutes=config.PASSWORD_RESET_MINUTES)
     return subject, text.format(**variables)
 
 
@@ -53,13 +64,18 @@ class FakeMail:
         self.message_id = message_id
 
     def send(self, to, template_id, variables):
-        render(to, template_id, variables)
+        subject, body = render(to, template_id, variables)
         fake_messages.setdefault(self.message_id, (to, template_id, dict(variables)))
+        # The rendered email as a mail catcher would see it, for local tests of links and wording.
+        fake_rendered.setdefault(self.message_id, (to, subject, body))
         while len(fake_messages) > 1000:
             fake_messages.popitem(last=False)
+        while len(fake_rendered) > 1000:
+            fake_rendered.popitem(last=False)
 
 
 fake_messages = OrderedDict()
+fake_rendered = OrderedDict()
 
 
 class ResendMail:
@@ -206,3 +222,23 @@ def run_once(db):
 def _defer(work, message, when):
     work.state, work.available_at, work.attempts, work.lease_until = 'queued', when, 0, None
     message.state = 'deferred'
+
+
+def deliver_pending(session_factory, limit=5):
+    """Send what is waiting in the outbox now, up to `limit` messages. Never raises.
+
+    Used right after a reset request (live mail only, after the response has gone, so timing says
+    nothing about whether the account exists) and by the in-process operations tick.
+    """
+    sent = 0
+    for _ in range(limit):
+        with session_factory() as db:
+            try:
+                if not run_once(db):
+                    break
+            except Exception:
+                db.rollback()
+                log.warning('mail outbox run failed; it is retried on the next tick')
+                break
+        sent += 1
+    return sent

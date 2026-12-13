@@ -210,6 +210,9 @@ class AuthService:
         user = self.db.query(User).filter(func.lower(User.email) == email).first()
         if not user or not user.is_active:
             return
+        if (recovery_delivery is _default_delivery and config.is_production_like
+                and not config.reset_email_enabled):
+            return  # no way to deliver a link: issue no token at all
         token = authlib.new_recovery_token()
         now = _now()
         self.db.add(PasswordResetToken(

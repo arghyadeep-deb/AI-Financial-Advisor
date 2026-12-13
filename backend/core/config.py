@@ -62,6 +62,9 @@ class Config:
     MAIL_FROM = os.getenv('MAIL_FROM', '')
     MAIL_DAILY_LIMIT = _int('MAIL_DAILY_LIMIT', 100)
     NOTIFICATION_EMAIL_ENABLED = os.getenv('NOTIFICATION_EMAIL_ENABLED', 'false').lower() == 'true'
+    # Shown on the Forgot password screen while reset emails are off: the contact and support
+    # address from the privacy notice (docs/legal-drafts/privacy-notice-DRAFT.md, section 1).
+    SUPPORT_EMAIL = os.getenv('SUPPORT_EMAIL', 'arghyadeepdeb020703@gmail.com').strip()
     MFA_REQUIRED = os.getenv('MFA_REQUIRED', 'false').lower() == 'true'
     RECEIPT_SOURCE_LIMIT = _int('RECEIPT_SOURCE_LIMIT', 10)
     RECEIPT_GLOBAL_LIMIT = _int('RECEIPT_GLOBAL_LIMIT', 1000)
@@ -197,6 +200,9 @@ class Config:
     API_PORT = _int("API_PORT", 8000)
     # Render sets RENDER_EXTERNAL_URL to the service's own https address.
     FRONTEND_URL = os.getenv("FRONTEND_URL") or os.getenv("RENDER_EXTERNAL_URL") or "http://localhost:8000"
+    # The public address people open the app at, used to build links in email (password reset).
+    # Empty falls back to FRONTEND_URL above. Links are never built from the request's Host header.
+    PUBLIC_APP_URL = os.getenv("PUBLIC_APP_URL", "").strip()
     CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", FRONTEND_URL).split(",") if o.strip()]
 
     # ── helpers ───────────────────────────────────────────────────────────
@@ -221,6 +227,24 @@ class Config:
         return bool((self.SYNTHETIC_HOUSEHOLDS_ENABLED and not self.is_production_like) or self.pilot_preview_active)
 
     @property
+    def reset_email_enabled(self) -> bool:
+        """True only when live mail is fully set up: Resend, the live switch, a key and a sender."""
+        return bool(self.MAIL_LIVE_ENABLED and self.MAIL_PROVIDER == 'resend'
+                    and self.RESEND_API_KEY and self.MAIL_FROM)
+
+    def reset_link_base(self) -> str:
+        """The app's own address for links in mail: PUBLIC_APP_URL, else FRONTEND_URL (else RENDER_EXTERNAL_URL).
+
+        Always from configuration, never from a request. Raises ValueError if unusable.
+        """
+        base = (self.PUBLIC_APP_URL or self.FRONTEND_URL or '').strip().rstrip('/')
+        if not re.fullmatch(r"https?://[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::\d{1,5})?(?:/[A-Za-z0-9._~-]+)*", base):
+            raise ValueError('Invalid app address for mail links')
+        if self.is_production_like and not base.startswith('https://'):
+            raise ValueError('Mail links need an https app address')
+        return base
+
+    @property
     def is_production_like(self) -> bool:
         return self.APP_ENV not in {"development", "dev", "test", "local"}
 
@@ -238,6 +262,11 @@ class Config:
             raise ConfigError('Invalid deletion receipt throttle bounds')
         if self.MAIL_LIVE_ENABLED and (self.MAIL_PROVIDER != 'resend' or not self.RESEND_API_KEY or not self.MAIL_FROM):
             raise ConfigError('Live mail requires Resend credentials and sender')
+        if self.MAIL_LIVE_ENABLED:
+            try:
+                self.reset_link_base()
+            except ValueError:
+                raise ConfigError('Live mail needs PUBLIC_APP_URL (or FRONTEND_URL) set to the app https address')
         for value in (self.ANALYSIS_DAILY_LIMIT, self.CHAT_DAILY_LIMIT, self.UPLOAD_DAILY_LIMIT,
                       self.STORAGE_DAILY_BYTES, self.EXPORT_DAILY_LIMIT, self.SOURCE_STORAGE_LIMIT_BYTES,
                       self.MODEL_DAILY_COST_PAISE, self.MODEL_DAILY_TOKEN_LIMIT, self.GLOBAL_MODEL_DAILY_COST_PAISE):

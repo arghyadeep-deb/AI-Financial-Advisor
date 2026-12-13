@@ -14,6 +14,8 @@ recovery response and metadata warning. Existing tests retain their injected
 delivery seam; production defaults always enqueue. Tokens are never in work keys,
 URLs, traces, error text or exports. Start a delivery tick with the project's
 Python: `-m backend.workers.mail`; install supervision separately before release.
+On a host with no worker (Render free, `OPERATIONS_IN_PROCESS=true`) the web process sends the
+outbox itself while live mail is on; see `docs/pilot/turn-on-email.md`.
 
 Before enabling Resend, the owner must approve the processor/channel (D06/D09),
 choose a dedicated sending subdomain and verify control in Resend. Publish the
