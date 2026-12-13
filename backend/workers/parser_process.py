@@ -76,11 +76,20 @@ if __name__ == '__main__':
         runtime_job = restrict_runtime()
         from backend.finance.importers.synthetic import parse, ParseError
         max_bytes, max_rows = map(int, sys.argv[1:3])
+        mode = sys.argv[3] if len(sys.argv) > 3 else 'synthetic'
         content = sys.stdin.buffer.read(max_bytes + 1)
         # Fake scanner only: archives are refused without decompression, and
         # synthetic malware/control-byte markers are checked by parse().
         if content.startswith((b'PK\x03\x04', b'\x1f\x8b', b'BZh', b'7z\xbc\xaf\x27\x1c')):
             result = {'ok': False, 'error_code': 'unsupported_archive'}
+        elif mode == 'pdf':
+            # Text-PDF statements (pilot preview): rows only, read under the same limits. No OCR, no password.
+            from backend.finance.importers.pdf_text import parse_pdf
+            try:
+                result = {'ok': True, 'parsed': parse_pdf(content, max_rows=max_rows, max_bytes=max_bytes,
+                                                          max_pages=int(sys.argv[4]))}
+            except ParseError as exc:
+                result = {'ok': False, 'error_code': str(exc)}
         else:
             try:
                 result = {'ok': True, 'parsed': parse(content, max_rows, max_bytes)}

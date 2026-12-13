@@ -15,6 +15,7 @@ httpx==0.28.1
 numpy==2.4.3
 pandas==2.3.3
 reportlab==4.4.10
+pypdf==6.11.0
 
 # LLM providers / orchestration
 langchain==1.4.9

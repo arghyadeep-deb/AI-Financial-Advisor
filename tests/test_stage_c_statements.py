@@ -217,6 +217,7 @@ def test_statement_api_owner_security_limits_and_revision(client, monkeypatch):
     receipt = statement_review_receipt(client, job['id'], headers=a)
     invalid = op(current['revision'], **receipt, decisions=[{'row_id': rows[0]['id'], 'category': 'purchase'}])
     assert client.post('/statement-imports/' + job['id'] + '/resume', headers=a, json=invalid).status_code == 422
+    monkeypatch.setattr(config, 'PILOT_PREVIEW_FEATURES', False)    # PDFs (and so pages) only in the pilot preview
     assert client.get('/statement-formats', headers=a).json()['max_pages'] == 0
     monkeypatch.setattr(config, 'STATEMENT_MAX_BYTES', 10)
     assert client.post('/statement-accounts/' + account['id'] + '/uploads', headers={**a, 'Content-Type': 'text/csv'}, content=load()).status_code == 413
