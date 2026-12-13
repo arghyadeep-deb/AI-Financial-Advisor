@@ -139,6 +139,18 @@ test('test_safe_amount_absent_or_empty_snapshot_cannot_authorize_legacy_amount',
 test('test_safe_amount_known_canonical_beats_fallback', () => {
   for (const value of [0, 100, 1182465700]) assert.equal(shared.safeAmount({ available_contribution_paise: value }, { contribution: { available_monthly_paise: 999 } }), value / 100);
 });
+test('test_safe_amount_is_cut_to_whole_rupees_never_rounded_up', () => {
+  // Local e2e run, 14 Dec 2026: ₹21,749.99 safe showed as ₹21,750 here and ₹21,749 on Goals.
+  assert.equal(shared.safeAmount({ available_contribution_paise: 2174999 }), 21749);
+  assert.equal(shared.safeAmount({ available_contribution_paise: 99 }), 0);
+  const rows = shared.ledgerRows({ income_paise: 6000000, expenses_paise: 3500000, reserve_funding_paise: 83334,
+    flow_capacity_paise: 2416666, available_contribution_paise: 2174999 });
+  const value = (label) => rows.find((r) => r.label === label).value;
+  assert.equal(value('Safe to invest'), '\u20B921,749');
+  // ₹24,167 left − ₹2,418 buffer = ₹21,749: the rows still add up.
+  assert.equal(value('Left after debt payments and top-up'), '\u20B924,167');
+  assert.equal(value('Kept back as buffer'), '\u20B92,418');
+});
 test('test_absent_and_invalid_snapshot_banner_never_claims_zero', () => {
   for (const snap of [undefined, null, {}, { available_contribution_paise: '' }, { available_contribution_paise: -1 }]) {
     const html = render(shared.InvestmentResults, { snap, inv }); noZeroClaim(html); noInstructions(html);

@@ -1,9 +1,15 @@
 """Manual evidence only. Neither a score estimator nor a loan eligibility service."""
 from datetime import date, datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 from pydantic_core import PydanticCustomError
 from engines.credit_bands import GOOD_FROM, SCALE_MAX, SCALE_MIN, STALE_AFTER_DAYS, band_for
+
+
+def india_today():
+    """Today's date in India. The server clock runs on UTC, which is still yesterday until 05:30 IST."""
+    return datetime.now(ZoneInfo('Asia/Kolkata')).date()
 
 
 class CardObservation(BaseModel):
@@ -37,7 +43,7 @@ class CreditEntry(BaseModel):
                 'Enter a score from {low} to {high}.' + (' Most Indian credit bureau scores run from 300 to 900.'
                     if (self.scale_min, self.scale_max) == (SCALE_MIN, SCALE_MAX) else ''),
                 {'low': self.scale_min, 'high': self.scale_max})
-        if self.as_of > date.today():
+        if self.as_of > india_today():
             raise ValueError('The as-of date cannot be in the future')
         return self
 

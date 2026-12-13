@@ -23,7 +23,7 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.core.money import format_inr, format_inr_whole
+from backend.core.money import format_inr, format_inr_down, format_inr_whole, months_to_close
 from backend.core.telemetry import traceable
 from backend.models.models import Message, Thread
 from backend.services import output_guard
@@ -116,15 +116,24 @@ _COMPONENT_NAMES = (
 
 
 def score_explanation(health: Optional[dict]) -> str:
-    """Plain breakdown of the latest health score: each part, its points and the biggest gap."""
+    """Plain breakdown of the latest health score: each part, its points and the biggest gap.
+
+    ``health['credit_shown']``, when present, is the score the Credit page shows (services/credit.py), so a
+    dated score that is not on the profile is named instead of being called unknown.
+    """
     if not health or health.get("overall_score") is None:
         return ""
     components = health.get("components") or {}
+    shown = health.get("credit_shown") or {}
     parts, gaps = [], []
     for key, name in _COMPONENT_NAMES:
         item = components.get(key) or {}
         if item.get("score") is None:
-            if item:
+            if item and key == "credit_score" and shown.get("score") is not None:
+                band = f", {shown['band']['label']} band" if shown.get("band") else ""
+                parts.append(f"{name}: not scored, because your Credit page score ({shown['score']}{band}) "
+                             "is not on your profile")
+            elif item:
                 parts.append(f"{name}: not scored yet ({item.get('value', 'unknown')})")
             continue
         band = f", {item['band']} band" if key == "credit_score" and item.get("band") else ""
@@ -189,8 +198,9 @@ def topic_facts(snap: FinanceSnapshot, question: Optional[str]):
                 if snap.shortfall_paise > 0:
                     text += " Start once your monthly gap is closed, since spending is above income right now."
                 elif snap.reserve_funding_paise:
+                    months = months_to_close(gap, snap.reserve_funding_paise)
                     text += (f" Setting aside {format_inr(snap.reserve_funding_paise)} a month closes it in about "
-                             "12 months.")
+                             + ("1 month." if months == 1 else f"{months} months."))
             else:
                 text += f" Your savings of {format_inr(saved)} already cover it."
         if snap.monthly_debt_payment_paise:
@@ -247,7 +257,7 @@ def deterministic_reply(user_name: str, snap: Optional[FinanceSnapshot], questio
                  "nothing to invest right now.")
         step = "Next step: list your three biggest expenses today and pick one to reduce this week."
     elif snap.available_contribution_paise:
-        facts = (f"Based on your profile, roughly {format_inr(snap.available_contribution_paise)} a month looks "
+        facts = (f"Based on your profile, roughly {format_inr_down(snap.available_contribution_paise)} a month looks "
                  "available to invest after obligations and your emergency-fund top-up.")
         step = "Next step: check that figure against your real bank statement before you commit to anything."
     elif snap.contribution_status == "unavailable":
@@ -317,7 +327,8 @@ def goal_tracking_reply(user_name: str, tracking: Dict[str, Any], question: str 
             lines.append(f"{inr(g['remaining_paise'])} is still to set aside. A new target date would give a monthly amount.")
         elif g.get("reason") == "monthly_room_unknown":
             lines.append(f"{inr(g['required_monthly_paise'])} a month is needed, but your monthly amount has not "
-                         "been checked yet. Complete your income, expenses, savings and debt payment in Profile.")
+                         "been checked yet. " + (g.get("next_step") or "Complete your income, expenses, savings "
+                                                 "and debt payment in Profile."))
         else:
             lines.append(g["note"])
     if len(goals) > 5:
@@ -331,6 +342,11 @@ def goal_tracking_reply(user_name: str, tracking: Dict[str, Any], question: str 
     lines.append("No growth is assumed (0% return). This is an educational estimate, not a promise.")
     lines.append("Open Plan, Goals, to see the maths for each goal.")
     return " ".join(lines)
+
+
+NO_GOALS_REPLY = ("You have no saved goals in Plan yet, {name}, so there is nothing to check progress against. "
+                  "Add a goal in Plan, Goals, with a target amount and a target date, and Advisor will show the "
+                  "monthly amount it needs and whether the checked monthly amount covers it.")
 
 
 def _source_note(snap) -> str:
@@ -464,10 +480,15 @@ class ChatService:
         """
         if not message or not _GOAL_Q.search(message):
             return None
-        from backend.services.goal_tracking_service import checked_summary
-        tracking = checked_summary(self.db, user_id)
+        from backend.services import goal_tracking_service
+        tracking = goal_tracking_service.checked_summary(self.db, user_id)
         if not tracking:
-            return None
+            try:
+                empty = goal_tracking_service.capability(self.db, user_id)['state'] == 'empty'
+            except Exception:
+                empty = False
+            # With no saved goal there is nothing to check; say so rather than leave it to a general answer.
+            return NO_GOALS_REPLY.format(name=user_name) if empty else None
         reply = goal_tracking_reply(user_name, tracking, message)
         # The same publication checks as any stored reply, plus the goal-promise and timing check
         # (labels are the user's own words, so they are checked too).
@@ -486,7 +507,14 @@ class ChatService:
             last = AnalysisService(self.db).get_last(user_id)
         except Exception:
             return None
-        return ((last or {}).get("results") or {}).get("health") or None
+        health = ((last or {}).get("results") or {}).get("health") or None
+        if health:
+            from backend.services.credit import credit_view
+            try:
+                health = {**health, "credit_shown": credit_view(self.db, user_id)['shown']}
+            except Exception:
+                log.info("credit view unavailable for the score breakdown")
+        return health
 
     def _snapshot(self, user_id: int) -> Optional[FinanceSnapshot]:
         from backend.services.finance_snapshot_service import current_snapshot
@@ -526,10 +554,11 @@ class ChatService:
                 *([f"EMIs (loan payments)/month: {format_inr_whole(snap.monthly_debt_payment_paise)}"]
                   if snap.monthly_debt_payment_paise else []),
                 *([f"Emergency top-up/month    : {format_inr_whole(snap.reserve_funding_paise)} "
-                   "(already set aside before the amount available to invest; closes the gap in about 12 months)"]
+                   "(already set aside before the amount available to invest; closes the gap in about "
+                   f"{months_to_close(snap.emergency_gap_paise, snap.reserve_funding_paise) or 12} months)"]
                   if snap.reserve_funding_paise else []),
                 f"Available to invest/month : "
-                f"{format_inr_whole(snap.available_contribution_paise) if snap.available_contribution_paise is not None else 'UNAVAILABLE'}"
+                f"{format_inr_down(snap.available_contribution_paise) if snap.available_contribution_paise is not None else 'UNAVAILABLE'}"
                 f" ({snap.contribution_status}; {snap.contribution_reason})",
                 f"Credit score              : {self._credit_line(user_id, snap)}",
             ])

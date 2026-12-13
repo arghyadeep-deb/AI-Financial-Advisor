@@ -115,6 +115,25 @@ def format_inr_whole(paise: Optional[int]) -> str:
     return format_inr(sign * rupees * PAISE_PER_RUPEE)
 
 
+def format_inr_down(paise: Optional[int]) -> str:
+    """Like format_inr, cut down to whole rupees, for an amount that must never read as more than is safe.
+
+    The Plan page and goal tracking show the safe-to-invest amount the same way (Rs 21,749.99 -> Rs 21,749).
+    """
+    if paise is None:
+        return "unavailable"
+    if paise < 0:
+        return format_inr(paise)
+    return format_inr(int(paise) // PAISE_PER_RUPEE * PAISE_PER_RUPEE)
+
+
+def months_to_close(gap_paise: Optional[int], monthly_paise: Optional[int]) -> Optional[int]:
+    """Whole months a monthly top-up takes to close a gap (rounded up), or None when it never closes."""
+    if not gap_paise or gap_paise <= 0 or not monthly_paise or monthly_paise <= 0:
+        return None
+    return -(-int(gap_paise) // int(monthly_paise))
+
+
 def sum_paise(values) -> int:
     total = 0
     for v in values:

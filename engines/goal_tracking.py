@@ -104,8 +104,13 @@ def _percent(bps):
     return (text.rstrip('0').rstrip('.') if '.' in text else text) + '%'
 
 
+# What to do when the safe-to-invest amount is not known yet. The default fits a profile that is not complete;
+# callers pass another when the reason lies elsewhere (e.g. figures taken from an imported bank month).
+PROFILE_NEXT_STEP = 'Complete your income, expenses, savings and debt payment in Profile.'
+
+
 def track(goals, as_of, monthly_room_paise, *, emergency_gap_paise=None, reserve_funding_paise=None,
-          shortfall_paise=0, room_reason=None):
+          shortfall_paise=0, room_reason=None, room_next_step=PROFILE_NEXT_STEP):
     """Check each goal against the checked monthly safe-to-invest amount.
 
     ``monthly_room_paise`` is the checked safe-to-invest amount a month; ``None`` means it is not
@@ -116,7 +121,7 @@ def track(goals, as_of, monthly_room_paise, *, emergency_gap_paise=None, reserve
     rows = []
     ordered = sorted(goals, key=lambda g: (int(g.get('priority') or 1), str(g.get('label') or ''), str(g.get('id'))))
     for goal in ordered:
-        row, used = _track_one(goal, as_of, room_left)
+        row, used = _track_one(goal, as_of, room_left, room_next_step)
         rows.append(row)
         if room_left is not None:
             room_left -= used
@@ -146,7 +151,7 @@ def _missing(base, reason, note):
             'reason': reason, 'note': note}
 
 
-def _track_one(goal, as_of, room_left):
+def _track_one(goal, as_of, room_left, room_next_step=PROFILE_NEXT_STEP):
     """One goal's row, and how much of the monthly safe-to-invest amount it uses."""
     label = str(goal.get('label') or 'Goal')
     priority = int(goal.get('priority') or 1)
@@ -192,10 +197,10 @@ def _track_one(goal, as_of, room_left):
     base.update(required_monthly_paise=required)
 
     if room_left is None:
-        return _missing(base, 'monthly_room_unknown',
-                        f'This goal needs {inr(required)} a month, but Advisor has not checked your safe-to-invest '
-                        'amount yet, so it cannot say whether that fits. Complete your income, expenses, savings '
-                        'and debt payment in Profile.'), 0
+        return {**_missing(base, 'monthly_room_unknown',
+                           f'This goal needs {inr(required)} a month, but Advisor has not checked your safe-to-invest '
+                           f'amount yet, so it cannot say whether that fits. {room_next_step}'),
+                'next_step': room_next_step}, 0
 
     share = min(room_left, required)
     base.update(room_for_goal_paise=room_left)

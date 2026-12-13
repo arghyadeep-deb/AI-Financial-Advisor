@@ -113,3 +113,13 @@ export function healthRowText(score: number | null): { value: string; benchmark:
   if (score === null || !b) return null;
   return { value: `${score}, ${b.label} band`, benchmark: `${CREDIT_GOOD_FROM}+, the Good band`, target: CREDIT_GOOD_FROM };
 }
+
+/** The monthly card spend to send back when the Credit page saves a score onto the profile: the saved figure
+ *  as it is, and null (unknown) when none is saved. Never 0, which would turn "not known" into "no spend". */
+export function profileCreditSpend(p: { monthly_credit_spend_paise?: unknown; monthly_credit_spend?: unknown } | null | undefined): string | null {
+  const paise = p?.monthly_credit_spend_paise;
+  if (typeof paise === "number" && Number.isInteger(paise) && paise >= 0) return (paise / 100).toFixed(2);
+  const rupees = p?.monthly_credit_spend;
+  if (typeof rupees === "number" && Number.isFinite(rupees) && rupees >= 0) return rupees.toFixed(2);
+  return null;
+}

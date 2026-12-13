@@ -24,7 +24,7 @@ import re
 from decimal import Decimal
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
-from backend.core.money import MoneyError, format_inr, paise_to_decimal, rupees_to_paise
+from backend.core.money import MoneyError, format_inr, format_inr_down, months_to_close, paise_to_decimal, rupees_to_paise
 from engines.cashflow import FinanceSnapshot
 from engines.advice import (contribution_eligibility, incompatible_instruction, constrain_narratives,
                             constrain_investment_output, projection_availability,
@@ -484,6 +484,14 @@ def _guard_simulation(s: Dict[str, Any], profile: Dict[str, Any], snap: FinanceS
             "key_insight": contribution_eligibility(snapshot=snap).reason}
 
 
+def _emergency_timeline(snap: FinanceSnapshot) -> str:
+    """How long the monthly top-up the plan already sets aside takes to fill the gap."""
+    months = months_to_close(snap.emergency_gap_paise, snap.reserve_funding_paise)
+    if months is None:
+        return "once there is room in your monthly budget"
+    return "about 1 month" if months == 1 else f"about {months} months"
+
+
 def deterministic_summary(snap: FinanceSnapshot, inv: Dict[str, Any], health: Dict[str, Any]) -> Dict[str, Any]:
     score = health.get("overall_score")
     grade = health.get("grade", "N/A")
@@ -495,7 +503,7 @@ def deterministic_summary(snap: FinanceSnapshot, inv: Dict[str, Any], health: Di
         flow = (f"About {format_inr(snap.surplus_paise)} is left each month after everyday expenses"
                 + (f", and {format_inr(max(0, snap.surplus_paise - emi))} after EMIs" if emi else "") + ". "
                 f"After the emergency-fund top-up and a 10% safety buffer, up to "
-                f"{format_inr(snap.available_contribution_paise)} a month looks available to invest.")
+                f"{format_inr_down(snap.available_contribution_paise)} a month looks available to invest.")
     elif snap.contribution_status == "unavailable":
         flow = snap.contribution_reason
     else:
@@ -508,8 +516,10 @@ def deterministic_summary(snap: FinanceSnapshot, inv: Dict[str, Any], health: Di
     if snap.emergency_gap_paise > 0 and snap.shortfall_paise == 0:
         priorities.append({"priority": len(priorities) + 1,
                            "action": f"Build your emergency fund: {format_inr(snap.emergency_gap_paise)} to go",
-                           "timeline": "12 months", "impact": "high"})
-    if snap.contribution_status == "unavailable":
+                           "timeline": _emergency_timeline(snap), "impact": "high"})
+    # Only when the EMI really is the missing input: a figure taken from an imported bank month, or another
+    # missing profile figure, is explained in the summary text instead.
+    if snap.contribution_status == "unavailable" and "monthly_debt_payment" in (snap.missing_inputs or []):
         priorities.append({"priority": len(priorities) + 1,
                            "action": "Add your monthly debt payment so affordability can be calculated",
                            "timeline": "this week", "impact": "high"})

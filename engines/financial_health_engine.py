@@ -333,13 +333,16 @@ class FinancialHealthEngine:
         # ── Emergency Fund ────────────────────────────────────────────────
         if metrics["emergency_months"] < 6 and shortfall <= 0:
             gap     = metrics["emergency_gap"]
-            monthly = round(gap / 12)
+            # Never more than is left after expenses and EMIs.
+            room    = max(0, monthly_income - monthly_expenses - (profile.get("monthly_debt_payment") or 0))
+            monthly = min(-(-gap // 12), room)
             suggestions.append({
                 "area":     "Emergency Fund",
                 "current":  f"{metrics['emergency_months']:.1f} months",
                 "target":   "6 months",
                 "action_steps": [
-                    f"Save {rs(monthly)}/month in an easy-access savings account",
+                    (f"Save {rs(monthly)}/month in an easy-access savings account" if monthly > 0 else
+                     "Once money is left after expenses and EMIs, keep it in an easy-access savings account"),
                     f"Target: {rs(gap)} total to reach 6 months",
                     "Keep emergency money separate from everyday spending"
                 ]

@@ -349,3 +349,51 @@ def test_without_a_profile_goals_show_missing_details(client, monkeypatch, synth
     g = only(client.get('/goal-tracking', headers=headers).json())
     assert g['status'] == 'missing_details' and g['reason'] == 'monthly_room_unknown'
     assert g['required_monthly_paise'] == 5_000 * RS
+
+
+def test_goal_question_with_no_saved_goals_says_so(client, monkeypatch, synthetic_config):
+    """Local e2e run, 14 Dec 2026: "Am I on track for my goals?" with no saved goal got an unrelated reply."""
+    headers = account(client)
+    _pilot(monkeypatch)
+    assert client.get('/capabilities/goal-tracking', headers=headers).json()['state'] == 'empty'
+
+    def model(**kw):
+        pytest.fail('Goal status must come from fixed rules, not the model')
+    monkeypatch.setattr(cs, 'call_llm', model)
+    monkeypatch.setattr(cs, 'stream_llm', model)
+    out = client.post('/chat', headers=headers, json={'message': 'Am I on track for my goals?',
+                                                      'client_message_id': uuid.uuid4().hex}).json()
+    assert out['reply_source'] == 'rules_goal_tracking' and out['status'] == 'ok'
+    assert 'no saved goals in Plan yet' in out['reply'] and 'Plan, Goals' in out['reply']
+    # Switched off: no goal answer at all.
+    _pilot(monkeypatch, on=False)
+    out = client.post('/chat', headers=headers, json={'message': 'Am I on track for my goals?',
+                                                      'client_message_id': uuid.uuid4().hex}).json()
+    assert 'no saved goals in Plan yet' not in out['reply']
+
+
+def test_goal_next_step_does_not_send_a_complete_profile_back_to_profile(monkeypatch):
+    """Local e2e run, 14 Dec 2026: after a verified imported month the goal note said "Complete your income,
+    expenses, savings and debt payment in Profile." although the profile was complete."""
+    from dataclasses import replace
+    from backend.services import finance_snapshot_service, goal_tracking_service as service
+    from engines.cashflow import build_snapshot
+    profile_snap = build_snapshot({'income_paise': 60_000 * RS, 'expenses_paise': 35_000 * RS,
+                                   'savings_paise': 200_000 * RS, 'investments_paise': 0, 'debt_balance_paise': 0,
+                                   'monthly_debt_payment_paise': 0, 'credit_score': 900}, owner_id=1, profile_revision=1)
+    ledger_snap = replace(profile_snap, coverage='observed_ledger;household_inventory_unconfirmed;historical_month',
+                          available_contribution_paise=None, flow_capacity_paise=None, contribution_status='unavailable',
+                          contribution_reason='Income and spending come from your imported bank entries.')
+    monkeypatch.setattr(service, '_goals', lambda db, owner: [goal('Bike', 120_000, 0, '2027-12-01')])
+    monkeypatch.setattr(finance_snapshot_service, 'current_snapshot', lambda db, owner: ledger_snap)
+    result = service.compute(None, 1, as_of=AS_OF)
+    bike = only(result)
+    assert (bike['status'], bike['reason']) == ('missing_details', 'monthly_room_unknown')
+    reply = cs.goal_tracking_reply('Dev', result, 'Am I on track for my bike goal?')
+    for text in (bike['note'], reply):
+        assert 'in Profile' not in text and 'imported bank month' in text
+    # A profile that really is incomplete still gets the Profile step.
+    monkeypatch.setattr(finance_snapshot_service, 'current_snapshot', lambda db, owner: replace(
+        profile_snap, available_contribution_paise=None, contribution_status='unavailable'))
+    bike = only(service.compute(None, 1, as_of=AS_OF))
+    assert 'Complete your income, expenses, savings and debt payment in Profile.' in bike['note']

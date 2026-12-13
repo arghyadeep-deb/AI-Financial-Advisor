@@ -87,3 +87,30 @@ def test_credit_migration_legacy_unknown_roundtrip_and_evidence_preservation(tmp
     assert 'details' not in {c['name'] for c in inspect(engine).get_columns('manual_credit_entries')}
     command.upgrade(cfg, '0260')
     engine.dispose()
+
+
+def test_india_today_is_accepted_before_utc_midnight_catches_up(client, monkeypatch):
+    """At 02:00 IST on 14 Dec the server's UTC date is still 13 Dec; India's today is not a future date."""
+    from datetime import datetime as real_datetime, timezone
+    import backend.controllers.pilot_controller as controller
+    import backend.services.credit as credit
+    utc_now = real_datetime(2026, 12, 13, 20, 30, tzinfo=timezone.utc)  # 02:00 IST on 14 Dec
+
+    class ServerDate(date):
+        @classmethod
+        def today(cls):
+            return utc_now.date()
+
+    class ServerClock(real_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return utc_now.astimezone(tz) if tz else utc_now.replace(tzinfo=None)
+
+    for module in (credit, controller):
+        monkeypatch.setattr(module, 'date', ServerDate, raising=False)
+        monkeypatch.setattr(module, 'datetime', ServerClock)
+    a = auth(client, 'credit-ist@example.com')
+    r = client.post('/credit/manual', headers=a, json=dict(score=720, as_of='2026-12-14'))
+    assert r.status_code == 201, r.text
+    assert r.json()['status'] == 'current'
+    assert client.post('/credit/manual', headers=a, json=dict(score=720, as_of='2026-12-15')).status_code == 422

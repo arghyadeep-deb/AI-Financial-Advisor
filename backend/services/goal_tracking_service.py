@@ -14,6 +14,8 @@ from engines import goal_tracking as rules
 
 FEATURE = 'goal_tracking'
 DISABLED_NOTICE = 'Goal tracking is not available in this build.'
+LEDGER_NEXT_STEP = ("Your figures now come from an imported bank month, and Advisor does not work out a monthly "
+                    "amount from a past month's bank entries, so it cannot check this goal yet.")
 
 
 def active():
@@ -47,6 +49,10 @@ def compute(db, owner, as_of=None):
     from engines.advice import contribution_eligibility
     goals = _goals(db, owner)
     snapshot = current_snapshot(db, owner)
+    next_step = rules.PROFILE_NEXT_STEP
+    if snapshot is not None and snapshot.coverage.startswith('observed_ledger'):
+        # The profile may be complete; the figures come from an imported bank month instead.
+        next_step = LEDGER_NEXT_STEP
     if snapshot is None:
         room, reason, gap, reserve, shortfall = None, 'complete your profile first', None, None, 0
     else:
@@ -55,7 +61,8 @@ def compute(db, owner, as_of=None):
         room, reason = eligibility.available_paise, eligibility.reason
         gap, reserve, shortfall = snapshot.emergency_gap_paise, snapshot.reserve_funding_paise, snapshot.shortfall_paise
     return rules.track(goals, as_of or today(), room, emergency_gap_paise=gap,
-                       reserve_funding_paise=reserve, shortfall_paise=shortfall or 0, room_reason=reason)
+                       reserve_funding_paise=reserve, shortfall_paise=shortfall or 0, room_reason=reason,
+                       room_next_step=next_step)
 
 
 def view(db, owner, as_of=None):

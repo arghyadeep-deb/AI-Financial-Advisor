@@ -7,7 +7,7 @@ import "./money/money.css";
 import "./money/credit.css";
 import { CARD_FIXTURE, CardResults, fixtureEnabled } from "./money/CardProduct";
 import { EvidenceFields, EvidenceSummary, blankEvidence, evidenceBody, scoreRange, type Evidence } from "./money/CreditEvidence";
-import { CREDIT_BANDS, CREDIT_STALE_DAYS, HEALTH_POINT_BANDS, bandLine, freshnessLine, healthLine, mismatchLine, sourceLine, statusWord, type ShownScore } from "./money/creditShown";
+import { CREDIT_BANDS, CREDIT_STALE_DAYS, HEALTH_POINT_BANDS, bandLine, freshnessLine, healthLine, mismatchLine, profileCreditSpend, sourceLine, statusWord, type ShownScore } from "./money/creditShown";
 
 type Manual = { latest: any; history: any[]; shown?: ShownScore; provider: { status: string } };
 
@@ -29,7 +29,7 @@ async function syncProfileScore(p: any, score: number | null): Promise<"saved" |
   const r = await api("/profile", { method: "POST", body: {
     age: p.age, employment_type: p.employment_type, risk_tolerance: p.risk_tolerance, investment_horizon: p.investment_horizon,
     monthly_income: str(inc), monthly_expenses: str(exp), existing_savings: str(sav), existing_investments: str(inv), existing_debts: str(debt),
-    monthly_debt_payment: pay === null ? null : str(pay), monthly_credit_spend: ((p.monthly_credit_spend ?? 0) as number).toFixed(2),
+    monthly_debt_payment: pay === null ? null : str(pay), monthly_credit_spend: profileCreditSpend(p),
     credit_score: score, financial_goals: p.financial_goals || [], top_spend_categories: p.top_spend_categories || [], expected_revision: p.revision,
   } });
   if (!r.ok) return "skipped";

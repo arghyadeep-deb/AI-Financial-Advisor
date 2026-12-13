@@ -68,3 +68,56 @@ def test_source_note_is_plain():
     assert "October 2026" in source_note(observed) and "rough" in source_note(observed)
     assert month_label("2026-01") == "January 2026"
     assert missing_label("forward_flow") == "expected income and bills for the coming months"
+
+
+# ── local e2e run, 14 Dec 2026 (synthetic accounts) ─────────────────────────
+def test_emergency_months_follow_the_real_monthly_top_up():
+    # ₹35,000 in, ₹28,000 out, ₹6,000 EMI, nothing saved: gap ₹1,68,000, only ₹1,000 a month is left
+    # for the top-up, so the gap takes 168 months, not "about 12".
+    s = snap(income_paise=35_000 * R, expenses_paise=28_000 * R, savings_paise=0, investments_paise=0,
+             debt_balance_paise=300_000 * R, monthly_debt_payment_paise=6_000 * R)
+    assert (s.emergency_gap_paise, s.reserve_funding_paise) == (168_000 * R, 1_000 * R)
+    facts, _ = topic_facts(s, "How much emergency fund do I need?")
+    assert "Rs 1,000 a month closes it in about 168 months" in facts
+    assert "12 months" not in facts
+
+
+def test_safe_to_invest_prose_never_rounds_up_or_shows_paise():
+    from backend.services.output_guard import deterministic_summary
+    # ₹60,000 in, ₹35,000 out, ₹2,00,000 saved: gap ₹10,000, top-up ₹833.34, 90% of ₹24,166.66 = ₹21,749.99.
+    s = snap(income_paise=60_000 * R, expenses_paise=35_000 * R, savings_paise=200_000 * R,
+             investments_paise=0, debt_balance_paise=0, monthly_debt_payment_paise=0)
+    assert s.available_contribution_paise == 2_174_999
+    reply = deterministic_reply("Fictional", s, "what can I invest?", reason="consent_off")
+    summary = deterministic_summary(s, {}, {"overall_score": 70, "grade": "B"})
+    for text in (reply, summary["executive_summary"]):
+        assert "Rs 21,749 a month" in text and "21,749.99" not in text and "21,750" not in text
+    emergency = summary["top_priorities"][0]
+    assert emergency["timeline"] == "about 12 months"  # ₹10,000 / ₹833.34 a month
+
+
+def test_summary_emergency_timeline_uses_the_capped_top_up():
+    from backend.services.output_guard import deterministic_summary
+    s = snap(income_paise=35_000 * R, expenses_paise=28_000 * R, savings_paise=0, investments_paise=0,
+             debt_balance_paise=300_000 * R, monthly_debt_payment_paise=6_000 * R)
+    priority = deterministic_summary(s, {}, {"overall_score": 30, "grade": "D"})["top_priorities"][0]
+    assert "emergency fund" in priority["action"] and priority["timeline"] == "about 168 months"
+
+
+def test_summary_asks_for_the_emi_only_when_the_emi_is_missing():
+    """Local e2e run, 14 Dec 2026: with figures from a verified imported month (EMI recorded as 0), the summary
+    still listed "Add your monthly debt payment so affordability can be calculated"."""
+    from backend.services.output_guard import deterministic_summary
+    ask = "Add your monthly debt payment so affordability can be calculated"
+    profile = snap(income_paise=60_000 * R, expenses_paise=35_000 * R, savings_paise=200_000 * R,
+                   investments_paise=0, debt_balance_paise=0, monthly_debt_payment_paise=0)
+    ledger = replace(profile, coverage="observed_ledger;household_inventory_unconfirmed;historical_month",
+                     available_contribution_paise=None, flow_capacity_paise=None, contribution_status="unavailable",
+                     contribution_reason="Income and spending come from your imported bank entries.",
+                     missing_inputs=["forward_flow", "eligible_liquid_cash", "household_inventory"])
+    actions = [p["action"] for p in deterministic_summary(ledger, {}, {"overall_score": 88, "grade": "A"})["top_priorities"]]
+    assert ask not in actions
+    no_emi = snap(monthly_debt_payment_paise=None)
+    assert no_emi.contribution_status == "unavailable" and "monthly_debt_payment" in no_emi.missing_inputs
+    actions = [p["action"] for p in deterministic_summary(no_emi, {}, {"overall_score": 50, "grade": "C"})["top_priorities"]]
+    assert ask in actions

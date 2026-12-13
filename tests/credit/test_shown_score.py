@@ -264,3 +264,20 @@ def test_chat_line_for_a_score_only_on_the_credit_page_matches_the_page():
     assert chat_credit_line(s) == ('781 (Good band, 750 to 900 on the usual 300 to 900 range; typed by the user, '
                                    'not checked with a credit bureau; score date 2026-12-01; NOT on their profile, '
                                    'so the health score leaves the credit part out)')
+
+
+def test_rules_only_score_breakdown_names_the_credit_page_score(client):
+    """Local e2e run, 14 Dec 2026: the rules-only reply said "Credit score: not scored yet (unknown)" while the
+    Credit page showed a dated 620 (Low band) that was not on the profile."""
+    a = auth(client, 'agree-rules@example.com')
+    assert client.post('/profile', headers=a, json=PROFILE).status_code == 200
+    day = (date.today() - timedelta(days=2)).isoformat()
+    assert client.post('/credit/manual', headers=a, json={'score': 620, 'as_of': day}).status_code == 201
+    shown = client.get('/credit/manual', headers=a).json()['shown']
+    assert (shown['score'], shown['band']['label'], shown['counts_for_health']) == (620, 'Low', False)
+    assert client.post('/analysis', headers=a, json={'analysis_type': 'health'}).status_code == 200
+    r = client.post('/chat', headers=a, json={'message': 'Why is my health score what it is?'})
+    assert r.status_code == 200, r.text
+    reply = str(r.json())
+    assert 'not scored yet (unknown)' not in reply
+    assert 'Credit score: not scored, because your Credit page score (620, Low band) is not on your profile' in reply

@@ -1,7 +1,7 @@
 """Free-pilot endpoints: mapped CSV import, text-PDF import (pilot preview), manual dated credit entry, billing flag."""
 import base64
 import binascii
-from datetime import date, datetime
+from datetime import datetime
 from typing import Literal
 from uuid import uuid4
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -16,7 +16,7 @@ from backend.finance.importers.registry import pdf_active, pdf_message
 from engines.credit_bands import STALE_AFTER_DAYS
 from backend.models.models import ManualCreditEntry, StatementAccount, User
 from backend.services import statement_service as service
-from backend.services.credit import CreditEntry, credit_view, describe as _describe, details as credit_details
+from backend.services.credit import CreditEntry, credit_view, india_today, describe as _describe, details as credit_details
 
 router = APIRouter(tags=['Free pilot'])
 CREDIT_STALE_DAYS = STALE_AFTER_DAYS      # one rule, in engines/credit_bands.py
@@ -147,7 +147,7 @@ def pdf_upload(account_id: str, payload: PdfUpload, background: BackgroundTasks,
 
 @router.post('/credit/manual', status_code=201)
 def credit_add(payload: CreditEntry, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    if payload.as_of > date.today():
+    if payload.as_of > india_today():
         raise HTTPException(422, 'The as-of date cannot be in the future.')
     row = ManualCreditEntry(id=str(uuid4()), user_id=user.id, score=payload.score, bureau_label=payload.bureau_label,
                             as_of=datetime.combine(payload.as_of, datetime.min.time()), source='user_reported',

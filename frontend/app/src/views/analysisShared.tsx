@@ -141,7 +141,8 @@ const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFin
 /** Display rupees from canonical integer paise. A stored result never fills an unknown snapshot. */
 export function safeAmount(snap: any, _inv?: any): number | null {
   const amount = snap?.available_contribution_paise;
-  return Number.isSafeInteger(amount) && amount >= 0 ? amount / 100 : null;
+  // Whole rupees, cut down (never rounded up past what is safe): the same figure Goals and the chat show.
+  return Number.isSafeInteger(amount) && amount >= 0 ? (amount - (amount % 100)) / 100 : null;
 }
 
 export function ledgerRows(snap: any): LedgerRow[] {
@@ -154,10 +155,11 @@ export function ledgerRows(snap: any): LedgerRow[] {
   const flow = snap.flow_capacity_paise;
   if (isNum(flow)) {
     rows.push({ op: "=", label: "Left after debt payments and top-up", value: formatPaise(flow), kind: "sub" });
-    const avail = snap.available_contribution_paise;
+    // The safe amount is shown in whole rupees cut down (see safeAmount), so the buffer row keeps the paise and the rows add up.
+    const avail = isNum(snap.available_contribution_paise) ? snap.available_contribution_paise - (snap.available_contribution_paise % 100) : null;
     if (isNum(avail) && flow > 0 && flow - avail > 0) rows.push({ op: "−", label: "Kept back as buffer", value: formatPaise(flow - avail) });
   }
-  if (isNum(snap.available_contribution_paise)) rows.push({ op: "=", label: "Safe to invest", value: formatPaise(snap.available_contribution_paise), kind: "total" });
+  if (isNum(snap.available_contribution_paise)) rows.push({ op: "=", label: "Safe to invest", value: formatPaise(snap.available_contribution_paise - (snap.available_contribution_paise % 100)), kind: "total" });
   return rows;
 }
 

@@ -14,7 +14,7 @@ const source = readFileSync(path.join(root, 'frontend/app/src/views/money/credit
 const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
 const mod = { exports: {} };
 new Function('module', 'exports', js)(mod, mod.exports);
-const { sourceLine, healthLine, mismatchLine, statusWord, HEALTH_POINT_BANDS, CREDIT_BANDS, bandFor, bandLine, freshnessLine, healthRowText } = mod.exports;
+const { sourceLine, healthLine, mismatchLine, statusWord, HEALTH_POINT_BANDS, CREDIT_BANDS, bandFor, bandLine, freshnessLine, healthRowText, profileCreditSpend } = mod.exports;
 const page = readFileSync(path.join(root, 'frontend/app/src/views/Credit.tsx'), 'utf8');
 const fmt = (iso) => 'D(' + iso + ')';
 const base = { score: null, source: null, as_of: null, entered_on: null, bureau_label: null, status: 'unknown', counts_for_health: false,
@@ -207,4 +207,16 @@ test('Health and Dashboard credit row: same band, 750 line, never "target 800"',
   const html = renderToStaticMarkup(h(shared.ScoreCard, { hl: { overall_score: 60, grade: 'B', components: { credit_score: { score: 6, max: 10, value: '742', benchmark: '800+ for full points (750+ is good)' } } } }));
   assert.doesNotMatch(html, /target is 800/i);
   assert.match(html, /Credit score is 742, Fair band today\. The target is 750\+, the Good band\./);
+});
+
+test('saving a score onto the profile keeps an unknown card spend unknown (local e2e run, 14 Dec 2026)', () => {
+  assert.equal(profileCreditSpend({ monthly_credit_spend: null, monthly_credit_spend_paise: null }), null);
+  assert.equal(profileCreditSpend({}), null);
+  assert.equal(profileCreditSpend(null), null);
+  assert.equal(profileCreditSpend({ monthly_credit_spend_paise: 0 }), '0.00');
+  assert.equal(profileCreditSpend({ monthly_credit_spend_paise: 1250050, monthly_credit_spend: 12500.5 }), '12500.50');
+  assert.equal(profileCreditSpend({ monthly_credit_spend: 15000 }), '15000.00');
+  // The page's profile save uses it, not "unknown becomes 0".
+  assert.match(page, /monthly_credit_spend: profileCreditSpend\(p\)/);
+  assert.doesNotMatch(page, /p\.monthly_credit_spend \?\? 0/);
 });

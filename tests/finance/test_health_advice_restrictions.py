@@ -66,3 +66,28 @@ def test_guard_scrubs_nested_improvement_areas_from_health_payload():
         assert forbidden not in blob
     # Zero capacity: the investing line is replaced by the standard reason, never by a product instruction.
     assert "invest" in blob.lower()
+
+
+def test_emergency_monthly_step_never_exceeds_what_is_left_after_emis():
+    """Local e2e run, 14 Dec 2026: Health said "save Rs 14,000/month" when only Rs 1,000 was left."""
+    import agents.health_agent as ha
+    from engines.financial_health_engine import FinancialHealthEngine
+    engine = FinancialHealthEngine()
+    tight = {"monthly_income": 35000, "monthly_expenses": 28000, "existing_savings": 0, "existing_investments": 0,
+             "existing_debts": 300000, "monthly_debt_payment": 6000, "age": 24, "credit_score": None}
+    nothing_left = {**tight, "monthly_income": 30000, "monthly_expenses": 30000, "existing_debts": 0,
+                    "monthly_debt_payment": 0}
+    for profile_in, monthly in ((tight, "Rs 1,000/month"), (nothing_left, None)):
+        result = engine.calculate(profile_in)
+        suggestions = engine.get_improvement_suggestions(profile_in)
+        out = ha._fallback_response(profile_in, result, suggestions, result["budget_suggestion"])
+        emergency = [a for a in out["priority_actions"] if a.startswith("Build emergency fund")]
+        steps = [s for item in suggestions if item["area"] == "Emergency Fund" for s in item["action_steps"]]
+        blob = " ".join(emergency + steps)
+        assert emergency and steps
+        assert "Rs 14,000" not in blob and "Rs 15,000" not in blob
+        assert "easy-access savings account" in blob
+        if monthly:
+            assert monthly in emergency[0] and f"Save {monthly}" in steps[0]
+        else:
+            assert "/month" not in emergency[0] and "/month" not in steps[0]

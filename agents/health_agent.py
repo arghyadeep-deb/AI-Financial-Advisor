@@ -377,9 +377,15 @@ def _fallback_response(
             "before starting any new investment"
         )
     if metrics["emergency_gap"] > 0 and shortfall <= 0:
+        # Never more than is left after expenses and EMIs (the same cap the warnings use).
+        room = max(0, monthly_income - profile.get("monthly_expenses", 0) - (profile.get("monthly_debt_payment") or 0))
+        monthly = min(-(-metrics["emergency_gap"] // 12), room)
         priority_actions.append(
-            f"Build emergency fund — save {rs(round(metrics['emergency_gap']/12))}/month "
+            f"Build emergency fund — save {rs(monthly)}/month "
             f"in an easy-access savings account until {rs(metrics['emergency_gap'])} gap is filled"
+            if monthly > 0 else
+            "Build emergency fund — once money is left after expenses and EMIs, keep it "
+            f"in an easy-access savings account until the {rs(metrics['emergency_gap'])} gap is filled"
         )
     if metrics["savings_rate"] < 20 and shortfall <= 0:
         gap = max(0, round(monthly_income * 0.20) - round(monthly_income - profile.get("monthly_expenses", 0)))
