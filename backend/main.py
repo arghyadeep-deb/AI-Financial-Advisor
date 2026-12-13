@@ -41,6 +41,8 @@ from backend.controllers.research_controller import router as research_router
 from backend.controllers.statement_controller import router as statement_router
 from backend.controllers.support_controller import router as support_router
 from backend.controllers.tax_controller import router as tax_router
+from backend.controllers.tax_suggestions_controller import router as tax_suggestions_router
+from backend.controllers.analysis_controller import export_router as analysis_export_router
 from backend.controllers.thread_controller import router as thread_router
 from backend.controllers.transaction_controller import router as transaction_router
 from backend.core import errors
@@ -134,6 +136,7 @@ for _router in (
     auth_router, mfa_router, profile_router, analysis_router, chat_router, thread_router,
     platform_router, statement_router, planning_router, education_router, research_router,
     portfolio_router, tax_router, household_router, transaction_router, pilot_router, support_router,
+    tax_suggestions_router, analysis_export_router,
 ):
     app.include_router(_router)
 

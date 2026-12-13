@@ -16,3 +16,8 @@
 .rp-report-context .ui-ledger-value { white-space:normal; overflow-wrap:anywhere; }
 @media(max-width:700px) { .rp-report-context .ui-ledger-value { text-align:left!important; } }
 
+
+/* Tax tab (pilot preview): educational FY 2026-27 regime estimate */
+.rp-tax-form { display: grid; gap: var(--space-4, 16px); }
+.rp-tax-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: var(--space-4, 16px); }
+.rp-tax-ideas li { display: grid; gap: 2px; }

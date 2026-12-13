@@ -1,15 +1,28 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { contributionState } from "../lib";
-import { Card, EmptyState, Ledger, LinkButton, PageHeader } from "../ui";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { api, contributionState } from "../lib";
+import { fetchBlob } from "../legacy/api.js";
+import { Button, Card, EmptyState, Ledger, LinkButton, PageHeader, toast } from "../ui";
+import { TaxTab } from "./reports/TaxTab";
 import { formatDate, formatINR } from "../format";
 import {
   Disclaimer, SourceConflicts, HealthResults, InvestmentResults, LoadingBody, NothingToInvest, ProfileMissing, ProjectionBlock, ProjectionUnavailable, RunBanners, TextList, partlyLine, safeAmount, textOf, tidy, useSaved,
 } from "./analysisShared";
 import "./reports.css";
 
-const TABS = ["Summary", "Health", "Investment", "Optimizer", "Projection"] as const;
-type Tab = (typeof TABS)[number];
-const TAB_LABEL: Record<Tab, string> = { Summary: "Summary", Health: "Financial health", Investment: "Investment plan", Optimizer: "Ways to improve", Projection: "Growth outlook" };
+const BASE_TABS = ["Summary", "Health", "Investment", "Optimizer", "Projection"] as const;
+type Tab = (typeof BASE_TABS)[number] | "Tax";
+const TAB_LABEL: Record<Tab, string> = { Summary: "Summary", Health: "Financial health", Investment: "Investment plan", Optimizer: "Ways to improve", Projection: "Growth outlook", Tax: "Tax (preview)" };
+
+/** Pilot preview features: the server says "disabled" (or 404s) unless PILOT_PREVIEW_FEATURES is on. */
+function useCapability(path: string): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void api(path).then((r) => { if (live) setOn(r.ok && !!r.data && r.data.state !== "disabled"); });
+    return () => { live = false; };
+  }, [path]);
+  return on;
+}
 
 const none = (what: string) => <EmptyState title={`No ${what} yet`} framed><p>This part was not part of your last saved analysis. Run a full analysis from the dashboard to fill it in.</p></EmptyState>;
 
@@ -17,6 +30,9 @@ export function Reports() {
   const { data } = useSaved();
   const [tab, setTab] = useState<Tab>("Summary");
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const taxOn = useCapability("/capabilities/tax-suggestions");
+  const exportOn = useCapability("/capabilities/analysis-export");
+  const TABS: readonly Tab[] = taxOn ? [...BASE_TABS, "Tax"] : BASE_TABS;
 
   const sub = "Your latest saved results, grouped by topic.";
   if (!data) return <><PageHeader title="Reports" /><LoadingBody /></>;
@@ -55,7 +71,8 @@ export function Reports() {
   if (tab === "Summary") panel = <SummaryTab s={res.summary} snap={snap} nothing={nothing} />;
   else if (tab === "Health") panel = res.health ? <div className="an-stack"><HealthResults hl={res.health} dateText={ranOn || undefined} suppressAdvice={nothing} /></div> : none("health result");
   else if (tab === "Investment") panel = res.investment ? <div className="an-stack"><InvestmentResults inv={res.investment} snap={snap} sim={res.simulation} start={Number(profile.existing_investments) || 0} /></div> : none("investment result");
-  else if (tab === "Optimizer") panel = nothing ? <NothingToInvest snap={snap} /> : <OptimizerTab o={res.optimizer} />;
+  else if (tab === "Optimizer") panel = nothing ? <NothingToInvest snap={snap} /> : <OptimizerTab o={res.optimizer} taxOn={taxOn} openTax={() => setTab("Tax")} />;
+  else if (tab === "Tax") panel = <TaxTab />;
   else panel = <ProjectionTab sim={res.simulation} snap={snap} nothing={nothing} start={Number(profile.existing_investments) || 0} />;
 
   return (
@@ -64,7 +81,7 @@ export function Reports() {
       <div className="an-stack">
         <RunBanners resp={last} />
         <SourceConflicts snap={snap} />
-        <ReportDetails last={last} profile={profile} snap={snap} />
+        <ReportDetails last={last} profile={profile} snap={snap} exportOn={exportOn} />
         <div className="rp-tabs" role="tablist" aria-label="Report sections">
           {TABS.map((t, i) => (
             <button key={t} ref={(el) => { refs.current[t] = el; }} type="button" role="tab" id={"tab-" + t} aria-selected={tab === t} aria-controls="report-panel"
@@ -85,7 +102,7 @@ const MISSING_LABEL: Record<string, string> = {
 const STATUS_TEXT: Record<string, string> = { complete: "Complete", degraded: "Partly rules-only", partial: "Partial", failed: "Failed" };
 
 /** Report row, sources and assumptions, and export state. Only the latest saved analysis exists in this build. */
-function ReportDetails({ last, profile, snap }: { last: any; profile: any; snap: any }) {
+function ReportDetails({ last, profile, snap, exportOn }: { last: any; profile: any; snap: any; exportOn: boolean }) {
   const ran = last.completed_at ? formatDate(last.completed_at) : "unknown date";
   const captured = snap.created_at ? formatDate(snap.created_at) : "not recorded";
   const missing = (snap.missing_inputs || []).map((k: string) => MISSING_LABEL[k] || k.replace(/_/g, " "));
@@ -98,7 +115,7 @@ function ReportDetails({ last, profile, snap }: { last: any; profile: any; snap:
     { label: "Calculation rules", value: snap.rule_version || "not recorded" },
   ];
   return (
-    <Card title="About this report"><details className="rp-report-context"><summary>Sources, input versions and limits</summary>
+    <Card title="About this report" action={exportOn ? <ExportPdf /> : undefined}><details className="rp-report-context"><summary>Sources, input versions and limits</summary>
       <Ledger className="an-ledger-plain" caption="Report details" rows={rows} />
       {Object.entries(last.section_status?._meta || {}).length ? <details className="rp-section-sources"><summary>Dates and input versions by section</summary><ul className="an-list">{Object.entries(last.section_status._meta).map(([name, value]) => { const m = value as any; return <li key={name}>{name}: {m.completed_at ? formatDate(m.completed_at) : "date not recorded"} · profile revision {m.profile_revision ?? "unknown"}{m.stale ? " · out of date" : ""}</li>; })}</ul></details> : null}
       <div className="rp-sources">
@@ -110,7 +127,7 @@ function ReportDetails({ last, profile, snap }: { last: any; profile: any; snap:
           <li>{missing.length ? "Missing from the saved inputs: " + missing.join(", ") + "." : "No missing inputs were recorded in this snapshot."}</li>
         </ul>
       </div>
-      <p className="an-muted">This screen combines the latest saved result for each section; sections may come from different runs. A browsable run history is not available here. Export: not available for analysis reports yet.</p></details>
+      <p className="an-muted">This screen combines the latest saved result for each section; sections may come from different runs. A browsable run history is not available here. {exportOn ? "Download PDF saves these sections, with your saved tax estimate if you made one, as one file. It uses the saved results and does not run the analysis again." : "Export: not available for analysis reports yet."}</p></details>
     </Card>
   );
 }
@@ -138,13 +155,31 @@ function SummaryTab({ s, snap, nothing }: { s: any; snap: any; nothing: boolean 
   );
 }
 
-function OptimizerTab({ o }: { o: any }) {
+/** Pilot preview: the latest saved analysis as one PDF. */
+function ExportPdf() {
+  const [busy, setBusy] = useState(false);
+  async function download() {
+    setBusy(true);
+    const blob = await fetchBlob("/analysis/last/export.pdf");
+    setBusy(false);
+    if (!blob) { toast("The PDF could not be made. You can make a few each day, so try again later.", 6000); return; }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = "advisor-analysis.pdf";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+  return <Button size="sm" onClick={() => void download()} loading={busy} loadingLabel="Making PDF…">Download PDF</Button>;
+}
+
+function OptimizerTab({ o, taxOn, openTax }: { o: any; taxOn: boolean; openTax: () => void }) {
   if (!o) return none("optimizer result");
   const ops = (o.optimization_opportunities || []).map(textOf).filter(Boolean);
   return (
     <div className="an-stack">
       <Card title="Opportunities found">{ops.length ? <TextList items={ops} /> : <p className="an-muted">None found.</p>}</Card>
-      <Card title="Tax"><p className="an-muted">{o.tax_status === "unavailable" ? "Tax suggestions are not available yet. We don't guess a saving." : "See suggestions above."}</p></Card>
+      <Card title="Tax">{taxOn
+        ? <><p className="an-muted">Compare the old and new tax regimes for FY 2026-27 from your own figures. It is an educational estimate, not tax advice.</p><div><Button size="sm" onClick={openTax}>Open the Tax tab</Button></div></>
+        : <p className="an-muted">{o.tax_status === "unavailable" ? "Tax suggestions are not available yet. We don't guess a saving." : "See suggestions above."}</p>}</Card>
     </div>
   );
 }

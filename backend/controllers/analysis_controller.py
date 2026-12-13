@@ -57,3 +57,24 @@ def get_financial_state(current_user: User = Depends(get_current_user), db: Sess
     snapshot = current_snapshot(db, current_user.id)
     return FinancialStateResponse(**AnalysisService(db).get_state(current_user.id),
                                   snapshot=snapshot.to_dict() if snapshot else None)
+
+
+@router.get("/last/export.pdf")
+def export_last_analysis_pdf(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """PDF of the latest saved analysis (invite-only pilot preview only; 404 otherwise)."""
+    from fastapi import Response
+    from backend.services import analysis_export_service
+    content = analysis_export_service.export_pdf(db, current_user.id)
+    return Response(content, media_type="application/pdf", headers={
+        "Cache-Control": "no-store", "Content-Disposition": 'attachment; filename="advisor-analysis.pdf"',
+        "X-Content-Type-Options": "nosniff"})
+
+
+export_router = APIRouter(tags=["Analysis"])
+
+
+@export_router.get("/capabilities/analysis-export")
+def analysis_export_capability(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from fastapi.responses import JSONResponse
+    from backend.services import analysis_export_service
+    return JSONResponse(analysis_export_service.capability(db, current_user.id), headers={"Cache-Control": "no-store"})
