@@ -7,8 +7,9 @@ import "./money/money.css";
 import "./money/credit.css";
 import { CARD_FIXTURE, CardResults, fixtureEnabled } from "./money/CardProduct";
 import { EvidenceFields, EvidenceSummary, blankEvidence, evidenceBody, scoreRange, type Evidence } from "./money/CreditEvidence";
+import { CREDIT_BANDS, CREDIT_STALE_DAYS, HEALTH_POINT_BANDS, bandLine, freshnessLine, healthLine, mismatchLine, sourceLine, statusWord, type ShownScore } from "./money/creditShown";
 
-type Manual = { latest: any; history: any[]; provider: { status: string } };
+type Manual = { latest: any; history: any[]; shown?: ShownScore; provider: { status: string } };
 
 // Model text sometimes carries a Python list ("['a', 'b']"); show it as plain words.
 const plain = (t: unknown) => indianizeText(String(t).replace(/\[([^\[\]]*)\]/g, (_m, inner: string) => inner.replace(/['"]/g, "").replace(/\s*,\s*/g, ", ")));
@@ -41,13 +42,15 @@ function BulletList({ items }: { items: string[] }) {
   return <ul className="mn-bullets">{items.map((x, i) => <li key={i}>{plain(x)}</li>)}</ul>;
 }
 
-function Matches({ cr }: { cr: any }) {
+function Matches({ cr, nowScore = null }: { cr: any; nowScore?: number | null }) {
   const recs: any[] = cr.recommendations || [];
   const pitfalls = arr(cr.avoid_pitfalls);
+  // A saved result from before a score was on the profile must not say "unknown" beside the score the page now shows.
   return (
     <div className="mn-stack">
-      {cr.credit_score_status === "unknown"
-        ? <Banner kind="info">Your credit score is unknown, so eligibility is not assumed. Cards below may need a check with the issuer.</Banner> : null}
+      {cr.credit_score_status === "unknown" ? (nowScore !== null
+        ? <Banner kind="info">These saved matches were worked out when no credit score was on your profile, so eligibility was not assumed. Your profile now has {nowScore}; use Find cards to compare again.</Banner>
+        : <Banner kind="info">Your credit score is unknown, so eligibility is not assumed. Cards below may need a check with the issuer.</Banner>) : null}
       {!recs.length ? <Banner kind="info">No card matches were produced.</Banner> : (
         <>
           <CardResults cards={recs} />
@@ -105,7 +108,9 @@ export function Credit() {
       if (prof) {
         setSpend(typeof prof.monthly_credit_spend === "number" ? prof.monthly_credit_spend : null);
         setCats((prof.top_spend_categories || []).join(", "));
-        const s = prof.credit_score ?? (m && m.latest.status !== "unknown" ? m.latest.score : null);
+        // Same score the page shows above the form (the server picks it; see services/credit.py shown_score).
+        const s = m?.shown ? (m.shown.score !== null && (m.shown.band || m.shown.source === "profile") ? m.shown.score : null)
+          : prof.credit_score ?? (m && m.latest.status !== "unknown" ? m.latest.score : null);
         setCcScore(s ? String(s) : ""); setCcUnk(!s);
       }
       setReady(true);
@@ -133,7 +138,8 @@ export function Credit() {
     const r = await api("/credit/manual", { method: "POST", body });
     if (!mounted.current) return;
     if (!r.ok) { setSaving(false); setMsMsg({ kind: "bad", text: r.error || "The entry could not be saved." }); return; }
-    const sync = await syncProfileScore(p, unk ? null : n);
+    const usual = lo === 300 && hi === 900;   // the profile and the health score take 300 to 900 scores only
+    const sync = !unk && !usual ? "other_scale" : await syncProfileScore(p, unk ? null : n);
     await loadManual();
     if (sync === "saved") { const fresh = await loadProfile(true); if (mounted.current) setP(fresh); }
     if (!mounted.current) return;
@@ -144,6 +150,7 @@ export function Credit() {
     setMsMsg(sync === "saved"
       ? { kind: "ok", text: "Saved, and your profile now carries this score. Run your analysis again to see it on Health." }
       : sync === "unchanged" ? { kind: "ok", text: "Saved." }
+      : sync === "other_scale" ? { kind: "warn", text: "Saved here. It is on another scale, so your profile and Advisor's health score keep their 300 to 900 score." }
       : { kind: "warn", text: "Saved here. Your profile is not complete, so analysis still treats the score as unknown until you finish it." });
   }
 
@@ -166,7 +173,7 @@ export function Credit() {
   }
 
   if (!ready) {
-    return (<><PageHeader title="Credit" subtitle="Record your credit score with its date, and see card matches when your numbers support it." /><div aria-busy="true"><SkeletonRows rows={4} /></div></>);
+    return (<><PageHeader title="Credit" subtitle="Record your credit score with its date, and compare cards when your numbers support it." /><div aria-busy="true"><SkeletonRows rows={4} /></div></>);
   }
 
   const latest = manual?.latest;
@@ -177,7 +184,8 @@ export function Credit() {
   const snap = result ? result.snapshot : last?.snapshot;
   const capacity = contributionState(snap);
   const degraded = info && (info.status === "degraded" || info.status === "partial") && (result || saved);
-  const profileScoreNoEntry = p?.credit_score && (!latest || latest.status === "unknown" || latest.score !== p.credit_score);
+  const shownScore = manual?.shown ?? null;
+  const scoreDot = (st: ShownScore["status"]) => (st === "stale" ? "warn" : st === "current" ? "ok" : "neutral");
 
   let cards: ReactNode;
   if (!p) cards = null;
@@ -192,7 +200,7 @@ export function Credit() {
       <div className="mn-stack">
         {result?.is_scenario ? <Banner kind="info" lead="What-if result.">Calculated from the values you typed. Your saved profile and saved results are unchanged.</Banner> : null}
         {!result && last?.stale ? <Banner kind="warn" lead="Out of date.">Your profile changed after this analysis. Run it again to refresh.</Banner> : null}
-        <Matches cr={shown} />
+        <Matches cr={shown} nowScore={!result && shownScore?.counts_for_health ? shownScore.score : null} />
       </div>
     );
   } else if (result) cards = <Banner kind="warn">No result returned.</Banner>;
@@ -200,7 +208,7 @@ export function Credit() {
 
   return (
     <>
-      <PageHeader title="Credit" subtitle="Track your credit score, and compare cards when your numbers support it."
+      <PageHeader title="Credit" subtitle="Record your credit score with its date, and compare cards when your numbers support it."
         status={degraded ? <StatusLine title="Partly automatic.">Fixed rules only. The numbers shown are the checked ones.</StatusLine> : undefined} />
       <div className="cr-tabs" role="tablist" aria-label="Credit sections">
         {(["score", "cards"] as const).map((t, i) => (
@@ -215,33 +223,36 @@ export function Credit() {
         <div role="tabpanel" id={"cr-panel-" + tab} aria-labelledby={"cr-tab-" + tab}>
         {tab === "score" ? (
         <Section id="c-score" title="Your credit score" hint="Enter the score you were shown, and when. It is kept as you report it and is never checked or updated for you.">
-          {manualErr ? <Banner kind="bad">{manualErr}</Banner> : latest ? (
-            latest.status === "unknown" ? (
-              p?.credit_score ? (
-                <div className="mn-stack-sm">
-                  <p className="cr-score">From your profile: <strong>{p.credit_score}</strong> <span className="mn-note-2">(self-reported, not checked with a bureau)</span></p>
-                  <p><StatusDot status="neutral">No date yet</StatusDot></p>
-                  <p className="mn-note">Add a dated entry below so Advisor can tell you when this score is out of date.</p>
-                </div>
-              ) : (
+          {manualErr ? <Banner kind="bad">{manualErr}</Banner> : shownScore ? (
+            shownScore.score === null ? (
               <div className="mn-stack-sm">
-                <p className="mn-strong">No credit score on record. We never guess one.</p>
+                <p className="mn-strong">No score entered yet</p>
+                <p>No credit score on record. We never guess one. Type in the score you were shown, with its date, to see its band here.</p>
                 <StatusDot status="neutral" />
+                <div className="mn-actions"><Button variant="primary" onClick={() => document.getElementById("ms_score")?.focus()}>Add your score</Button></div>
+                {latest && latest.status === "unknown" && latest.as_of ? <p className="mn-note-2">Your latest entry, dated {formatDate(latest.as_of)}, says you don't know your score.</p> : null}
+                <p className="mn-note">{healthLine(shownScore)}</p>
               </div>
-              )
             ) : (
               <div className="mn-stack-sm">
-                <p className="cr-score">Your entry: <strong>{latest.score}</strong> <span className="mn-note-2">(self-reported, not checked with a bureau)</span></p>
-                <p className="mn-note-2">as of {formatDate(latest.as_of)}{latest.bureau_label ? ", from " + latest.bureau_label : ""}</p>
-                <p><StatusDot status={latest.status === "stale" ? "warn" : "ok"}>{latest.status === "stale" ? "Out of date" : "Current"}</StatusDot></p>
-                <p className="mn-note">{latest.note}</p>
-                <EvidenceSummary entry={latest} />
+                <p className="cr-score">{shownScore.source === "manual" ? "Your entry" : "From your profile"}: <strong>{shownScore.score}</strong> <span className="mn-note-2">(self-reported, not checked with a bureau)</span></p>
+                <p className="mn-note-2">{sourceLine(shownScore, formatDate)}</p>
+                <p><StatusDot status={scoreDot(shownScore.status)}>{statusWord(shownScore)}</StatusDot></p>
+                <p className="cr-band">{bandLine(shownScore)}</p>
+                {shownScore.source === "manual" && latest?.note ? <p className="mn-note">{String(latest.note).replace(/ Older than \d+ days; please update it\.$/, "")}</p> : null}
+                {shownScore.source === "profile" && !shownScore.mismatch ? <p className="mn-note">Add a dated entry below so Advisor can tell you when this score is out of date.</p> : null}
+                {shownScore.status !== "undated" ? <p className="mn-note">{freshnessLine(shownScore, formatDate)}</p> : null}
+                <p className="mn-note">{healthLine(shownScore)}{!shownScore.counts_for_health ? <> <a href="#/profile">Open profile</a></> : null}</p>
+                {latest && latest.status !== "unknown" ? <EvidenceSummary entry={latest} /> : null}
               </div>
             )
           ) : null}
-          {profileScoreNoEntry && latest && latest.status !== "unknown" ? <p className="mn-note-2">Your profile says {p.credit_score}, which differs from your latest dated entry ({latest.score}). Update whichever one is out of date.</p> : null}
-          {profileScoreNoEntry && !latest && !manualErr ? <p className="mn-note-2">Your profile has a score of {p.credit_score} with no date yet. Add a dated entry below to track how old it is.</p> : null}
-          <p className="mn-note">Automatic credit-bureau lookup: {manual?.provider.status === "disabled" ? "not available yet." : manual?.provider.status}</p>
+          {shownScore?.mismatch ? (
+            <Banner kind="warn" lead="Two different scores." action={<a href="#/profile">Open profile</a>}>{mismatchLine(shownScore, formatDate)} Add a new entry below, or change your profile.</Banner>
+          ) : null}
+          <p className="mn-note">{manual && manual.provider.status !== "disabled"
+            ? "Credit-bureau lookup: " + manual.provider.status
+            : "Advisor does not connect to any credit bureau. It never pulls, checks or updates your score; it shows only the number you type here or on your profile."}</p>
 
           <form className="mn-form" onSubmit={saveEntry} noValidate aria-label="Add a credit score entry">
             <div className="mn-grid">
@@ -272,6 +283,49 @@ export function Credit() {
               { key: "bureau_label", header: "Source", render: (r: any) => r.bureau_label || "Not stated" },
             ]} rows={history.slice(1, 11)} getKey={(r: any) => r.id} />
           ) : null}
+
+          <div className="mn-stack-sm cr-learn">
+            <h3 className="mn-form-title">What the number means</h3>
+            <ul className="mn-bullets">
+              <li>A credit score is a number a credit bureau works out from your loan and card repayment record. Lenders look at it when you apply.</li>
+              <li>Most Indian credit bureau scores run from 300 to 900. Higher is better.</li>
+              <li>750 or more is generally seen as good in India. Each lender still sets its own rules, so no score promises a loan or a card.</li>
+              <li>This is general education, not advice about your own credit.</li>
+            </ul>
+            <h3 className="mn-form-title">The bands Advisor uses</h3>
+            <ul className="mn-bullets cr-bands">
+              {CREDIT_BANDS.map((b) => <li key={b.key}><strong>{b.label}</strong>: {b.min} to {b.max}</li>)}
+            </ul>
+            <p className="mn-note">The Credit page, Health and the chat all use these same bands for the score you entered.</p>
+            <h3 className="mn-form-title">How often to update it</h3>
+            <ul className="mn-bullets">
+              <li>Advisor only uses the number you type. It does not check it with a bureau and never changes it for you.</li>
+              <li>Scores change as lenders report your repayments, usually month by month. Update it here every 3 months, or when you see a new report.</li>
+              <li>After {CREDIT_STALE_DAYS} days Advisor marks the score out of date.</li>
+            </ul>
+            <h3 className="mn-form-title">What usually helps</h3>
+            <ul className="mn-bullets">
+              <li>Paying EMIs and card bills on time, every month. This matters most.</li>
+              <li>How much of your card limits you use (card utilisation). Keeping balances under about 30% of the limit helps.</li>
+              <li>How long you have had credit. Older accounts in good standing help.</li>
+              <li>Your mix of credit, such as a card alongside a home or vehicle loan.</li>
+              <li>Recent enquiries. Many loan or card applications in a short time can pull it down.</li>
+            </ul>
+            <h3 className="mn-form-title">How it counts in Advisor's health score</h3>
+            <ul className="mn-bullets">
+              <li>The credit part is worth 10 of the 100 health-score points, and it uses the score on your profile.</li>
+              <li>{HEALTH_POINT_BANDS.map(([band, pts]) => `${band}: ${pts} points`).join(". ")}.</li>
+              <li>800+ is where Advisor gives full points. A score of 750 or more is still good.</li>
+              <li>These points are only how Advisor's own health score adds up. They are not a goal to chase.</li>
+              <li>With no score on your profile, this part is left out and the health score is worked out from the other parts.</li>
+            </ul>
+            <h3 className="mn-form-title">Getting your real score</h3>
+            <ul className="mn-bullets">
+              <li>Advisor does not pull your score automatically. You type it in.</li>
+              <li>Under RBI rules, each credit bureau in India gives you one free full credit report, with your score, once a year. Ask for it on the bureau's own website, and check the web address before you sign up.</li>
+              <li>Checking your own score does not lower it.</li>
+            </ul>
+          </div>
         </Section>
         ) : (
         <Section id="c-cards" title="Card comparison" hint="Estimates from your spending, separate from your score. Not an offer and not a bureau check. Nothing here changes your saved profile.">

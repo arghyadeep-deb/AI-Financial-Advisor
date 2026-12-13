@@ -33,6 +33,10 @@ from engines.advice import contribution_eligibility, incompatible_instruction, u
 from memory.conversation_memory import ConversationMemory
 from utils.llm_brain import ProviderUnavailable, StreamInterrupted, call_llm, stream_llm
 from backend.services.consent_service import allowed as consent_allowed
+from backend.services.credit import shown_score
+from engines.credit_bands import band_phrase, bands_text
+
+CREDIT_BANDS_LINE = bands_text()
 
 log = logging.getLogger("advisor.chat")
 
@@ -72,7 +76,8 @@ def snapshot_figures(snap):
                       'unit': 'INR', 'source': field_source,
                       'status': field_status if value is not None else 'unknown', 'as_of': snap.as_of})
     facts.append({'label': 'Credit score', 'value': str(snap.credit_score) if snap.credit_score is not None else 'unknown',
-                  'source': 'declared_profile', 'status': 'unverified' if snap.credit_score is not None else 'unknown'})
+                  'source': 'declared_profile', 'status': 'unverified' if snap.credit_score is not None else 'unknown',
+                  'band': band_phrase(snap.credit_score) or None})
     return facts
 
 
@@ -122,7 +127,8 @@ def score_explanation(health: Optional[dict]) -> str:
             if item:
                 parts.append(f"{name}: not scored yet ({item.get('value', 'unknown')})")
             continue
-        parts.append(f"{name}: {item.get('value')} ({item['score']}/{item['max']})")
+        band = f", {item['band']} band" if key == "credit_score" and item.get("band") else ""
+        parts.append(f"{name}: {item.get('value')}{band} ({item['score']}/{item['max']})")
         gaps.append((item["max"] - item["score"], name, item.get("benchmark")))
     text = f"Your health score is {health['overall_score']:g}/100 (grade {health.get('grade', '?')}). "
     if parts:
@@ -146,7 +152,9 @@ def score_breakdown_for_ai(health: Optional[dict]) -> str:
             continue
         points = (f"{item['score']}/{item['max']} points" if item.get("score") is not None
                   else "not scored yet, left out of the score")
-        lines.append(f"  - {name}: {item.get('value', 'unknown')}; {points}; aim: {item.get('benchmark', 'none given')}")
+        band = (f" ({item['band']} band, {item['band_range']})" if key == "credit_score" and item.get("band")
+                and item.get("band_range") else "")
+        lines.append(f"  - {name}: {item.get('value', 'unknown')}{band}; {points}; aim: {item.get('benchmark', 'none given')}")
     return (f"The score has {len(lines)} parts (do not call them pillars):\n" + "\n".join(lines)) if lines else ""
 
 
@@ -484,6 +492,15 @@ class ChatService:
         from backend.services.finance_snapshot_service import current_snapshot
         return current_snapshot(self.db, user_id)
 
+    def _credit_line(self, user_id: int, snap: FinanceSnapshot) -> str:
+        """The credit score, band and date exactly as the Credit page shows them (services/credit.py)."""
+        from backend.services.credit import chat_credit_line, credit_view
+        try:
+            return chat_credit_line(credit_view(self.db, user_id)['shown'])
+        except Exception:
+            log.info("credit view unavailable; using the profile score")
+            return chat_credit_line(shown_score(snap.credit_score, None))
+
     def _build_prompts(self, user_id: int, user_name: str, message: str, thread_id: int,
                        snap: Optional[FinanceSnapshot]) -> tuple:
         last = AnalysisService(self.db).get_last(user_id)
@@ -514,7 +531,7 @@ class ChatService:
                 f"Available to invest/month : "
                 f"{format_inr_whole(snap.available_contribution_paise) if snap.available_contribution_paise is not None else 'UNAVAILABLE'}"
                 f" ({snap.contribution_status}; {snap.contribution_reason})",
-                f"Credit score              : {snap.credit_score if snap.credit_score is not None else 'UNKNOWN - never guess'}",
+                f"Credit score              : {self._credit_line(user_id, snap)}",
             ])
         plan = [f"  - {s.get('instrument', '')}: {rs(s.get('monthly_amount', 0))}/month"
                 for s in (inv.get("monthly_sip_plan") or [])]
@@ -552,6 +569,7 @@ class ChatService:
 Use ONLY the verified facts below for any number about this user. Never invent or alter them.
 If AVAILABLE TO INVEST is UNAVAILABLE or zero, do not recommend any SIP or investment amount.
 If there is a shortfall, never describe a surplus. If the credit score is UNKNOWN, say it is unknown.
+Describe the credit score only with the band given in the facts ({CREDIT_BANDS_LINE}; usual Indian 300 to 900 range). It is the number the user typed; Advisor never checks it with a credit bureau. Never call 800+ ideal or a target, and never say a score guarantees a loan or card. If it is out of date, suggest adding a newer one on the Credit page.
 Do not name specific stocks or funds. Keep replies to 3-6 sentences and end with one concrete next step.
 When you explain the health score, cover every part listed in the score breakdown, with its points.
 Use only the aims given in the breakdown; never invent ranges or benchmarks.

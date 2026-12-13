@@ -16,7 +16,7 @@ class CreditBureauAdapter(Protocol):
 
 class DisabledAdapter:
     status = 'disabled'
-    reason = 'No provider is selected and live integrations are disabled. Enter a dated score manually.'
+    reason = 'Advisor does not connect to any credit bureau and never pulls your score. Enter your score and its date yourself.'
 
     def fetch_summary(self, consent_reference: str) -> dict:
         raise IntegrationDisabled(self.reason)

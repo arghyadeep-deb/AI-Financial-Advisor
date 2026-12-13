@@ -1,6 +1,7 @@
 from backend.core.money import rs
 from typing import Optional
 from rag.kb_loader import get_health_benchmarks, get_budget_rules
+from engines.credit_bands import GOOD_FROM, band_for
 
 
 class FinancialHealthEngine:
@@ -150,8 +151,11 @@ class FinancialHealthEngine:
                     "max":       10,
                     "value":     str(credit_score) if credit_score is not None else "unknown",
                     "benchmark": "800+ for full points (750+ is good)",
+                    # Same cut-off as the "Good" band the Credit page and the chat use (engines/credit_bands.py).
                     "status":    ("unknown" if credit_score is None
-                                  else "good" if credit_score >= 750 else "needs_work")
+                                  else "good" if credit_score >= GOOD_FROM else "needs_work"),
+                    "band":      (band_for(credit_score) or {}).get("label"),
+                    "band_range": (band_for(credit_score) or {}).get("range"),
                 }
             },
 
@@ -262,7 +266,8 @@ class FinancialHealthEngine:
         if rate >= 10:   return 8
         return 3
 
-    def _score_credit_score(self, score: int) -> int:
+    @staticmethod
+    def _score_credit_score(score: int) -> int:
         """
         Credit Score → Score (max 10)
         800+ = 10 | 750-799 = 8 | 700-749 = 6 | 650-699 = 4 | <650 = 2

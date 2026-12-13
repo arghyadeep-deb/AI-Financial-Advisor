@@ -10,13 +10,13 @@ from backend.core.background import read_statements_soon
 from backend.core.database import get_db
 from backend.core.dependencies import get_current_user
 from backend.finance.importers import mapped
-from backend.integrations.credit_bureau import get_adapter
+from engines.credit_bands import STALE_AFTER_DAYS
 from backend.models.models import ManualCreditEntry, StatementAccount, User
 from backend.services import statement_service as service
-from backend.services.credit import CreditEntry, describe as _describe, details as credit_details
+from backend.services.credit import CreditEntry, credit_view, describe as _describe, details as credit_details
 
 router = APIRouter(tags=['Free pilot'])
-CREDIT_STALE_DAYS = 90
+CREDIT_STALE_DAYS = STALE_AFTER_DAYS      # one rule, in engines/credit_bands.py
 
 
 class MappedPreview(BaseModel):
@@ -86,11 +86,7 @@ def credit_add(payload: CreditEntry, user: User = Depends(get_current_user), db:
 
 @router.get('/credit/manual')
 def credit_latest(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    rows = db.query(ManualCreditEntry).filter_by(user_id=user.id).order_by(
-        ManualCreditEntry.as_of.desc(), ManualCreditEntry.created_at.desc()).limit(50).all()
-    adapter = get_adapter()
-    return {'latest': _describe(rows[0] if rows else None), 'history': [_describe(r) for r in rows],
-            'provider': {'status': adapter.status, 'reason': adapter.reason}}
+    return credit_view(db, user.id)     # the same view the chat reads (services/credit.py)
 
 
 @router.get('/billing/entitlement')
