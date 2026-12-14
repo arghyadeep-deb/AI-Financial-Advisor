@@ -238,3 +238,39 @@ test('test_null_sip_total_is_unknown', () => {
 test('test_split_apportions_whole_paise', () => {
   assert.deepEqual(shared.splitItems({ equity: 70, debt: 20, gold: 10 }, 1.01).map(x => x.value), [0.71, 0.20, 0.10]);
 });
+
+// Dec 14: Portfolio said "Tax saving: Not available" while Summary showed the Tax tab's ₹80,600.
+// With a saved Tax (preview) estimate, the Investment card shows the same figure, worded as on Summary.
+const tax = load(path.join(src, 'views/taxSaving.ts'));
+const available = { contribution_status: 'available', available_contribution_paise: 209900, shortfall_paise: 0 };
+const taxInv = { contribution: { available_monthly_paise: 209900 }, monthly_sip_plan: [], portfolio_allocation: {},
+  tax_saving_plan: { status: 'unavailable', reason: 'Tax-saving estimates need your tax profile; income-band guesses were removed.', total_tax_saved_annually: null } };
+const est = { status: 'estimate', lower_regime: 'new', difference_old_minus_new_paise: 8060000 };
+
+test('test_investment_tax_card_matches_summary_when_tax_estimate_saved', () => {
+  const html = render(shared.InvestmentResults, { inv: taxInv, snap: available, taxEstimate: est });
+  const summary = tax.taxSavingText(null, est, true);
+  assert.equal(summary, '₹80,600 a year by choosing the new regime (Tax tab estimate)');
+  assert.ok(html.includes(summary), html);
+  assert.ok(!html.includes('Not available'), html);
+});
+
+test('test_investment_tax_card_keeps_not_available_without_estimate', () => {
+  for (const taxEstimate of [undefined, null, { status: 'outside_scope' }]) {
+    const html = render(shared.InvestmentResults, { inv: taxInv, snap: available, taxEstimate });
+    assert.ok(html.includes('Not available'), html);
+    assert.ok(!html.includes('Tax tab estimate'), html);
+  }
+});
+
+test('test_investment_tax_card_same_regime_shows_zero', () => {
+  const html = render(shared.InvestmentResults, { inv: taxInv, snap: available, taxEstimate: { status: 'estimate', lower_regime: 'same', difference_old_minus_new_paise: 0 } });
+  assert.ok(html.includes('₹0: both regimes come to about the same (Tax tab estimate)'), html);
+});
+
+test('test_reports_reexports_tax_saving_text', () => {
+  const reports = readFileSync(path.join(src, 'views/Reports.tsx'), 'utf8');
+  assert.match(reports, /export \{ taxSavingText \}/);
+  assert.match(reports, /taxEstimate=\{taxEstimate\}/);
+  assert.match(readFileSync(path.join(src, 'views/Portfolio.tsx'), 'utf8'), /taxEstimate=\{taxEstimate\}/);
+});

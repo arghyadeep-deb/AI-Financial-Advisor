@@ -7,6 +7,7 @@ import { compactInr, formatINR, formatNumber, formatPaise, formatPaiseExact, for
 import { aiFellBack, contributionReason, contributionState, loadLast, loadProfile } from "../lib";
 import { loadSnapshot } from "../snapshot";
 import { CREDIT_GOOD_FROM, healthRowText } from "./money/creditShown";
+import { hasTaxEstimateFigure, taxSavingText } from "./taxSaving";
 import "./analysis.css";
 
 /* ---------- loading the saved profile and the last saved analysis ---------- */
@@ -457,7 +458,7 @@ export function SipTable({ inv, safe }: { inv: any; safe: number | null }) {
 }
 
 /** The investment result in order: split, SIP table, one-time suggestions, emergency fund, tax saving, key advice. */
-export function InvestmentResults({ inv, snap, sim, start, headline }: { inv: any; snap: any; sim?: any; start?: number; headline?: ReactNode }) {
+export function InvestmentResults({ inv, snap, sim, start, headline, taxEstimate }: { inv: any; snap: any; sim?: any; start?: number; headline?: ReactNode; taxEstimate?: any }) {
   const none = contributionState(snap) !== "available";
   const withheld = Object.keys(inv.portfolio_allocation || {}).some((key) => key.toLowerCase() === "crypto");
   const contrib = inv.contribution || {};
@@ -493,7 +494,9 @@ export function InvestmentResults({ inv, snap, sim, start, headline }: { inv: an
         </Card>
       ) : null}
       {!none ? <Card title="Tax saving">
-        {tax.status === "unavailable"
+        {tax.status === "unavailable" && hasTaxEstimateFigure(taxEstimate)
+          ? <p>Estimated annual tax saved: {taxSavingText(null, taxEstimate, true)}</p>
+          : tax.status === "unavailable"
           ? <p className="an-muted">Not available: {tidy(tax.reason || "tax figures need details we do not have yet.")} We don't guess a saving.</p>
           : tax.total_tax_saved_annually === null || tax.total_tax_saved_annually === undefined
             ? <p className="an-muted">Not available. Tax figures need details we do not have yet.</p>

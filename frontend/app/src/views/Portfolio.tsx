@@ -7,6 +7,7 @@ import {
   CashLedger, Disclaimer, HORIZON_LABEL, InvestmentResults, LoadingBody, ProfileMissing, RISK_LABEL, RunBanners, partlyLine, safeAmount, useSaved,
 } from "./analysisShared";
 import { newKey } from "./money/common";
+import { useCapability, useTaxEstimate } from "./taxSaving";
 import "./portfolio.css";
 
 const RISKS = Object.entries(RISK_LABEL).map(([value, label]) => ({ value, label }));
@@ -19,6 +20,8 @@ export function Portfolio() {
   const [shown, setShown] = useState<any>(null);
   const [busy, setBusy] = useState<"saved" | "whatif" | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const taxOn = useCapability("/capabilities/tax-suggestions");
+  const taxEstimate = useTaxEstimate(taxOn);
 
   useEffect(() => {
     if (data?.profile && risk === null) { setRisk(data.profile.risk_tolerance ?? "moderate"); setHorizon(data.profile.investment_horizon ?? "long"); }
@@ -111,7 +114,7 @@ export function Portfolio() {
             <p>{resp ? "No result was returned." : "Run it on your saved profile with the button at the top, or try preferences above."}</p>
           </EmptyState>
         ) : (
-          <InvestmentResults inv={inv} snap={snap} sim={sim} start={Number(profile.existing_investments) || 0} headline={hero} />
+          <InvestmentResults inv={inv} snap={snap} sim={sim} start={Number(profile.existing_investments) || 0} headline={hero} taxEstimate={taxEstimate} />
         )}
 
         <ObservedHoldings />
