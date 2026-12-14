@@ -309,11 +309,16 @@ function CurrentValues() {
 
   useEffect(() => {
     let live = true;
-    void api("/portfolio/current-values").then((r) => {
+    void (async () => {
+      // Ask first whether the pilot preview is on, so a switched-off build makes no failing request.
+      const cap = await api("/capabilities/current-values");
       if (!live) return;
-      // 404: the pilot preview is off. Show nothing, so the page is exactly as before.
+      if (!cap.ok || cap.data?.state !== "enabled") { setState("hidden"); return; }
+      const r = await api("/portfolio/current-values");
+      if (!live) return;
+      // 404: the pilot preview went off in between. Show nothing, so the page is exactly as before.
       if (r.ok) { setV(r.data); setState("ready"); } else setState(r.status === 404 ? "hidden" : "error");
-    });
+    })();
     return () => { live = false; };
   }, [tick]);
 

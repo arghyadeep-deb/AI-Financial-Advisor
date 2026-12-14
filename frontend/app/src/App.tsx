@@ -21,17 +21,21 @@ export function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  const route = currentRoute();
+  const def = ROUTES[route];
+
+  // Public pages (landing, sample, privacy) make no API calls, so the cookie is only tried
+  // on a signed-in screen, or on login/sign-up to skip the form when it still works.
   useEffect(() => {
-    if (resumeChecked || session.active) { resumeChecked = true; return; }
+    if (resumeChecked) return;
+    if (session.active) { resumeChecked = true; bump(); return; }
+    if (def.public && route !== "login" && route !== "signup") return;
     resumeSession().then((d) => {
       if (d && !state.user) state.user = { id: d.user_id, name: d.full_name, email: d.email };
       resumeChecked = true;
       bump();
     });
-  }, []);
-
-  const route = currentRoute();
-  const def = ROUTES[route];
+  }, [route, def]);
 
   useEffect(() => {
     if (!resumeChecked) return;

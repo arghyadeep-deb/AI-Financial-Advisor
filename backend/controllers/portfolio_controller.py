@@ -1,6 +1,6 @@
 """Authenticated declared holdings; allocation publication remains gated."""
 from datetime import date
-from fastapi import APIRouter, Depends, Query, HTTPException
+from fastapi import APIRouter, Depends, Query, HTTPException, Response
 from sqlalchemy.orm import Session
 from backend.core.dependencies import get_current_user
 from backend.core.database import get_db
@@ -38,6 +38,13 @@ def valuation(as_of: date | None = None, revision: int | None = Query(None, ge=1
         for key in ('holdings_snapshot_id', 'superseded', 'position_valuations'):
             result.pop(key, None)
     return result
+
+
+@router.get('/capabilities/current-values')
+def current_values_capability(response: Response, user: User = Depends(get_current_user)):
+    """Pilot preview switch for the Current values card: "disabled" (with a notice) or "enabled"."""
+    response.headers['Cache-Control'] = 'no-store'
+    return current_values_service.capability()
 
 
 @router.get('/portfolio/current-values')

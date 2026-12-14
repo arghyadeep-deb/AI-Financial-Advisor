@@ -39,6 +39,15 @@ STALE_NAV_DAYS = 7
 _cache: AmfiNavCache | None = None
 
 
+def capability():
+    """disabled | enabled, answered with 200 so a page can check before it asks for values
+    (the values route itself answers 404 while the pilot preview is off)."""
+    if not config.pilot_preview_active:
+        return {'feature': 'current_values', 'state': 'disabled',
+                'notice': 'Current values are not available in this build.'}
+    return {'feature': 'current_values', 'state': 'enabled'}
+
+
 def enabled():
     if not config.pilot_preview_active:
         raise HTTPException(404, 'Resource not found.')

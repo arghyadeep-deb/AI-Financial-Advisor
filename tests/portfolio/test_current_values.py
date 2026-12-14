@@ -232,6 +232,10 @@ def test_preview_off_hides_the_feature(client):
     before = client.get('/portfolio/valuation', headers=owner)
     assert before.status_code == 200
     assert client.get('/portfolio/current-values', headers=owner).status_code == 404
+    # The page asks this first, so a switched-off build makes no failing request (no console error).
+    cap = client.get('/capabilities/current-values', headers=owner)
+    assert cap.status_code == 200 and cap.json()['state'] == 'disabled'
+    assert cap.headers['cache-control'] == 'no-store'
     response = client.post('/portfolio/holdings/fund-code', headers=owner, json={
         'expected_revision': 1, 'idempotency_key': uuid4().hex, 'reason': 'Owner set fund code',
         'account_ref': 'folio-1', 'instrument_id': 'synthetic-stock', 'fund_code': '900001'})
@@ -407,6 +411,8 @@ def test_no_holdings_and_no_download(client, monkeypatch):
     body = client.get('/portfolio/current-values', headers=owner).json()
     assert body['status'] == 'no_holdings' and body['holdings'] == [] and fetches == []
     assert client.get('/portfolio/current-values').status_code == 401
+    assert client.get('/capabilities/current-values', headers=owner).json()['state'] == 'enabled'
+    assert client.get('/capabilities/current-values').status_code == 401
 
 
 def test_set_fund_code_writes_a_new_revision_and_keeps_the_rest(client, monkeypatch):
