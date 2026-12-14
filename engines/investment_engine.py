@@ -251,7 +251,7 @@ class InvestmentEngine:
             midcap_amt += extra_midcap
 
             sip_plan.append({
-                "instrument":      "ELSS Fund — Mirae Asset Tax Saver (Direct)",
+                "instrument":      "ELSS Fund (Direct plan)",
                 "category":        "Equity — Tax Saving",
                 "monthly_amount":  elss_amt,
                 "rationale":       "80C tax saving with equity returns. 3 year lock-in.",
@@ -260,7 +260,7 @@ class InvestmentEngine:
             running_80c += elss_amt * 12
 
             sip_plan.append({
-                "instrument":      "Nifty 50 Index Fund — UTI Direct",
+                "instrument":      "Nifty 50 Index Fund (Direct plan)",
                 "category":        "Equity — Large Cap Index",
                 "monthly_amount":  nifty_amt,
                 "rationale":       "Core equity holding. Low cost. Market returns.",
@@ -294,7 +294,7 @@ class InvestmentEngine:
 
             if liquid_amt > 0:
                 sip_plan.append({
-                    "instrument":      "Parag Parikh Liquid Fund (Direct)",
+                    "instrument":      "Liquid Fund (Direct plan)",
                     "category":        "Fixed Income — Liquid",
                     "monthly_amount":  liquid_amt,
                     "rationale":       "Better than FD for short term parking.",

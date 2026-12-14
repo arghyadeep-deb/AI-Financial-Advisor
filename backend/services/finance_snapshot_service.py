@@ -155,6 +155,25 @@ def sources_changed(db, owner, snapshot):
     return db.query(MonthlyReport.id).filter_by(user_id=owner).first() is not None
 
 
+def ledger_contribution_reason(month, shortfall_paise):
+    """Why the safe-to-invest amount is what it is once a fully categorised imported month is in use.
+
+    The rule (``current_snapshot``): the newest imported month, when every row has a category and every
+    selected account is in it, replaces the profile's income and expenses. A safe-to-invest amount is never
+    worked out from bank entries, past or current month, so it is unknown; only a shortfall makes it zero.
+    The profile's savings, debts and EMI payments are still used.
+    """
+    lead = (f'Income and spending for {month} come from your imported bank entries, and they replace the '
+            'income and expenses in your profile. ')
+    # Worded so that no sentence reads as an instruction to invest (engines.advice.incompatible_instruction).
+    if shortfall_paise:
+        return lead + 'Spending was more than income that month, so there is nothing to invest.'
+    return lead + ('Advisor does not work out a monthly investment amount from bank entries, because the money '
+                   'left over in one month does not show what you can set aside every month. So that amount, and '
+                   'the goal checks that use it, show as unknown while your figures come from imported bank '
+                   "entries. Your profile's savings, debts and EMIs still count.")
+
+
 def current_snapshot(db, owner):
     profile = ProfileService(db).get(owner)
     try:
@@ -198,9 +217,7 @@ def current_snapshot(db, owner):
         labels.append('stale_sources')
     if not verified:
         labels.append('partial_or_unverified')
-    reason = ('Income and spending for ' + month_label(report.month) + ' come from your imported bank entries. '
-              'Historical surplus from a past month does not prove future income or cash you can set aside, '
-              'so no monthly investment amount is worked out from it. Your profile figures drive the plan.')
+    reason = ledger_contribution_reason(month_label(report.month), facts['shortfall_paise'])
     return _seal(replace(base, income_paise=facts['income_paise'], expenses_paise=facts['spending_paise'],
         surplus_paise=facts['recognized_surplus_paise'], shortfall_paise=facts['shortfall_paise'],
         flow_capacity_paise=None, available_contribution_paise=0 if facts['shortfall_paise'] else None,

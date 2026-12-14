@@ -707,6 +707,114 @@ def _guard_summary(s: Dict[str, Any], snap: FinanceSnapshot, results: Dict[str, 
     return s
 
 
+# ── goal tracking (pilot preview) ──────────────────────────────────────────
+
+# Words that say things are on track. With goal tracking on and a goal short each month (or past its
+# date), such a sentence would contradict the checked goal status, whoever wrote it (rules or model).
+_ON_TRACK_CLAIM = re.compile(r"\bon\s+(?:the\s+)?(?:right\s+|correct\s+|good\s+)?track\b|\bright\s+track\b", re.I)
+GOAL_CHECK_LEAD = "Goal check:"
+
+
+def goal_gap_sentence(tracking: Optional[Dict[str, Any]]) -> Optional[str]:
+    """One plain sentence from the checked goal tracking, or None when no goal is short or past its date.
+
+    Figures are the tracking's own whole-rupee amounts in Indian digit grouping. Nothing is promised.
+    """
+    from engines.goal_tracking import DATE_PASSED, NEEDS_MORE, inr
+    goals = (tracking or {}).get("goals") or []
+    short = [g for g in goals if g.get("status") == NEEDS_MORE]
+    passed = [g for g in goals if g.get("status") == DATE_PASSED]
+    if not short and not passed:
+        return None
+    total = len(goals)
+
+    def who(count: int) -> str:
+        return "your saved goal" if total == 1 else f"{count} of your {total} saved goals"
+
+    parts = []
+    if short:
+        gap = sum(int(g.get("more_needed_monthly_paise") or 0) for g in short)
+        one = len(short) == 1
+        parts.append(f"{who(len(short))} {'needs' if one else 'need'} {inr(gap)} more a month"
+                     f"{'' if one else ' in total'} than your safe-to-invest amount leaves for {'it' if one else 'them'}")
+    if passed:
+        one = len(passed) == 1
+        if parts:
+            parts.append(f"{len(passed)} {'is' if one else 'are'} past {'its' if one else 'their'} target date")
+        else:
+            parts.append(f"{who(len(passed))} {'is' if one else 'are'} past {'its' if one else 'their'} target date "
+                         "with money still to set aside")
+    return f"{GOAL_CHECK_LEAD} " + ", and ".join(parts) + "."
+
+
+def _goal_line(text: str, drop_on_track: bool) -> bool:
+    return text.startswith(GOAL_CHECK_LEAD) or (drop_on_track and bool(_ON_TRACK_CLAIM.search(text)))
+
+
+def _without_goal_lines(text: Any, drop_on_track: bool) -> Any:
+    """Drop an earlier goal-check sentence and, when a goal is short, any sentence saying things are on track.
+
+    Text with nothing to drop is returned exactly as it was.
+    """
+    if not isinstance(text, str) or not (GOAL_CHECK_LEAD in text or (drop_on_track and _ON_TRACK_CLAIM.search(text))):
+        return text
+    kept = []
+    for sentence in _SENTENCE_SPLIT.split(text.strip()):
+        if _goal_line(sentence, drop_on_track):
+            if not sentence.startswith(GOAL_CHECK_LEAD):
+                log.warning("sentence dropped: says things are on track while a saved goal needs more each month")
+            continue
+        kept.append(sentence)
+    return " ".join(kept).strip()
+
+
+def _scrub_goal_claims(node: Any, drop_on_track: bool) -> Any:
+    """Every text in a section: list items that claim on track go; in other texts only that sentence goes."""
+    if isinstance(node, dict):
+        return {key: (_without_goal_lines(value, drop_on_track) if isinstance(value, str)
+                      else _scrub_goal_claims(value, drop_on_track)) for key, value in node.items()}
+    if isinstance(node, list):
+        out = []
+        for item in node:
+            text = item.get("action") if isinstance(item, dict) else item
+            if isinstance(text, str) and _goal_line(text, drop_on_track):
+                continue
+            out.append(item if isinstance(item, str) else _scrub_goal_claims(item, drop_on_track))
+        return out
+    return node
+
+
+def apply_goal_tracking(results: Dict[str, Any], tracking: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Keep Summary and Health in line with the checked goal tracking (pilot preview only).
+
+    ``tracking`` is ``goal_tracking_service.checked_summary``: None when goal tracking is off or there are
+    no saved goals, and then nothing changes. When a goal needs more each month or its date has passed,
+    any sentence (rule-written or model-written) saying things are on track is dropped and one checked
+    goal-check sentence is added. Applying it again replaces the earlier goal-check sentence.
+    """
+    if not tracking or not isinstance(results, dict):
+        return results
+    sentence = goal_gap_sentence(tracking)
+    out = dict(results)
+    for name in ("summary", "health"):
+        section = out.get(name)
+        if not isinstance(section, dict):
+            continue
+        section = _scrub_goal_claims(section, drop_on_track=sentence is not None)
+        for i, item in enumerate(section.get("top_priorities") or [], 1):
+            if isinstance(item, dict) and "priority" in item:
+                item["priority"] = i
+        if sentence:
+            if name == "summary":
+                text = section.get("executive_summary")
+                section["executive_summary"] = (f"{text} {sentence}".strip()
+                                                if isinstance(text, str) and text.strip() else sentence)
+            else:
+                section["priority_actions"] = list(section.get("priority_actions") or []) + [sentence]
+        out[name] = section
+    return out
+
+
 # ── public entry ───────────────────────────────────────────────────────────
 
 def guard_allocation(canonical: Dict[str, Any], model_output: Any = None) -> Dict[str, Any]:

@@ -5,6 +5,7 @@ import re
 from datetime import date
 from backend.core.money import rupees_to_paise, check_paise
 from backend.finance.importers.registry import CATEGORIES, CREDIT, DEBIT
+from backend.core.india_date import india_today
 
 
 class ParseError(ValueError):
@@ -31,7 +32,7 @@ def parse(content, max_rows, max_bytes):
         if len(head) != 6 or head[0] != 'SYNTHETIC-INR-v1' or not re.fullmatch(r'[A-Za-z0-9_-]{1,40}', head[1]):
             raise ParseError('unsupported_format')
         start, end = iso(head[2]), iso(head[3])
-        if start > end or end > date.today():
+        if start > end or end > india_today():
             raise ParseError('invalid_period')
         opening = None if head[4] == '' else rupees_to_paise(head[4], allow_negative=True)
         closing = None if head[5] == '' else rupees_to_paise(head[5], allow_negative=True)

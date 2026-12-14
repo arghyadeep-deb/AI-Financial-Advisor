@@ -291,8 +291,8 @@ def _fallback_stocks(risk_tolerance: str, age: int, allocation: dict, horizon: s
             "ideal_holding_period": "10+ years"
         },
         {
-            "company": "Parag Parikh Flexi Cap Fund",
-            "symbol": "PPFAS",
+            "company": "Flexi Cap Fund (Direct plan)",
+            "symbol": "FLEXICAP_FUND",
             "sector": "Flexi Cap",
             "allocation_percent": 20,
             "investment_style": "Growth",

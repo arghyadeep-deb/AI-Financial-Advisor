@@ -10,6 +10,7 @@ from datetime import date, datetime
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 from backend.core.money import rupees_to_paise, check_paise, MoneyError
+from backend.core.india_date import india_today
 
 AMOUNT = re.compile(r'^-?(\d+|\d{1,3}(,\d{2,3})+)(\.\d{1,2})?$')   # plain or Indian/Western grouping, max 2 decimals
 FORMULA_LEAD = ('=', '+', '-', '@', '\t', '\r')
@@ -109,7 +110,7 @@ def preview(content, mapping, *, max_rows, max_bytes, sample=20, opening_paise=N
         problems = []
         try:
             posted = datetime.strptime(fields[mapping.date_column].strip(), mapping.date_format).date()
-            if posted > date.today():
+            if posted > india_today():
                 problems.append('future_date')
         except ValueError:
             posted = None

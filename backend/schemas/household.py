@@ -5,6 +5,7 @@ from fractions import Fraction
 from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from backend.core.money import MAX_PAISE
+from backend.core.india_date import india_today
 
 Paise = Annotated[int, Field(strict=True, ge=0, le=MAX_PAISE)]
 
@@ -27,7 +28,7 @@ class Observation(Contract):
 
     @model_validator(mode='after')
     def observed(self):
-        if self.valued_on > date.today():
+        if self.valued_on > india_today():
             raise ValueError('Future valuations are not observations')
         if (self.share_bps is None) == (self.share_percent is None):
             raise ValueError('Supply exactly one exact ownership representation')

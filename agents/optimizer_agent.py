@@ -155,7 +155,7 @@ def _fallback_response(profile, remaining_80c, remaining_nps,
             "steps": [
                 f"Start ELSS SIP of {rs(round(remaining_80c/12))}/month",
                 "Or deposit lumpsum in PPF before March 31",
-                "Use Mirae Asset Tax Saver or Axis Long Term Equity (Direct)"
+                "Choose the direct plan of an ELSS fund; compare yearly charges, not just recent returns"
             ]
         })
 
@@ -201,16 +201,31 @@ def _fallback_response(profile, remaining_80c, remaining_nps,
             ]
         })
 
-    if existing_savings > 50000:
+    if existing_savings > 50000 and existing_savings < emergency_needed:
+        # The emergency fund is still short of six months of expenses: building it comes first,
+        # so the advice is about that, not about moving it into an investment.
         opportunities.append({
-            "area":                  "Move Emergency Fund to Liquid Fund",
+            "area":                  "Finish Building Your Emergency Fund",
+            "current_state":         f"{rs(existing_savings)} saved; six months of expenses is {rs(emergency_needed)}",
+            "optimized_state":       f"{rs(emergency_needed - existing_savings)} more, kept in an easy-access savings account",
+            "annual_benefit_rupees": 0,
+            "complexity":            "easy",
+            "steps": [
+                "Keep this money in an easy-access savings account while you build it",
+                f"Add to it until it reaches {rs(emergency_needed)}, six months of expenses",
+                "Finish this before investing"
+            ]
+        })
+    elif existing_savings > 50000:
+        opportunities.append({
+            "area":                  "Move Emergency Fund to a Liquid or Overnight Fund",
             "current_state":         f"{rs(existing_savings)} in savings account at 3.5%",
-            "optimized_state":       "Move to liquid fund at 6.5-7%",
+            "optimized_state":       "Move to a liquid fund at 6.5-7%",
             "annual_benefit_rupees": liquid_fund_gain,
             "complexity":            "easy",
             "steps": [
                 "Keep 1 month expenses in savings for instant access",
-                f"Move {rs(max(0, existing_savings - monthly_expenses))} to Parag Parikh Liquid Fund",
+                f"Move {rs(max(0, existing_savings - monthly_expenses))} to a liquid or overnight fund (direct plan)",
                 "Redemption hits bank in 1 business day"
             ]
         })

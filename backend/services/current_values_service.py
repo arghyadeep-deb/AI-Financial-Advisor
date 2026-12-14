@@ -31,6 +31,7 @@ from backend.services import portfolio_service
 NOTICE = ('Educational estimate of what your declared holdings are worth at the latest price we have. '
           'Not investment advice, and not a recommendation to buy, sell or hold.')
 NO_PRICE = 'No current price yet'
+GAIN_SCOPE = 'On holdings with a recorded cost'
 # A NAV older than this many days (a fund that stopped publishing, or a file AMFI has not updated)
 # is marked as old, and the owner's own price wins if it is newer.
 STALE_NAV_DAYS = 7
@@ -86,10 +87,11 @@ def match(observation: dict, index: dict):
 
 
 def _gain(value_paise, cost_paise):
-    if value_paise is None or cost_paise is None:
+    # No current value, or no recorded cost (a cost of zero records none): no gain is shown.
+    if value_paise is None or not cost_paise:
         return None, None
     gain = value_paise - cost_paise
-    return gain, (_rounded(Fraction(gain * 10000, cost_paise)) if cost_paise > 0 else None)
+    return gain, _rounded(Fraction(gain * 10000, cost_paise))
 
 
 def _row(obs: dict, index: dict, today: date) -> dict:
@@ -141,7 +143,9 @@ def current_values(db, owner, today: date | None = None):
     priced = [r for r in rows if r['exact_value'] is not None]
     known = _rounded(sum((r['exact_value'] for r in priced), Fraction(0)))
     complete = len(priced) == len(rows)
-    with_cost = [r for r in priced if r['cost_basis_paise'] is not None]
+    # The overall gain and % cover only holdings with both a current value and a recorded cost. A cost of
+    # zero is no recorded cost: counting that holding's whole value as gain made the % look huge.
+    with_cost = [r for r in priced if r['cost_basis_paise']]
     cost = sum(r['cost_basis_paise'] for r in with_cost)
     gain_value = _rounded(sum((r['exact_value'] for r in with_cost), Fraction(0))) if with_cost else None
     gain, gain_bps = _gain(gain_value, cost if with_cost else None)
@@ -153,7 +157,7 @@ def current_values(db, owner, today: date | None = None):
             'known_value_paise': known if priced else None, 'priced_holdings': len(priced),
             'total_holdings': len(rows),
             'gain_paise': gain, 'gain_bps': gain_bps, 'gain_cost_paise': cost if with_cost else None,
-            'gain_holdings': len(with_cost), 'holdings': rows, 'nav_source': source,
+            'gain_holdings': len(with_cost), 'gain_scope': GAIN_SCOPE, 'holdings': rows, 'nav_source': source,
             'stock_prices': 'owner_price_only', 'notice': NOTICE}
 
 

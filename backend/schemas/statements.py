@@ -3,6 +3,7 @@ from datetime import date
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 from backend.core.money import MAX_PAISE
 from backend.finance.importers.registry import CATEGORIES, CREDIT, DEBIT
+from backend.core.india_date import india_today
 
 
 class Contract(BaseModel):
@@ -69,7 +70,7 @@ class ManualCash(Operation):
 
     @model_validator(mode='after')
     def valid_cash(self):
-        if self.posting_date > date.today() or self.amount_paise == 0:
+        if self.posting_date > india_today() or self.amount_paise == 0:
             raise ValueError('Posted nonzero cash evidence required')
         if self.category != 'transfer' and self.amount_paise > 0:
             raise ValueError('Cash spending must be negative')

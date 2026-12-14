@@ -13,6 +13,7 @@ from backend.core.config import config
 from backend.integrations.base import ProviderRejected, ProviderTimeout
 from backend.models.models import (IntegrationConsent, IntegrationEvent, IntegrationOperation, StatementAccount, utcnow)
 from backend.services import statement_service
+from backend.core.india_date import india_today
 
 SCOPES = frozenset({'transactions'})
 KINDS = frozenset({'link_check', 'refresh_request'})
@@ -83,7 +84,7 @@ def _clean(row):
     except (KeyError, ValueError, TypeError) as exc:
         raise HTTPException(502, 'Provider returned an invalid record; nothing was committed.') from exc
     if (type(amount) is not int or amount == 0 or not 1 <= len(event_id) <= 80 or not 1 <= len(text) <= 200
-            or stamp > date.today()):
+            or stamp > india_today()):
         raise HTTPException(502, 'Provider returned an invalid record; nothing was committed.')
     from backend.finance.importers.mapped import safe_text
     return {'event_id': event_id, 'posting_date': stamp.isoformat(), 'description': safe_text(text), 'amount_paise': amount}

@@ -143,7 +143,7 @@ def _fallback_response(drift_analysis, needs_rebalancing, method,
 
     for asset in underweight:
         to_instrument = {
-            "debt": "Parag Parikh Liquid Fund or PPF",
+            "debt": "A liquid fund or PPF",
             "gold": "Sovereign Gold Bonds or Gold ETF"
         }.get(asset["asset_class"], "Nifty 50 Index Fund")
 

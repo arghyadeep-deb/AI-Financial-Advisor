@@ -454,3 +454,21 @@ def test_other_owner_cannot_read_or_set(client, monkeypatch):
         'expected_revision': 1, 'idempotency_key': uuid4().hex, 'reason': 'x',
         'account_ref': 'folio-1', 'instrument_id': 'Example Large Cap', 'fund_code': '900001'})
     assert response.status_code == 404
+
+
+def test_gain_covers_only_holdings_with_a_recorded_cost(client, monkeypatch):
+    """Local e2e run, 14 Dec 2026: one holding with no cost (saved as 0) put its whole value into the gain,
+    and the overall gain read as thousands of basis points."""
+    owner = signup(client)
+    preview_on(monkeypatch)
+    save(client, owner, [obs('Example Large Cap', '10.5', fund_code='900001', cost_basis_paise=100000),
+                         obs('synthetic-stock', '3', price_paise=40000, price_date='2026-12-10', cost_basis_paise=0)])
+    body, rows = values(client, owner)
+    # Known value is every priced holding, as before: 129629.535 + 120000 = 249629.535 -> 249630.
+    assert body['total_value_paise'] == body['known_value_paise'] == 249630
+    # Gain only over the fund with a cost: 129630 - 100000 = 29630 = 29.63% = 2963 bps (not 149630 / 14963).
+    assert (body['gain_paise'], body['gain_cost_paise'], body['gain_bps'], body['gain_holdings']) == (29630, 100000, 2963, 1)
+    assert body['gain_scope'] == 'On holdings with a recorded cost'
+    # The holding with no recorded cost shows its value but no gain.
+    stock = rows['synthetic-stock']
+    assert (stock['value_paise'], stock['gain_paise'], stock['gain_bps']) == (120000, None, None)

@@ -37,9 +37,14 @@ export const toPaise = (rupees: number | null): number | null => (rupees === nul
 export const fromPaise = (paise: unknown): number | null => (typeof paise === "number" && Number.isFinite(paise) ? paise / 100 : null);
 
 export function todayISO(): string {
-  // The earlier of the local and UTC calendar dates: the server rejects "future" dates by its own clock,
-  // so a device that is ahead of the server (e.g. early morning in India) must not send tomorrow's date.
+  // India's calendar date: the server checks "not in the future" against India's date (Asia/Kolkata),
+  // so between midnight and 05:30 IST today is today, not yesterday (the UTC date).
   const d = new Date();
+  try {
+    const india = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(india)) return india;
+  } catch { /* no time-zone data: fall back below */ }
+  // Fallback: the earlier of the local and UTC calendar dates, so tomorrow's date is never sent.
   const local = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   const utc = d.toISOString().slice(0, 10);
   return utc < local ? utc : local;

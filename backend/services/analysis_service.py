@@ -112,6 +112,8 @@ class AnalysisService:
             engine_health = FinancialHealthEngine().calculate(agent_profile) if "health" in results else None
             results, section_status, status = output_guard.enforce(
                 results, errors, snapshot, agent_profile, engine_health)
+            if not is_scenario:
+                results = output_guard.apply_goal_tracking(results, self._goal_tracking(user_id))
             log.info("analysis id=%s status=%s sections=%s", record.id, status, section_summary(section_status))
         except Exception as exc:                              # never leave a run "running"
             log.exception("analysis failed id=%s", record.id)
@@ -195,6 +197,8 @@ class AnalysisService:
                         "reason": eligibility.reason, "stored_record_unchanged": True}
                     sect_status[name] = (r.section_status or {}).get(name, {})
         self._sync_summary_score(merged, meta)
+        # Goals can change after a run: the view follows the current goal check (stored record unchanged).
+        merged = output_guard.apply_goal_tracking(merged, self._goal_tracking(user_id))
         newest = rows[0]
         return {
             "results": merged,
@@ -208,6 +212,11 @@ class AnalysisService:
             "by_kind": by_kind,
             "snapshot": newest.snapshot or {},
         }
+
+    def _goal_tracking(self, user_id: int):
+        """The checked goal tracking while it is switched on (pilot preview), else None."""
+        from backend.services import goal_tracking_service
+        return goal_tracking_service.checked_summary(self.db, user_id)
 
     @staticmethod
     def _sync_summary_score(merged: Dict[str, Any], meta: Dict[str, Any]) -> None:

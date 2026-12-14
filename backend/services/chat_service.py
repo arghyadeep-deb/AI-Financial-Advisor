@@ -296,6 +296,33 @@ def _mentioned_goals(goals, question: str):
     return named or goals
 
 
+# A goal the question names: "my house goal", "the car goal", "on track for my house".
+_NAMED_GOAL = re.compile(r"\b(?:my|the|our|a|an)\s+((?:[a-z0-9'-]+\s+){0,2}?[a-z0-9'-]+)\s+goal\b(?!s)", re.I)
+_TRACK_FOR = re.compile(r"\bon[ -]?track\s+(?:for|with|to\s+(?:buy|reach|afford|get|fund|save\s+for))\s+"
+                        r"(?:my|the|our|a|an)\s+([a-z0-9'-]+(?:\s+[a-z0-9'-]+){0,2})", re.I)
+# Words that describe a goal without naming it ("my savings goal", "my next goal").
+_GENERIC_GOAL_WORDS = {"saving", "savings", "financial", "finance", "money", "main", "big", "biggest", "next",
+                       "current", "new", "first", "top", "priority", "long", "short", "term", "each", "every",
+                       "any", "this", "that", "one", "own", "personal", "overall", "monthly", "yearly", "annual"}
+_NAME_ENDS = {"goal", "goals", "by", "in", "before", "this", "next", "and", "or", "with", "on", "within", "for"}
+
+
+def _asked_goal_name(question: str) -> Optional[str]:
+    """The goal name the question asks about, in its own words, or None when it names no particular goal."""
+    for pattern in (_NAMED_GOAL, _TRACK_FOR):
+        m = pattern.search(question or "")
+        if not m:
+            continue
+        words = []
+        for word in m.group(1).lower().split():
+            if word in _NAME_ENDS:
+                break
+            words.append(word)
+        if words and not all(w in _GENERIC_GOAL_WORDS for w in words):
+            return " ".join(words)
+    return None
+
+
 def goal_tracking_reply(user_name: str, tracking: Dict[str, Any], question: str = "") -> str:
     """Rules-only answer from the checked goal tracking (pilot preview). The AI never states goal status.
 
@@ -305,9 +332,19 @@ def goal_tracking_reply(user_name: str, tracking: Dict[str, Any], question: str 
     would read as an instruction to invest when that amount is zero, and fail the checks.
     """
     from engines.goal_tracking import inr, DATE_PASSED, NEEDS_MORE, ON_TRACK
-    lines = [f"Here is how your saved goals in Plan stand, {user_name}, worked out by fixed rules "
-             "from your goals and the amount Advisor's checks show as safe to set aside each month."]
-    goals = _mentioned_goals(tracking.get("goals") or [], question)
+    saved = tracking.get("goals") or []
+    asked = _asked_goal_name(question)
+    tokens = lambda text: set(re.findall(r"[a-z0-9]+", str(text or "").lower())) - _GENERIC_GOAL_WORDS
+    if asked and not any(tokens(asked) & tokens(g.get("label")) for g in saved):
+        # Say first that no goal by that name is saved, then list the goals that are.
+        lines = [f"You have no saved goal called \u201c{asked}\u201d in Plan, {user_name}.",
+                 "Here is how the goals you have saved stand, worked out by fixed rules from your goals and the "
+                 "amount Advisor's checks show as safe to set aside each month."]
+        goals = saved
+    else:
+        lines = [f"Here is how your saved goals in Plan stand, {user_name}, worked out by fixed rules "
+                 "from your goals and the amount Advisor's checks show as safe to set aside each month."]
+        goals = _mentioned_goals(saved, question)
     for g in goals[:5]:
         label = "\u201c" + g["label"] + "\u201d"
         lines.append(f"{label}: {g['status_label'].lower()}.")

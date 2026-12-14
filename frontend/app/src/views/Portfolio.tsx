@@ -331,7 +331,7 @@ function CurrentValues() {
         <StatBlock size="md" label={complete ? "Current value" : "Current value of priced holdings"}
           value={complete ? rupees(v.total_value_paise) : rupees(v.known_value_paise)}
           note={`${v.priced_holdings} of ${v.total_holdings} holdings priced`} />
-        <StatBlock size="md" label="Gain or loss" value={gainText(v.gain_paise, v.gain_bps)}
+        <StatBlock size="md" label="Gain or loss on holdings with a recorded cost" value={gainText(v.gain_paise, v.gain_bps)}
           note={typeof v.gain_cost_paise === "number" ? `On ${rupees(v.gain_cost_paise)} invested, ${v.gain_holdings} of ${v.total_holdings} holdings with a cost` : "Needs a cost for at least one priced holding"} />
         <StatBlock size="md" label="As of" value={formatDate(v.as_of)} note="Each holding shows its own price date" />
       </div>

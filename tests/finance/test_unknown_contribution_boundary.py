@@ -105,7 +105,10 @@ def test_no_shortfall_observed_ledger_capacity_stays_null(client, synthetic_conf
         assert snap.coverage.startswith("observed_ledger")
         assert snap.available_contribution_paise is None
         assert snap.contribution_status == "unavailable"
-        assert "Historical surplus" in snap.contribution_reason
+        # Says why the amount is unknown (local e2e run, 14 Dec 2026: it said "Your profile figures drive the plan").
+        assert "does not work out a monthly investment amount from bank entries" in snap.contribution_reason
+        assert "replace the income and expenses in your profile" in snap.contribution_reason
+        assert "Your profile figures drive the plan" not in snap.contribution_reason
 
 
 def test_unverified_ledger_month_keeps_profile_figures(client, synthetic_config):

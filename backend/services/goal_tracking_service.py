@@ -14,8 +14,9 @@ from engines import goal_tracking as rules
 
 FEATURE = 'goal_tracking'
 DISABLED_NOTICE = 'Goal tracking is not available in this build.'
-LEDGER_NEXT_STEP = ("Your figures now come from an imported bank month, and Advisor does not work out a monthly "
-                    "amount from a past month's bank entries, so it cannot check this goal yet.")
+LEDGER_NEXT_STEP = ("Your income and spending now come from an imported bank month, and Advisor does not work out "
+                    "a monthly investment amount from bank entries, so it cannot check this goal while your figures "
+                    "come from imported bank entries.")
 
 
 def active():
