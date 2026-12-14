@@ -103,6 +103,23 @@ class FundCodeWrite(Operation):
     fund_code: str | None = Field(default=None, max_length=20)
 
 
+class HoldingAdd(Operation):
+    """Add one holding to the latest book (a new revision dated today). Pilot preview only."""
+    account_ref: str = Field(min_length=1, max_length=80)
+    instrument_id: str = Field(min_length=1, max_length=80)
+    asset_class: Asset | None = None
+    units: str = Field(min_length=1, max_length=40)
+    fund_code: str | None = Field(default=None, max_length=20)
+    price_paise: Money | None = None
+    cost_basis_paise: Money | None = None
+
+
+class HoldingRemove(Operation):
+    """Take one holding out of the latest book (a new revision dated today). Pilot preview only."""
+    account_ref: str = Field(min_length=1, max_length=80)
+    instrument_id: str = Field(min_length=1, max_length=80)
+
+
 class SuitabilityWrite(Operation):
     data: Suitability
 

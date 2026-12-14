@@ -5,7 +5,7 @@ import type { FeatureKey } from "../routes";
 /** What the shell can tell from the same API signals the screens use.
  *  true = on, false = switched off in the pilot ("Soon"), null = unknown (shown without "Soon").
  *  - statements / monthly report: GET /statement-formats -> enabled.
- *  - stocks: the last analysis says named products are gated (or sent no picks).
+ *  - stocks: the last analysis says named products are gated (no picks alone is not "off").
  *  - household / protection: GET /capabilities/household and /capabilities/protection -> state "disabled" | "empty" | "data". */
 export type Features = Record<FeatureKey, boolean | null>;
 
@@ -60,7 +60,9 @@ export function useShellStatus(route: string): ShellStatus {
 
   const last = state.last as any;
   const inv = last?.results?.investment;
-  const gated = inv ? (inv.named_products?.status === "gated" || !(inv.stock_recommendations || []).length) : null;
+  // Off ("Soon") only when the server switched named ideas off. A plan that simply has no ideas, such as the
+  // Moderate risk level, keeps Stocks in its place; the Stocks page says why it is empty.
+  const gated = inv ? (inv.named_products?.status === "gated" ? true : (inv.stock_recommendations || []).length ? false : null) : null;
   return {
     rulesOnly: last && last.found ? aiFellBack(last) : false,
     features: { statements: formatsEnabled, stocks: gated === null ? null : !gated, household: caps.household, protection: caps.protection },

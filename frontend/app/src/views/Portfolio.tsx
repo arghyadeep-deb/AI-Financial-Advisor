@@ -129,6 +129,19 @@ export function Portfolio() {
 
 const pz = (p: unknown) => formatPaiseExact(p);
 
+// Saving a holding from the forms below tells both holdings cards to read the list again.
+const HOLDINGS_EVENT = "advisor:holdings-changed";
+const holdingsChanged = () => window.dispatchEvent(new Event(HOLDINGS_EVENT));
+function useHoldingsTick(): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const on = () => setTick((t) => t + 1);
+    window.addEventListener(HOLDINGS_EVENT, on);
+    return () => window.removeEventListener(HOLDINGS_EVENT, on);
+  }, []);
+  return tick;
+}
+
 const STATUS_SENTENCE: Record<string, string> = {
   complete: "Complete: every holding has a dated price, so a total is shown.",
   partial: "Partial: some holdings have no usable price or date, or the list is out of date, so no total is shown. Figures below cover priced holdings only.",
@@ -141,16 +154,17 @@ function ObservedHoldings() {
   const [v, setV] = useState<any>(null);
   const [fail, setFail] = useState<{ status: number; error: string | null } | null>(null);
   const [ready, setReady] = useState(false);
+  const changed = useHoldingsTick();
 
   useEffect(() => {
     let live = true;
     void api("/portfolio/valuation?details=true").then((r) => {
       if (!live) return;
-      if (r.ok) setV(r.data); else setFail({ status: r.status, error: r.error });
+      if (r.ok) { setV(r.data); setFail(null); } else setFail({ status: r.status, error: r.error });
       setReady(true);
     });
     return () => { live = false; };
-  }, []);
+  }, [changed]);
 
   let body: ReactNode;
   if (!ready) body = <div aria-busy="true" className="pf-obs-wait">Loading holdings…</div>;
@@ -309,6 +323,7 @@ function CurrentValues() {
   const [v, setV] = useState<any>(null);
   const [state, setState] = useState<"loading" | "hidden" | "error" | "ready">("loading");
   const [tick, setTick] = useState(0);
+  const changed = useHoldingsTick();
 
   useEffect(() => {
     let live = true;
@@ -323,14 +338,17 @@ function CurrentValues() {
       if (r.ok) { setV(r.data); setState("ready"); } else setState(r.status === 404 ? "hidden" : "error");
     })();
     return () => { live = false; };
-  }, [tick]);
+  }, [tick, changed]);
 
   if (state === "hidden" || state === "loading") return null;
   if (state === "error") {
     return <Card title="Current values"><Banner kind="info">Current values could not be loaded just now. The holdings above are unchanged.</Banner></Card>;
   }
   const rows: any[] = v?.holdings || [];
-  if (v?.status === "no_holdings" || !rows.length) return null;
+  const revision = typeof v?.holdings_revision === "number" ? v.holdings_revision : 0;
+  if (v?.status === "no_holdings" || !rows.length) {
+    return <Card title="Add a holding"><AddHoldingForm revision={revision} /></Card>;
+  }
   const complete = typeof v.total_value_paise === "number";
   return (
     <Card title="Current values">
@@ -366,8 +384,9 @@ function CurrentValues() {
                   {r.fund_code_not_found ? <span className="pf-cv-sub">No NAV in AMFI's file for fund code {r.fund_code}.</span> : null}
                   <details className="pf-cv-more">
                     <summary>{r.fund_code ? "Change fund code" : "Match to an AMFI fund"}</summary>
-                    <FundCodeForm row={r} revision={v.holdings_revision} onSaved={() => setTick((t) => t + 1)} />
+                    <FundCodeForm row={r} revision={v.holdings_revision} onSaved={holdingsChanged} />
                   </details>
+                  <RemoveHolding row={r} revision={v.holdings_revision} />
                 </td>
                 <td className={"ui-right" + gainClass(r.gain_paise)}>{gainText(r.gain_paise, r.gain_bps)}</td>
               </tr>
@@ -378,6 +397,139 @@ function CurrentValues() {
       <p className="pf-obs-note">{sourceLine(v.nav_source)} Funds are matched by ISIN, then AMFI scheme code, then exact scheme name.</p>
       <p className="pf-obs-note">Stock prices: we have no free live source we may use, so stocks show the dated price you entered.</p>
       <p className="pf-obs-note">{v.notice}</p>
+      <details className="pf-add">
+        <summary>Add a holding</summary>
+        <AddHoldingForm revision={revision} />
+      </details>
     </Card>
+  );
+}
+
+/* ---------- add or remove one holding (pilot preview) ---------- */
+
+const ASSET_OPTIONS = [
+  { value: "", label: "Not sure" },
+  { value: "equity", label: "Equity (stocks, equity funds)" },
+  { value: "debt", label: "Debt (bonds, debt funds, FDs)" },
+  { value: "gold", label: "Gold" },
+  { value: "cash", label: "Cash (liquid funds, savings)" },
+];
+
+/** "1,234.50" or "1234.5" to whole paise; null when blank; undefined when not a valid amount. */
+export function rupeesToPaise(text: string): number | null | undefined {
+  const t = text.replace(/[,\s₹]/g, "");
+  if (!t) return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return undefined;
+  const [whole, frac = ""] = t.split(".");
+  const paise = Number(whole) * 100 + Number((frac + "00").slice(0, 2));
+  return Number.isSafeInteger(paise) ? paise : undefined;
+}
+
+/** Units as the exact decimal the server stores: up to 8 places, no commas. */
+export function cleanUnits(text: string): string | undefined {
+  const t = text.replace(/[,\s]/g, "");
+  return /^\d+(\.\d{1,8})?$/.test(t) && Number(t) > 0 ? t : undefined;
+}
+
+function AddHoldingForm({ revision }: { revision: number }) {
+  const [account, setAccount] = useState("");
+  const [name, setName] = useState("");
+  const [asset, setAsset] = useState("");
+  const [units, setUnits] = useState("");
+  const [code, setCode] = useState("");
+  const [price, setPrice] = useState("");
+  const [cost, setCost] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const key = useRef({ sig: "", key: newKey() });
+
+  async function save() {
+    setMsg(null); setDone(null);
+    const u = cleanUnits(units);
+    const p = rupeesToPaise(price);
+    const c = rupeesToPaise(cost);
+    if (!account.trim() || !name.trim()) { setMsg("Enter where you hold it and its name."); return; }
+    if (u === undefined) { setMsg("Enter the number of units, for example 125.5."); return; }
+    if (p === undefined || c === undefined) { setMsg("Enter amounts in rupees, for example 1,250.50."); return; }
+    const body = {
+      reason: "Owner added a holding", expected_revision: revision,
+      account_ref: account.trim(), instrument_id: name.trim(), units: u,
+      asset_class: asset || null, fund_code: code.trim() || null, price_paise: p, cost_basis_paise: c,
+    };
+    const sig = JSON.stringify(body);
+    if (key.current.sig !== sig) key.current = { sig, key: newKey() };
+    setBusy(true);
+    const r = await api("/portfolio/holdings/add", { method: "POST", body: { ...body, idempotency_key: key.current.key } });
+    setBusy(false);
+    if (r.ok) {
+      setDone(`Added ${name.trim()}.`);
+      setAccount(""); setName(""); setAsset(""); setUnits(""); setCode(""); setPrice(""); setCost("");
+      holdingsChanged();
+      return;
+    }
+    setMsg(r.status === 409 && /already/.test(r.error ?? "") ? r.error! : r.status === 409 ? "Your holdings changed since this page loaded. Reload and try again." : r.error ?? "Could not add the holding.");
+  }
+
+  return (
+    <div className="pf-add-form">
+      <p className="an-card-sub">Add a mutual fund, stock or other holding you own. For a mutual fund, its AMFI scheme code or ISIN lets us show its current value from AMFI's daily NAV.</p>
+      <div className="pf-add-grid">
+        <Field label="Where you hold it" id="pf_add_acc" hint="For example Groww, Zerodha or your bank">
+          <TextInput value={account} maxLength={80} autoComplete="off" onChange={(e) => setAccount(e.target.value)} />
+        </Field>
+        <Field label="Fund or stock name" id="pf_add_name">
+          <TextInput value={name} maxLength={80} autoComplete="off" onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label="Type" id="pf_add_type" optional>
+          <Select value={asset} onChange={(e) => setAsset(e.target.value)} options={ASSET_OPTIONS} />
+        </Field>
+        <Field label="Units you hold" id="pf_add_units">
+          <TextInput value={units} inputMode="decimal" maxLength={30} autoComplete="off" onChange={(e) => setUnits(e.target.value)} />
+        </Field>
+        <Field label="AMFI scheme code or ISIN" id="pf_add_code" optional hint="Mutual funds only. It is on your account statement.">
+          <TextInput value={code} maxLength={20} autoComplete="off" spellCheck={false} onChange={(e) => setCode(e.target.value)} />
+        </Field>
+        <Field label="Price per unit today (₹)" id="pf_add_price" optional hint="Used when AMFI has no price, for example for stocks">
+          <TextInput value={price} inputMode="decimal" maxLength={20} autoComplete="off" onChange={(e) => setPrice(e.target.value)} />
+        </Field>
+        <Field label="Amount you invested (₹)" id="pf_add_cost" optional hint="Lets us show your gain or loss">
+          <TextInput value={cost} inputMode="decimal" maxLength={20} autoComplete="off" onChange={(e) => setCost(e.target.value)} />
+        </Field>
+      </div>
+      <Button size="sm" loading={busy} loadingLabel="Adding…" disabled={busy} onClick={save}>Add holding</Button>
+      {msg ? <p className="pf-cv-err" role="alert">{msg}</p> : null}
+      {done ? <p className="pf-add-done" role="status">{done}</p> : null}
+      <p className="pf-cv-hint">Adding keeps your other holdings and saves your list as confirmed today. Each holding keeps its own price date.</p>
+    </div>
+  );
+}
+
+function RemoveHolding({ row, revision }: { row: any; revision: number }) {
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const key = useRef(newKey());
+  async function remove() {
+    setBusy(true); setMsg(null);
+    const r = await api("/portfolio/holdings/remove", { method: "POST", body: {
+      expected_revision: revision, idempotency_key: key.current, reason: "Owner removed a holding",
+      account_ref: row.account_ref, instrument_id: row.instrument_id } });
+    setBusy(false);
+    if (r.ok) { holdingsChanged(); return; }
+    key.current = newKey();
+    setMsg(r.status === 409 ? "Your holdings changed since this page loaded. Reload and try again." : r.error ?? "Could not remove the holding.");
+  }
+  return (
+    <div className="pf-remove">
+      {!ask ? <Button variant="ghost" size="sm" onClick={() => setAsk(true)}>Remove</Button> : (
+        <span className="pf-remove-ask">
+          Remove {row.instrument_id} from your list?{" "}
+          <Button variant="secondary" size="sm" loading={busy} loadingLabel="Removing…" disabled={busy} onClick={remove}>Yes, remove</Button>{" "}
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => setAsk(false)}>Keep it</Button>
+        </span>
+      )}
+      {msg ? <p className="pf-cv-err" role="alert">{msg}</p> : null}
+    </div>
   );
 }

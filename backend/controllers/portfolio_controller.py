@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from backend.core.dependencies import get_current_user
 from backend.core.database import get_db
 from backend.models.models import User
-from backend.schemas.portfolio import HoldingsWrite, SuitabilityWrite, CSVPreview, ShockRequest, AllocationScenario, FundCodeWrite
+from backend.schemas.portfolio import HoldingsWrite, SuitabilityWrite, CSVPreview, ShockRequest, AllocationScenario, FundCodeWrite, HoldingAdd, HoldingRemove
 from backend.services import portfolio_service as portfolio, allocation_service as allocation, current_values_service
 
 router = APIRouter(tags=['portfolio'])
@@ -56,6 +56,16 @@ def current_values(user: User = Depends(get_current_user), db: Session = Depends
 @router.post('/portfolio/holdings/fund-code')
 def set_fund_code(payload: FundCodeWrite, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return current_values_service.set_fund_code(db, user.id, payload)
+
+
+@router.post('/portfolio/holdings/add')
+def add_holding(payload: HoldingAdd, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return current_values_service.add_holding(db, user.id, payload)
+
+
+@router.post('/portfolio/holdings/remove')
+def remove_holding(payload: HoldingRemove, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return current_values_service.remove_holding(db, user.id, payload)
 
 
 @router.post('/portfolio/scenarios')

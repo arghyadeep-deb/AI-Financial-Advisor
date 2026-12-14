@@ -22,10 +22,11 @@ from datetime import date
 from fractions import Fraction
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from backend.core.config import config
 from backend.integrations.market_data.amfi import ISIN, AmfiNavCache, name_key, normalise_fund_code
-from backend.schemas.portfolio import FundCodeWrite, HoldingsWrite
+from backend.schemas.portfolio import FundCodeWrite, HoldingAdd, HoldingRemove, HoldingsWrite
 from backend.services import portfolio_service
 
 NOTICE = ('Educational estimate of what your declared holdings are worth at the latest price we have. '
@@ -198,3 +199,81 @@ def set_fund_code(db, owner, payload: FundCodeWrite):
     write = HoldingsWrite(expected_revision=payload.expected_revision, idempotency_key=payload.idempotency_key,
                           reason=payload.reason, data={**data, 'confirmed': True, 'observations': observations})
     return portfolio_service.write(db, owner, 'holdings', write)
+
+
+OWNER_PRICE_SOURCE = 'Price you entered'
+
+
+def _latest_book(db, owner):
+    """(revision, data) of the latest holdings book; (0, None) when none was ever saved."""
+    try:
+        row = portfolio_service.get(db, owner, 'holdings')
+    except HTTPException as exc:
+        if exc.status_code != 404:
+            raise
+        return 0, None
+    return row.revision, row.data
+
+
+def _write_book(db, owner, payload, observations, inventory_complete):
+    """Save the whole list as confirmed today. Each holding keeps its own price and price date."""
+    day = portfolio_service.today()
+    dated = []
+    for obs in observations:
+        obs = dict(obs)
+        obs['observation_date'] = day.isoformat()
+        dated.append(obs)
+    try:
+        write = HoldingsWrite(expected_revision=payload.expected_revision, idempotency_key=payload.idempotency_key,
+                              reason=payload.reason,
+                              data={'confirmed': True, 'source': 'manual', 'as_of': day.isoformat(),
+                                    'inventory_complete': bool(inventory_complete), 'observations': dated})
+    except ValidationError as exc:
+        first = exc.errors()[0].get('msg', 'Check the details and try again.')
+        raise HTTPException(422, str(first).removeprefix('Value error, ')) from None
+    return portfolio_service.write(db, owner, 'holdings', write)
+
+
+def add_holding(db, owner, payload: HoldingAdd):
+    """Add one holding. The rest of the list is kept as it is and confirmed again as of today."""
+    enabled()
+    account = payload.account_ref.strip()
+    name = payload.instrument_id.strip()
+    if not account or not name:
+        raise HTTPException(422, 'Enter where you hold it and its name.')
+    code = None
+    if payload.fund_code and payload.fund_code.strip():
+        code = normalise_fund_code(payload.fund_code)
+        if code is None:
+            raise HTTPException(422, 'Enter an AMFI scheme code (digits) or a 12-character ISIN.')
+    _, data = _latest_book(db, owner)
+    existing = [dict(o) for o in (data or {}).get('observations', [])]
+    if any(o['account_ref'] == account and o['instrument_id'] == name and not o.get('closed') for o in existing):
+        raise HTTPException(409, 'This holding is already in your list. Remove it first to enter it again.')
+    # A closed row with the same account and name is replaced by the new one, so the list has no overlap.
+    existing = [o for o in existing if not (o['account_ref'] == account and o['instrument_id'] == name)]
+    day = portfolio_service.today().isoformat()
+    new = {'account_ref': account, 'instrument_id': name, 'currency': 'INR', 'units': payload.units.strip(),
+           'observation_date': day, 'corporate_actions_supported': False, 'closed': False}
+    if payload.asset_class:
+        new['asset_class'] = payload.asset_class
+    if code:
+        new['fund_code'] = code
+    if payload.price_paise is not None:
+        new.update(price_paise=payload.price_paise, price_date=day, price_source=OWNER_PRICE_SOURCE, price_version=1)
+    if payload.cost_basis_paise is not None:
+        new['cost_basis_paise'] = payload.cost_basis_paise
+    return _write_book(db, owner, payload, existing + [new], (data or {}).get('inventory_complete', False))
+
+
+def remove_holding(db, owner, payload: HoldingRemove):
+    """Take one holding out of the list. The rest is kept as it is and confirmed again as of today."""
+    enabled()
+    _, data = _latest_book(db, owner)
+    if data is None:
+        raise HTTPException(404, 'Portfolio resource not found.')
+    existing = [dict(o) for o in data['observations']]
+    kept = [o for o in existing if not (o['account_ref'] == payload.account_ref and o['instrument_id'] == payload.instrument_id)]
+    if len(kept) == len(existing):
+        raise HTTPException(404, 'Portfolio resource not found.')
+    return _write_book(db, owner, payload, kept, data.get('inventory_complete', False))

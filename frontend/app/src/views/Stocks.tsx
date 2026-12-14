@@ -55,6 +55,29 @@ export function Stocks() {
   }
 
   const picks: Pick[] = inv.stock_recommendations || [];
+  const split = inv.allocation_status || {};
+  if (gate.status !== "gated" && !picks.length) {
+    // Ideas are on, but this plan has none. Say why, instead of calling the feature switched off.
+    const moderate = split.status === "gated" && /moderate/i.test(String(split.reason || ""));
+    return (
+      <>
+        {HEAD}
+        <div className="stk-empty">
+          <EmptyState illustration="ledger" framed={false} title={moderate ? "No stock ideas at the Moderate risk level" : "No stock ideas for your plan right now"}>
+            <p>{moderate
+              ? "In this pilot, ideas are shown only for Low or High risk comfort. You can try another level in the portfolio planner; it does not change your saved profile."
+              : split.reason ? indianizeText(String(split.reason)) : "Your latest analysis did not suggest any stock ideas. Run it again after you update your profile."}</p>
+            <p className="stk-next">Meanwhile you can:</p>
+            <ul className="stk-links">
+              <li><a href="#/portfolio">{moderate ? "Try Low or High risk in the planner" : "See your rules-based split"} <Arrow /></a></li>
+              <li><a href="#/chat">Ask why we suggest index funds <Arrow /></a></li>
+            </ul>
+          </EmptyState>
+        </div>
+        {DISCLAIMER}
+      </>
+    );
+  }
   if (gate.status === "gated" || !picks.length) {
     return (
       <>

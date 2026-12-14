@@ -274,3 +274,13 @@ test('test_reports_reexports_tax_saving_text', () => {
   assert.match(reports, /taxEstimate=\{taxEstimate\}/);
   assert.match(readFileSync(path.join(src, 'views/Portfolio.tsx'), 'utf8'), /taxEstimate=\{taxEstimate\}/);
 });
+
+test('test_moderate_risk_without_picks_explains_level_not_switched_off', () => {
+  const moderate = { ...inv, named_products: { status: 'available' }, stock_recommendations: [],
+    allocation_status: { status: 'gated', reason: 'No suggested split is shown for the moderate risk level in this pilot.' } };
+  setup({ available_contribution_paise: 100, shortfall_paise: 0 }, moderate);
+  const html = renderView('Stocks');
+  assert.doesNotMatch(html, /switched off in the pilot/);
+  assert.match(html, /No stock ideas at the Moderate risk level/);
+  assert.match(html, /Low or High risk/);
+});
