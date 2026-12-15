@@ -44,7 +44,7 @@ def test_networth_exact_share_provenance_edit_and_conflict(page, live_url, track
     expect(personal).to_contain_text('2026-11-01 • source: entered by you')
     expect(personal).to_contain_text('owned value: ₹33.34')
     expect(personal).to_contain_text('unallocated value: ₹66.67')
-    expect(personal).to_contain_text('Planning allocation unavailable')
+    expect(personal).to_contain_text('not counted as money you can spend or invest')
     page.get_by_text('Edit synthetic_cash', exact=True).click()
     form = section(page, 'Save observation synthetic_cash')
     expect(form.get_by_label('Exact ownership percentage')).to_have_value('33.333333333333333333')

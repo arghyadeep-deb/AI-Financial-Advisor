@@ -442,9 +442,9 @@ def test_monthly_report_shows_checked_totals_and_does_not_invent_investable_mone
     page.fill("#mr_month", "2026-01")
     page.get_by_role("button", name="Create report").click()
     expect(page.get_by_text("Report for 2026-01")).to_be_visible()
-    expect(page.get_by_text("₹45,000.00").first).to_be_visible()                       # money in
+    expect(page.get_by_text("₹45,000").first).to_be_visible()                          # money in, whole rupees
     expect(page.get_by_text("Spending was higher than money in")).to_be_visible()
-    expect(page.get_by_text("The gap is ₹10,000.00")).to_be_visible()
+    expect(page.get_by_text("The gap is ₹10,000")).to_be_visible()
     assert not page.get_by_text("You can invest").count()
     expect(page.get_by_role("cell", name="Synthetic salary")).to_be_visible()
     expect(page.get_by_text("Net worth is not shown")).to_be_visible()

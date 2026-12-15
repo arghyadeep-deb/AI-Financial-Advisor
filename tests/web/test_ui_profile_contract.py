@@ -110,7 +110,7 @@ def test_saved_profile_status_then_profile_load(page, live_url):
     page.on('request', lambda r: requests.append(urlsplit(r.url).path) if r.method == 'GET' and (r.url.endswith('/profile') or r.url.endswith('/profile/status')) else None)
     page.get_by_role('link', name='Profile', exact=False).first.click()
     expect(page.locator('#monthly_income')).not_to_be_empty()
-    assert page.locator('#monthly_income').input_value().replace(',', '') == '100000.00'
+    assert page.locator('#monthly_income').input_value().replace(',', '') == '100000'
     assert requests[:2] == ['/profile/status', '/profile']
 
 
