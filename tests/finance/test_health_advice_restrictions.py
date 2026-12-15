@@ -11,7 +11,7 @@ from tests.finance.test_fin_advice_contract import profile, snapshot
 def test_health_scrubs_named_fund_sip_and_tax_saving_actions():
     health = {
         "priority_actions": [
-            "Build emergency fund in an easy-access savings account until Rs 60,000 gap is filled",
+            "Build emergency fund in an easy-access savings account until the Rs 3,00,000 gap is filled",
             "Start SIP of up to Rs 5,000/month in a diversified index fund",
             "Put Rs 10,000 in the Mirae Asset liquid fund",
             "Use ELSS under 80C to save tax",

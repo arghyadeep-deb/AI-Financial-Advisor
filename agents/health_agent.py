@@ -37,10 +37,13 @@ def _generate_detailed_warnings(profile: dict, engine_result: dict) -> list:
     emergency_gap    = raw.get("emergency_gap", 0)
 
     if emergency_months < 1:
+        has_some = (existing_sav or 0) > 0
         warnings.append({
-            "title": "No Emergency Fund",
+            # "No Emergency Fund" only when nothing is saved; a small fund is still a fund.
+            "title": "Emergency Fund Under 1 Month" if has_some else "No Emergency Fund",
             "severity": "critical",
-            "summary": "You have less than 1 month of expenses saved.",
+            "summary": (f"Your {rs(existing_sav)} saved covers {emergency_months:.1f} months of expenses."
+                        if has_some else "You have no emergency savings yet."),
             "detail": (
                 f"Your current savings cover only {emergency_months:.1f} months of expenses. "
                 f"The recommended minimum is 6 months ({rs(monthly_exp * 6)}). "
@@ -230,6 +233,16 @@ def _generate_detailed_warnings(profile: dict, engine_result: dict) -> list:
     name     = "health_agent",
     tags     = ["agent", "health"]
 )
+def _emergency_topup_text(metrics: dict) -> str:
+    """The app's own monthly emergency-fund top-up: the gap spread over 12 months, rounded up."""
+    gap = metrics.get("emergency_gap") or 0
+    if gap <= 0:
+        return "none needed (6 months already covered)"
+    top = -(-int(round(gap)) // 12)
+    months = -(-int(round(gap)) // top)
+    return f"{rs(top)}/month, closing the {rs(gap)} gap in about {months} months"
+
+
 def run_health_agent(profile: dict) -> dict:
     """
     Calculate financial health score and provide advice.
@@ -275,6 +288,7 @@ RAW METRICS:
 - Monthly Surplus  : {rs(metrics['monthly_surplus'])}
 - Emergency Gap    : {rs(metrics['emergency_gap'])}
 - Emergency Needed : {rs(metrics['emergency_needed'])}
+- Emergency Top-up : {_emergency_topup_text(metrics)}
 
 BUDGET SPLIT (50/20/30 India Rule):
 - Needs (50%)          : {rs(budget['needs'])}/month
@@ -300,6 +314,7 @@ INSTRUCTIONS:
 5. Budget suggestion must use the 50/20/30 numbers provided above
 6. Tone must be encouraging
 7. Describe the credit score only with the band word given above; do not call a score below 750 good, and do not call 800+ ideal or a target
+8. For the emergency fund, use only the Emergency Top-up amount and months given above; never another monthly amount or number of months
 
 Respond in valid JSON only. No extra text. No markdown.
 """

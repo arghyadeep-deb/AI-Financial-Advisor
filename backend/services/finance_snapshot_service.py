@@ -40,18 +40,25 @@ def require_current_snapshot(db, owner, expected_snapshot_id):
                                   'message': 'The financial snapshot changed. Reload it and try again.'})
 
 
-def _ledger_conflicts(profile, facts, report):
-    """Profile declarations versus observed ledger facts: reported side by side, never summed."""
+def _ledger_conflicts(profile, facts, report, used='ledger'):
+    """Profile declarations versus observed ledger facts: reported side by side, never summed.
+
+    ``used`` names the figure the snapshot really uses: 'ledger' when the imported month replaced the
+    profile, 'profile' when the month is not used yet. The note on screen must match the numbers shown.
+    """
     rows = []
     for metric, declared, observed in (
             ('income_paise', getattr(profile, 'monthly_income_paise', None), facts['income_paise']),
             ('expenses_paise', getattr(profile, 'monthly_expenses_paise', None), facts['spending_paise'])):
         picked = resolve([Candidate('user_declared', declared), Candidate('ledger', observed)])
+        used_paise, used_source = picked.value_paise, picked.source
+        if used == 'profile' and declared is not None:
+            used_paise, used_source = declared, 'user_declared'
         rows.append({'metric': metric, 'period': report.month, 'ledger_paise': observed,
                      'ledger_source_type': 'ledger', 'ledger_source_id': report.id,
                      'profile_paise': declared, 'profile_source_type': 'user_declared',
                      'profile_source_id': getattr(profile, 'revision', None) if profile else None,
-                     'used_paise': picked.value_paise, 'used_source': picked.source,
+                     'used_paise': used_paise, 'used_source': used_source,
                      'conflict': picked.conflict, 'combined': False,
                      'status': 'profile_unknown' if declared is None else
                                'conflict' if picked.conflict else 'agree'})
@@ -151,7 +158,17 @@ def sources_changed(db, owner, snapshot):
     source = snapshot.get('source_revision_vector', {})
     report_id = source.get('ledger_report_id')
     if report_id:
-        return reports.read(db, owner, report_id)['stale']
+        seen = source.get('seen')
+        if not isinstance(seen, dict):
+            return reports.read(db, owner, report_id)['stale']  # snapshot made before 'seen' was kept
+        from backend.services import planning_service as planning
+        latest = db.query(MonthlyReport.id).filter_by(user_id=owner).order_by(
+            MonthlyReport.month.desc(), MonthlyReport.created_at.desc(), MonthlyReport.id.desc()).first()
+        if latest is None or latest[0] != report_id:
+            return True  # a newer monthly report now drives the figures, or this one was removed
+        return (seen.get('accounts') != reports.vector(db, owner)
+                or seen.get('planning') != planning.vector(db, owner)
+                or seen.get('report_stale') != reports.read(db, owner, report_id)['stale'])
     return db.query(MonthlyReport.id).filter_by(user_id=owner).first() is not None
 
 
@@ -200,8 +217,13 @@ def current_snapshot(db, owner):
     today = datetime.now(ZoneInfo('Asia/Kolkata')).date()
     historic = report.month != today.strftime('%Y-%m')
     verified = report.snapshot['selected_scope_complete'] and facts['classification_complete']
+    from backend.services import planning_service as planning
     ledger_vector = {'ledger_report_id': report.id, 'ledger_month': report.month, 'accounts': report.vector,
-                     'planning': report.snapshot.get('planning_vector', {})}
+                     'planning': report.snapshot.get('planning_vector', {}),
+                     # What the sources looked like when this snapshot was taken. A report that was already
+                     # out of date then is not a reason to call a fresh analysis out of date.
+                     'seen': {'report_stale': bool(view['stale']), 'rule_version': report.rule_version,
+                              'accounts': reports.vector(db, owner), 'planning': planning.vector(db, owner)}}
     if not verified and profile_based:
         # A month with untagged or unlinked rows would show income or spending as zero. Keep the
         # saved profile figures in charge and say plainly why the imported month is not used yet.
@@ -209,7 +231,7 @@ def current_snapshot(db, owner):
             metric_provenance={**base.metric_provenance, 'ledger_month': 'unverified_not_used'},
             source_revision_vector={**base.source_revision_vector, **ledger_vector},
             rule_versions={'ledger_report': report.rule_version},
-            source_conflicts=_ledger_conflicts(profile, facts, report)))
+            source_conflicts=_ledger_conflicts(profile, facts, report, used='profile')))
     labels = ['observed_ledger', 'household_inventory_unconfirmed']
     if historic:
         labels.append('historical_month')

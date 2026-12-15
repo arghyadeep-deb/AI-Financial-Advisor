@@ -132,6 +132,12 @@ const pz = (p: unknown) => formatPaiseExact(p);
 // Saving a holding from the forms below tells both holdings cards to read the list again.
 const HOLDINGS_EVENT = "advisor:holdings-changed";
 const holdingsChanged = () => window.dispatchEvent(new Event(HOLDINGS_EVENT));
+/** The Current values card shares what it loaded, so the holdings card above shows the same prices. */
+const CURRENT_VALUES_EVENT = "advisor:current-values";
+function shareCurrentValues(data: any) {
+  window.dispatchEvent(new CustomEvent(CURRENT_VALUES_EVENT, { detail: data }));
+}
+
 function useHoldingsTick(): number {
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -171,6 +177,17 @@ export function ObservedHoldings() {
     });
     return () => { live = false; };
   }, [changed]);
+
+  // After an add or remove the two cards load in parallel; take the Current values card's copy as well,
+  // so a slow or failed first read here never leaves this card showing "missing price".
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent).detail;
+      if (d && d.holdings_revision !== undefined) setCv(d);
+    };
+    window.addEventListener(CURRENT_VALUES_EVENT, on);
+    return () => window.removeEventListener(CURRENT_VALUES_EVENT, on);
+  }, []);
 
   let body: ReactNode;
   if (!ready) body = <div aria-busy="true" className="pf-obs-wait">Loading holdings…</div>;
@@ -358,7 +375,7 @@ function CurrentValues() {
       const r = await api("/portfolio/current-values");
       if (!live) return;
       // 404: the pilot preview went off in between. Show nothing, so the page is exactly as before.
-      if (r.ok) { setV(r.data); setState("ready"); } else setState(r.status === 404 ? "hidden" : "error");
+      if (r.ok) { setV(r.data); setState("ready"); shareCurrentValues(r.data); } else setState(r.status === 404 ? "hidden" : "error");
     })();
     return () => { live = false; };
   }, [tick, changed]);

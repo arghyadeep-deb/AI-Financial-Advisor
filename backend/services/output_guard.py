@@ -24,7 +24,7 @@ import re
 from decimal import Decimal
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
-from backend.core.money import MoneyError, format_inr, format_inr_down, months_to_close, paise_to_decimal, rupees_to_paise
+from backend.core.money import MoneyError, format_inr, format_inr_down, format_inr_whole, months_to_close, paise_to_decimal, rupees_to_paise
 from engines.cashflow import FinanceSnapshot
 from engines.advice import (contribution_eligibility, incompatible_instruction, constrain_narratives,
                             constrain_investment_output, projection_availability,
@@ -402,8 +402,77 @@ def _scrub_health_actions(h: Dict[str, Any]) -> None:
     walk(h)
 
 
+_EMERGENCY_WORD = re.compile(r"\bemergenc(?:y|ies)\b", re.I)
+_WHOLE_MONTHS = re.compile(r"(?<![\d.,])(\d{1,3})(?![\d.,])\s*-?\s*months?\b", re.I)
+
+
+def emergency_fund_line(snap: FinanceSnapshot) -> Optional[str]:
+    """The app's own emergency-fund step, worded from the snapshot (None when nothing is short)."""
+    gap = snap.emergency_gap_paise
+    if not gap or gap <= 0:
+        return None
+    if snap.shortfall_paise and snap.shortfall_paise > 0:
+        return (f"Your emergency fund is {format_inr(gap)} short of 6 months of expenses. "
+                "Start topping it up once your monthly gap is closed.")
+    months = months_to_close(gap, snap.reserve_funding_paise)
+    if months is None:
+        return (f"Your emergency fund is {format_inr(gap)} short of 6 months of expenses. "
+                "Top it up once your monthly budget has room.")
+    return (f"Set aside {format_inr_whole(snap.reserve_funding_paise)} a month for your emergency fund. "
+            f"That closes the {format_inr_whole(gap)} gap to 6 months of expenses in "
+            f"{'about 1 month' if months == 1 else f'about {months} months'}.")
+
+
+def emergency_text_matches(text: Any, snap: FinanceSnapshot) -> bool:
+    """True unless model text about the emergency fund quotes an amount or month count the rules don't use."""
+    if not isinstance(text, str) or not _EMERGENCY_WORD.search(text):
+        return True
+    paise = [snap.reserve_funding_paise, snap.emergency_gap_paise, snap.emergency_target_paise,
+             snap.savings_paise, snap.expenses_paise]
+    allowed = {int(round(p / 100)) for p in paise if isinstance(p, int) and p > 0}
+    for m in _AMOUNT.finditer(text):
+        amt = _amount_to_rupees(m.group(1), m.group(2))
+        if amt not in (0, 1) and not any(abs(amt - a) <= 1 for a in allowed):
+            return False
+    months = {3, 6}
+    close = months_to_close(snap.emergency_gap_paise, snap.reserve_funding_paise)
+    if close:
+        months.add(close)
+    return all(int(m.group(1)) in months for m in _WHOLE_MONTHS.finditer(text))
+
+
+def _align_emergency_advice(h: Dict[str, Any], snap: FinanceSnapshot) -> None:
+    """Model-written emergency-fund steps must use the same top-up and timeline as the rules."""
+    line = emergency_fund_line(snap)
+    actions = h.get("priority_actions")
+    if isinstance(actions, list):
+        fixed, placed = [], False
+        for a in actions:
+            if emergency_text_matches(a, snap):
+                fixed.append(a)
+            elif line and not placed:
+                fixed.append(line)
+                placed = True
+        h["priority_actions"] = fixed
+    for area in (h.get("improvement_areas") or []):
+        if not isinstance(area, dict):
+            continue
+        steps = area.get("action_steps")
+        if isinstance(steps, list):
+            kept = [x for x in steps if emergency_text_matches(x, snap)]
+            if len(kept) != len(steps) and line and line not in kept:
+                kept.insert(0, line)
+            area["action_steps"] = kept
+        for key in ("current", "target"):
+            if not emergency_text_matches(area.get(key), snap):
+                area[key] = (f"{format_inr(snap.emergency_target_paise)} (6 months of expenses)"
+                             if key == "target" else
+                             f"{format_inr(snap.savings_paise or 0)} saved")
+
+
 def _guard_health(h: Dict[str, Any], engine_result: Dict[str, Any], snap: FinanceSnapshot) -> Dict[str, Any]:
     _scrub_health_actions(h)
+    _align_emergency_advice(h, snap)
     for k in ("overall_score", "grade", "score_basis", "component_scores"):
         if k in engine_result:
             h[k] = engine_result[k]

@@ -44,3 +44,12 @@ test('units: positive exact decimal, up to 8 places', () => {
   assert.equal(cleanUnits('-2'), undefined);
   assert.equal(cleanUnits(''), undefined);
 });
+
+test('holdings card takes the Current values card prices after an add', () => {
+  // The Current values card shares what it loaded; the holdings card listens and uses it.
+  const cv = source.slice(source.indexOf('function CurrentValues('));
+  assert.match(cv.slice(0, 1500), /shareCurrentValues\(r\.data\)/);
+  const obs = source.slice(source.indexOf('export function ObservedHoldings('), source.indexOf('function CurrentValues('));
+  assert.match(obs, /addEventListener\(CURRENT_VALUES_EVENT/);
+  assert.match(obs, /removeEventListener\(CURRENT_VALUES_EVENT/);
+});
