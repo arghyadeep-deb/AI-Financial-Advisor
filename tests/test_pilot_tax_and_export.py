@@ -175,6 +175,21 @@ def test_analysis_export_pdf(client, monkeypatch):
     assert 'Tax estimate, FY 2026-27' in text and '₹97,500' in text
 
 
+
+def test_analysis_export_safe_amount_matches_app_whole_rupees(client, monkeypatch):
+    """Safe to invest is 2,09,999 paise here. The app and Goals show ₹2,099 (cut to whole rupees), so the PDF must too."""
+    headers = account(client, profile=False)
+    _pilot(monkeypatch)
+    profile = dict(PROFILE, age=23, monthly_income="85000", monthly_expenses="52000", existing_savings="40000",
+                   existing_debts="200000", monthly_debt_payment="8000")
+    assert client.post("/profile", headers=headers, json=profile).status_code == 200
+    snap = client.get('/finance-snapshot', headers=headers).json()['snapshot']
+    assert snap['available_contribution_paise'] == 209999
+    assert client.post('/analysis', headers=headers, json={'analysis_type': 'full'}).status_code == 200
+    text = pdf_text(client.get('/analysis/last/export.pdf', headers=headers))
+    assert 'Safe to invest each month\n₹2,099\n' in text
+    assert '₹2,099.99' not in text
+
 def test_analysis_export_counts_against_export_limit(client, monkeypatch):
     headers = account(client)
     _pilot(monkeypatch)

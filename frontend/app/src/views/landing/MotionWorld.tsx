@@ -6,13 +6,14 @@ import { LANDING_SCENARIO as sample, money } from './storyScenario';
 export type MotionLook = 'halo';
 export const selectedLook = ():MotionLook => 'halo';
 const MediaContext = createContext({active:true,reduced:false});
-/** Decorative video plays once as a short entrance, then settles on a still frame. Nothing loops. */
+/** Decorative video plays once as a short entrance, then settles on a still frame, unless `loop` is set:
+ *  then it keeps moving (the hero coins use a seamless loop cut, halo-loop.mp4, so there is no jump). */
 const SETTLE_SECONDS = 4.5;
 export function MotionWorld({children}:{children:ReactNode}) {
   const reduced = useLandingReducedMotion();
   return <MediaContext.Provider value={{active:!reduced,reduced}}>{children}</MediaContext.Provider>;
 }
-export function SceneVideo({name,className='',eager=false,enabled=true}:{name:string;className?:string;eager?:boolean;enabled?:boolean}) {
+export function SceneVideo({name,className='',eager=false,enabled=true,loop=false}:{name:string;className?:string;eager?:boolean;enabled?:boolean;loop?:boolean}) {
   const {reduced} = useContext(MediaContext);
   const ref = useRef<HTMLVideoElement>(null);
   const started = useRef(false);      // once started, never started again (scroll, theme change, tab focus)
@@ -22,26 +23,29 @@ export function SceneVideo({name,className='',eager=false,enabled=true}:{name:st
     if(!video||reduced) return;
     let timer = 0;
     const settle = ()=>{ window.clearTimeout(timer); video.pause(); };
-    const onTime = ()=>{ if(video.currentTime>=SETTLE_SECONDS) settle(); };
+    const onTime = ()=>{ if(!loop&&video.currentTime>=SETTLE_SECONDS) settle(); };
     const observer = new IntersectionObserver(entries=>{
       if(started.current||!enabled||!entries.some(e=>e.isIntersecting)) return;
       started.current = true;
       setLoaded(true);
-      const play = ()=>{ void video.play().then(()=>{ timer = window.setTimeout(settle,(SETTLE_SECONDS+.3)*1000); }).catch(()=>{/* the poster stays as the still */}); };
+      const play = ()=>{ void video.play().then(()=>{ if(!loop) timer = window.setTimeout(settle,(SETTLE_SECONDS+.3)*1000); }).catch(()=>{/* the poster stays as the still */}); };
       if(video.readyState>=2) play(); else video.addEventListener('loadeddata',play,{once:true});
     },{rootMargin:'120px'});
     observer.observe(video);
     video.addEventListener('timeupdate',onTime);
     video.addEventListener('ended',settle);
-    return ()=>{ observer.disconnect(); window.clearTimeout(timer); video.removeEventListener('timeupdate',onTime); video.removeEventListener('ended',settle); video.pause(); };
-  },[reduced,enabled]);
-  return <video ref={ref} className={className} src={loaded&&!reduced?'/app/motion-media/'+name+'.mp4':undefined} poster={'/app/motion-media/'+name+'.webp'} muted playsInline preload={eager&&!reduced?'auto':'none'} aria-hidden="true"/>;
+    // A looping video that the browser paused while the tab was hidden starts again when it is shown.
+    const resume = ()=>{ if(loop&&started.current&&!document.hidden&&video.paused) void video.play().catch(()=>{}); };
+    document.addEventListener('visibilitychange',resume);
+    return ()=>{ observer.disconnect(); window.clearTimeout(timer); video.removeEventListener('timeupdate',onTime); video.removeEventListener('ended',settle); document.removeEventListener('visibilitychange',resume); video.pause(); };
+  },[reduced,enabled,loop]);
+  return <video ref={ref} className={className} src={loaded&&!reduced?'/app/motion-media/'+name+'.mp4':undefined} poster={'/app/motion-media/'+name+'.webp'} muted playsInline loop={loop} preload={eager&&!reduced?'auto':'none'} aria-hidden="true"/>;
 }
 export function CinematicHero({look,explore,notice}:{look:MotionLook;explore:()=>void;notice:()=>void}) {
   
   return <section className={'l5-hero l5-hero-'+look} aria-labelledby="l3-overview">
     <div className="l5-hero-panel">
-      <SceneVideo name="halo" className="l5-hero-video" eager/>
+      <SceneVideo name="halo-loop" className="l5-hero-video" eager loop/>
       <div className="l5-hero-shade" aria-hidden="true"/>
       <div className="l5-hero-content">
         <h1 id="l3-overview" tabIndex={-1}><span>Know what’s left</span><br/><span className="l5-display-accent">after the essentials</span></h1>

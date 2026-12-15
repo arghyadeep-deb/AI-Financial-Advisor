@@ -433,11 +433,11 @@ def _guard_health(h: Dict[str, Any], engine_result: Dict[str, Any], snap: Financ
 def _guard_rebalance(r: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "status": "unavailable",
-        "reason": "Rebalancing needs your actual holdings by asset class. Only a total was provided, "
-                  "so no drift or reallocation advice is shown.",
+        "reason": "Rebalancing advice is not turned on in this pilot, so no drift or reallocation "
+                  "advice is shown. Holdings you add on Portfolio are valued there.",
         "needs_rebalancing": False, "drift_analysis": [], "rebalancing_method": "none",
         "rebalancing_actions": [], "tax_impact": "", "next_rebalance_date": "",
-        "summary": "Add your holdings by asset class to enable rebalancing.",
+        "summary": "Rebalancing advice is not turned on in this pilot.",
     }
 
 
@@ -887,7 +887,7 @@ def enforce(results: Dict[str, Any], errors: Dict[str, Any], snapshot: FinanceSn
     if "rebalance" in results:
         results["rebalance"] = _guard_rebalance(results["rebalance"])
         section_status["rebalance"] = {"status": "complete", "source": "unavailable",
-                                       "reason": "holdings_breakdown_not_provided"}
+                                       "reason": "rebalancing_not_enabled"}
     if "optimizer" in results:
         results["optimizer"] = _guard_optimizer(results["optimizer"], snapshot)
     if "credit" in results:

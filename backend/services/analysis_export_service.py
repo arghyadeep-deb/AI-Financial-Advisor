@@ -215,7 +215,7 @@ def render(last: dict, profile: Any, tax: dict | None) -> bytes:
               if type(snap.get('monthly_debt_payment_paise')) is int and snap['monthly_debt_payment_paise'] > 0
               and type(snap.get('surplus_paise')) is int else []),
             ['Monthly shortfall', rupees(k.get('monthly_shortfall'))],
-            ['Safe to invest each month', paise_text(safe) if type(safe) is int and safe >= 0 else 'Not available'],
+            ['Safe to invest each month', paise_text(safe - safe % 100) if type(safe) is int and safe >= 0 else 'Not available'],
             ['Emergency fund gap', rupees(k.get('emergency_fund_gap'))],
             ['Annual tax saving', tax_saving_text(k.get('annual_tax_saving'), tax)],
         ], [250, 249])

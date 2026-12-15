@@ -150,10 +150,13 @@ const STATUS_SENTENCE: Record<string, string> = {
 const MISSING_WORD: Record<string, string> = { price: "price", price_paise: "price", price_date: "price date", price_source: "price source", price_version: "price version", price_expires: "price expiry date", price_expiry: "price expiry date", currency: "currency", currency_mismatch: "currency does not match", future_price: "price dated in the future", expired_price: "price has expired" };
 const missingWords = (codes: unknown): string => (Array.isArray(codes) ? codes : []).map((c) => MISSING_WORD[String(c)] ?? String(c).replace(/_/g, " ")).join(", ");
 
-function ObservedHoldings() {
+export function ObservedHoldings() {
   const [v, setV] = useState<any>(null);
   const [fail, setFail] = useState<{ status: number; error: string | null } | null>(null);
   const [ready, setReady] = useState(false);
+  // Pilot preview: the same server prices as the Current values card (AMFI NAV for funds, else the
+  // owner's dated price), so both cards show one value per holding. Off or failing: strict valuation only.
+  const [cv, setCv] = useState<any>(null);
   const changed = useHoldingsTick();
 
   useEffect(() => {
@@ -162,6 +165,9 @@ function ObservedHoldings() {
       if (!live) return;
       if (r.ok) { setV(r.data); setFail(null); } else setFail({ status: r.status, error: r.error });
       setReady(true);
+    });
+    void api("/portfolio/current-values").then((r) => {
+      if (live) setCv(r.ok && r.data && r.data.holdings_revision !== undefined ? r.data : null);
     });
     return () => { live = false; };
   }, [changed]);
@@ -179,6 +185,10 @@ function ObservedHoldings() {
     let openIndex = 0;
     const STATUS_WORD: Record<string, string> = { complete: "Complete", partial: "Partly priced", unavailable: "Not available" };
     const known = typeof v.known_subtotal_paise === "number" ? v.known_subtotal_paise : null;
+    // Use the Current values prices only when they describe this same list of holdings.
+    const shared = cv && cv.priced_holdings > 0 && cv.holdings_revision === v.holdings_revision ? cv : null;
+    const cvRow = (x: any) => (shared?.holdings || []).find((r: any) => r.instrument_id === x.instrument_id && r.account_ref === x.account_ref && typeof r.value_paise === "number");
+    const status = shared ? shared.status : v.status;
     const classes = Object.entries(v.asset_class_paise || {}) as [string, number][];
     body = none ? (
       <div className="pf-obs-empty">
@@ -188,16 +198,25 @@ function ObservedHoldings() {
     ) : (
       <>
         <div className="pf-sum">
-          <StatBlock size="md" label="Total value" value={typeof v.total_value_paise === "number" ? pz(v.total_value_paise) : "Unknown"} note={STATUS_WORD[v.status] ?? String(v.status)} />
-          <StatBlock size="md" label="Priced so far" value={pz(v.known_subtotal_paise)} note={`${v.priced_positions} of ${v.total_positions} holdings priced`} />
+          {shared ? (
+            <>
+              <StatBlock size="md" label="Total value" value={typeof shared.total_value_paise === "number" ? rupees(shared.total_value_paise, "Unknown") : "Unknown"} note={STATUS_WORD[shared.status] ?? String(shared.status)} />
+              <StatBlock size="md" label="Priced so far" value={rupees(shared.known_value_paise, "Unknown")} note={`${shared.priced_holdings} of ${shared.total_holdings} holdings priced`} />
+            </>
+          ) : (
+            <>
+              <StatBlock size="md" label="Total value" value={typeof v.total_value_paise === "number" ? pz(v.total_value_paise) : "Unknown"} note={STATUS_WORD[v.status] ?? String(v.status)} />
+              <StatBlock size="md" label="Priced so far" value={pz(v.known_subtotal_paise)} note={`${v.priced_positions} of ${v.total_positions} holdings priced`} />
+            </>
+          )}
           <StatBlock size="md" label="As of" value={formatDate(v.as_of)} note={v.stale ? "Out of date" : "Dated valuation"} />
         </div>
-        <p className="pf-obs-status">{STATUS_SENTENCE[v.status] ?? "Status not available."}</p>
-        {(v.position_valuations || []).some((x: any) => x.missing_inputs?.length) ? (
+        <p className="pf-obs-status">{STATUS_SENTENCE[status] ?? "Status not available."}{shared ? " Values use the same prices as Current values below: AMFI's NAV for funds, otherwise the dated price you entered." : ""}</p>
+        {(v.position_valuations || []).some((x: any) => x.missing_inputs?.length && !cvRow(x)) ? (
           <div className="pf-obs-missing">
             <h3 className="pf-h3">Holdings missing information</h3>
             <ul className="an-list">
-              {(v.position_valuations || []).filter((x: any) => x.missing_inputs?.length).map((x: any, i: number) => (
+              {(v.position_valuations || []).filter((x: any) => x.missing_inputs?.length && !cvRow(x)).map((x: any, i: number) => (
                 <li key={i}>{x.instrument_id} • {x.account_ref}: no value shown, missing {missingWords(x.missing_inputs)}.</li>
               ))}
             </ul>
@@ -206,7 +225,7 @@ function ObservedHoldings() {
         <p className="pf-obs-returns">{typeof v.performance_status === "string" && !v.performance_status.startsWith("unavailable") ? "Returns: " + v.performance_status : "Returns: not available. A return needs dated cash flows and valuations for each holding, and we do not have them, so we show none and make no comparison with an index."}</p>
         <p className="pf-obs-note">These are the holdings you declared, shown as observed. A what-if on this page is a separate, unsaved calculation and never changes them. Nothing here is advice to buy or sell.</p>
         {v.superseded ? <Banner kind="warn" lead="A newer list of holdings exists.">This valuation is for an older revision. Reload to see the latest one.</Banner> : null}
-        {v.status !== "complete" ? <p className="pf-obs-rule">A total appears only when every holding has a dated price. A missing price is never counted as zero.</p> : null}
+        {status !== "complete" ? <p className="pf-obs-rule">A total appears only when every holding has a dated price. A missing price is never counted as zero.</p> : null}
         {classes.length && known ? (
           <div className="pf-alloc" role="group" aria-label="Priced value by asset class">
             <h3 className="pf-h3">By asset class</h3>
@@ -227,14 +246,17 @@ function ObservedHoldings() {
             const missing = !p.closed && (v.missing_price_observations || []).includes(String(openIndex));
             if (!p.closed) openIndex++;
             const pv = (v.position_valuations || []).find((x: any) => x.instrument_id === p.instrument_id && x.account_ref === p.account_ref);
+            const cr = p.closed ? null : cvRow(p);
             return (
               <details key={i} className="pf-obs-item">
                 <summary>{p.instrument_id} • {p.account_ref}</summary>
                 <div className="pf-obs-detail">
                   <p>Holding: {p.units} {Number(p.units) === 1 ? "unit" : "units"} • {p.currency ?? "currency unknown"} • observed {formatDate(p.observation_date)} • {p.closed ? "position closed" : "still held"}</p>
-                  <p>Quote status: {p.closed ? "closed" : missing ? "unavailable" : "available at valuation date"} • portfolio valuation status: {v.status}</p>
-                  <p>Unit price: {pz(p.price_paise)} • price date: {p.price_date ? formatDate(p.price_date) : "unknown"} • source: {p.price_source ?? "unknown"} • version: {p.price_version ?? "unknown"} • expires: {p.price_expires ? formatDate(p.price_expires) : "unknown"}</p>
-                  {pv ? <p>This holding's value: {pv.value_paise === null || pv.value_paise === undefined ? "unknown" : pz(pv.value_paise)}{pv.missing_inputs?.length ? " • missing: " + pv.missing_inputs.join(", ").replace(/_/g, " ") : ""}</p> : null}
+                  <p>Quote status: {p.closed ? "closed" : cr ? cr.label : missing ? "unavailable" : "available at valuation date"} • portfolio valuation status: {status}</p>
+                  {cr && cr.basis === "amfi_nav" ? <p>Unit price: NAV ₹{cr.nav} • price date: {formatDate(cr.price_date)} • source: AMFI{cr.scheme_name ? ` (${cr.scheme_name})` : ""}</p>
+                    : <p>Unit price: {pz(p.price_paise)} • price date: {p.price_date ? formatDate(p.price_date) : "unknown"} • source: {p.price_source ?? "unknown"} • version: {p.price_version ?? "unknown"} • expires: {p.price_expires ? formatDate(p.price_expires) : "unknown"}</p>}
+                  {cr ? <p>This holding's value: {rupees(cr.value_paise)} • {cr.label}</p>
+                    : pv ? <p>This holding's value: {pv.value_paise === null || pv.value_paise === undefined ? "unknown" : pz(pv.value_paise)}{pv.missing_inputs?.length ? " • missing: " + pv.missing_inputs.join(", ").replace(/_/g, " ") : ""}</p> : null}
                   <p>Cost basis: {pz(p.cost_basis_paise)} • issuer: {p.issuer_id ?? "unknown"} • asset class: {p.asset_class ?? "unknown"}</p>
                 </div>
               </details>
@@ -244,6 +266,7 @@ function ObservedHoldings() {
         <details className="pf-tech">
           <summary>Valuation details and sources</summary>
           <div className="pf-obs">
+            {shared ? <p>The figures in this section come from the strict valuation, which counts only prices you entered with a date, source and expiry. The values above use AMFI's NAV for funds, so the two can differ.</p> : null}
             <p>Valuation status: {v.status}{v.status === "complete" && !v.stale ? " (current dated valuation)" : ""} • as of: {formatDate(v.as_of)} • observation date: {formatDate(v.observation_date)} • holdings revision {v.holdings_revision}</p>
             <p>Total value: {pz(v.total_value_paise)} • dated total: {pz(v.dated_total_value_paise)} • known subtotal (priced subset): {pz(v.known_subtotal_paise)}</p>
             <p>Currency: {v.currency ?? "unknown"} • verification: {v.verification} • stale: {String(v.stale)}</p>

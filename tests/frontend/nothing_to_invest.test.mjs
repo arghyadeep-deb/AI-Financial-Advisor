@@ -284,3 +284,48 @@ test('test_moderate_risk_without_picks_explains_level_not_switched_off', () => {
   assert.match(html, /No stock ideas at the Moderate risk level/);
   assert.match(html, /Low or High risk/);
 });
+
+// Observed holdings uses the Current values prices when both describe the same holdings revision (Dec 15 live flaw:
+// the card said Unknown / 0 of 1 priced while Current values showed the fund's AMFI value).
+function renderPart(viewFile, fn, values) {
+  const file = path.join(src, `views/${viewFile}.tsx`);
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const own = [], others = [];
+  const visit = (n, inFn) => {
+    const here = inFn || (ts.isFunctionDeclaration(n) && n.name?.text === fn);
+    if (ts.isVariableDeclaration(n) && n.initializer && ts.isCallExpression(n.initializer)
+        && n.initializer.expression.getText(source) === 'useState') (here ? own : others).push(n.name.elements[0].name.text);
+    ts.forEachChild(n, (c) => visit(c, here));
+  };
+  visit(source, false);
+  hookNames = [...own, ...others]; hookIndex = 0; hookValues = { ready: true, ...values };
+  return renderToStaticMarkup(h(load(file)[fn]));
+}
+const obsVal = { holdings_revision: 3, status: 'unavailable', as_of: '2026-12-15', priced_positions: 0, total_positions: 1,
+  known_subtotal_paise: 0, total_value_paise: null, missing_price_observations: ['0'], asset_class_paise: {},
+  position_valuations: [{ account_ref: 'Test folio', instrument_id: 'Test fund', status: 'unavailable', value_paise: null,
+    missing_inputs: ['missing_price', 'missing_price_date', 'missing_versioned_source', 'missing_expiry'] }],
+  observations: [{ account_ref: 'Test folio', instrument_id: 'Test fund', units: '1', currency: 'INR', observation_date: '2026-12-15' }] };
+const obsCv = { holdings_revision: 3, status: 'complete', total_value_paise: 18268, known_value_paise: 18268, priced_holdings: 1, total_holdings: 1,
+  holdings: [{ account_ref: 'Test folio', instrument_id: 'Test fund', basis: 'amfi_nav', nav: '182.6760', price_date: '2026-12-14',
+    scheme_name: 'Sample Index Fund - Direct Plan - Growth', label: 'AMFI NAV on 14 Dec 2026', value_paise: 18268 }] };
+
+test('test_observed_holdings_uses_current_values_price_for_same_revision', () => {
+  const html = renderPart('Portfolio', 'ObservedHoldings', { v: obsVal, cv: obsCv });
+  assert.match(html, /Complete: every holding has a dated price/);
+  assert.match(html, /This holding&#x27;s value: ₹183 • AMFI NAV on 14 Dec 2026/);
+  assert.match(html, /strict valuation, which counts only prices you entered/);
+  assert.match(html, /NAV ₹182\.6760/);
+  assert.ok(!html.includes('Holdings missing information'));
+  assert.ok(!html.includes('Not available: no holding'));
+});
+
+test('test_observed_holdings_keeps_strict_valuation_when_revision_differs_or_no_current_values', () => {
+  for (const cv of [null, { ...obsCv, holdings_revision: 2 }]) {
+    const html = renderPart('Portfolio', 'ObservedHoldings', { v: obsVal, cv });
+    assert.match(html, /Not available: no holding has a dated price yet/);
+    assert.match(html, /This holding&#x27;s value: unknown/);
+    assert.match(html, /Holdings missing information/);
+    assert.ok(!html.includes('AMFI NAV on'));
+  }
+});

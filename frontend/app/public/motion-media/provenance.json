@@ -120,5 +120,17 @@
     "derived_from": "pond.mp4",
     "method": "First video frame, scaled to 1600px WebP",
     "bytes": 66572
+  },
+  {
+    "file": "halo-loop.mp4",
+    "source": "Derived from halo.mp4 (same source): 1.2 s crossfade from the end into the start so it loops with no jump",
+    "bytes": 4143368,
+    "origin": "Re-cut of the user-supplied halo.mp4 for a continuous hero loop"
+  },
+  {
+    "file": "halo-loop.webp",
+    "source": "First frame of halo-loop.mp4",
+    "bytes": 88844,
+    "origin": "Poster for halo-loop.mp4"
   }
 ]

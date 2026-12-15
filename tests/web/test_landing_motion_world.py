@@ -55,18 +55,18 @@ def test_motion_concept_static_path_and_financial_journey(page, live_url, look, 
 def test_motion_plays_once_settles_and_pointer_carousel(page, live_url):
     page.emulate_media(reduced_motion='no-preference')
     page.goto(f'{live_url}/app/?look=halo#/')
-    # No global Play/Pause control, and nothing loops.
+    # No global Play/Pause control. Only the hero coins loop (owner's ask, Dec 15); card videos do not.
     expect(page.get_by_role('button', name=re.compile('motion', re.I))).to_have_count(0)
-    assert page.locator('video').evaluate_all('v => v.every(x => !x.loop)')
-    # The hero plays, then settles on a still within five seconds.
+    assert page.locator('.l5-hero-video').evaluate('v => v.loop')
+    assert page.locator('video:not(.l5-hero-video)').evaluate_all('v => v.every(x => !x.loop)')
+    # The hero coins keep moving past the old five-second settle point.
     page.wait_for_function("() => document.querySelector('.l5-hero-video').currentTime > 0.2", timeout=8000)
-    page.wait_for_function("() => document.querySelector('.l5-hero-video').paused", timeout=8000)
-    settled = page.locator('.l5-hero-video').evaluate('v => v.currentTime')
-    assert settled <= 5.2
-    # A theme change must not start it again.
+    page.wait_for_timeout(7000)
+    assert not page.locator('.l5-hero-video').evaluate('v => v.paused')
+    # A theme change does not stop them.
     page.get_by_role('button', name='Switch to dark mode').click()
     page.wait_for_timeout(1200)
-    assert page.locator('.l5-hero-video').evaluate('v => v.paused')
+    assert not page.locator('.l5-hero-video').evaluate('v => v.paused')
     carousel = page.get_by_role('region', name='Fictional monthly summary figures')
     carousel.scroll_into_view_if_needed()
     box = carousel.bounding_box()
@@ -75,9 +75,9 @@ def test_motion_plays_once_settles_and_pointer_carousel(page, live_url):
     page.mouse.move(box['x'] + box['width']*.6 - 100, box['y'] + box['height']*.5, steps=8)
     page.mouse.up()
     expect(page.locator('.l5-orbit-controls')).to_contain_text('Left in this example')
-    # Scrolling away and back must not replay it.
+    # Scrolling away and back leaves the coins moving.
     page.evaluate('window.scrollTo(0, 0)')
     page.wait_for_timeout(800)
-    assert page.locator('.l5-hero-video').evaluate('v => v.paused')
+    assert not page.locator('.l5-hero-video').evaluate('v => v.paused')
     page.emulate_media(reduced_motion='reduce')
     assert page.locator('.l5-hero-video').evaluate('v => v.paused')
