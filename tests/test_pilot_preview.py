@@ -1,0 +1,56 @@
+"""Owner testing switch (PILOT_PREVIEW_FEATURES): on only while sign-up is invite-only with an invite list."""
+import pytest
+from sqlalchemy.orm import Session
+
+from backend.core.config import config
+from backend.core.feature_flags import allocation_public_eligible
+from backend.services import household_service
+from backend.services.output_guard import named_products_enabled
+from tests.test_stage_c_statements import setup, synthetic_config  # noqa: F401
+
+
+@pytest.fixture
+def production(monkeypatch):
+    monkeypatch.setattr(type(config), 'is_production_like', property(lambda self: True))
+    monkeypatch.setattr(config, 'SYNTHETIC_HOUSEHOLDS_ENABLED', False)
+
+
+def _pilot(monkeypatch, *, preview=True, invite_only=True, emails=frozenset({'owner@example.com'})):
+    monkeypatch.setattr(config, 'PILOT_PREVIEW_FEATURES', preview)
+    monkeypatch.setattr(config, 'SIGNUP_INVITE_ONLY', invite_only)
+    monkeypatch.setattr(config, 'SIGNUP_ALLOWED_EMAILS', emails)
+
+
+def test_off_by_default(production):
+    assert config.PILOT_PREVIEW_FEATURES is False
+    assert not config.pilot_preview_active
+    assert not config.households_active
+    assert not named_products_enabled()
+
+
+def test_on_for_invite_only_pilot(production, monkeypatch):
+    _pilot(monkeypatch)
+    assert config.pilot_preview_active
+    assert config.households_active
+    assert named_products_enabled()
+    # The public release gate itself stays closed.
+    assert allocation_public_eligible() is False
+
+
+@pytest.mark.parametrize('invite_only,emails', [(False, frozenset({'owner@example.com'})), (True, frozenset())])
+def test_open_sign_up_switches_preview_off(production, monkeypatch, invite_only, emails):
+    _pilot(monkeypatch, invite_only=invite_only, emails=emails)
+    assert not config.pilot_preview_active
+    assert not config.households_active
+    assert not named_products_enabled()
+
+
+def test_household_capability_follows_preview(monkeypatch, db_engine, synthetic_config):  # noqa: F811
+    with Session(db_engine) as db:
+        user, _ = setup(db)
+        monkeypatch.setattr(config, 'SYNTHETIC_HOUSEHOLDS_ENABLED', False)
+        monkeypatch.setattr(type(config), 'is_production_like', property(lambda self: True))
+        assert household_service.capability(db, user.id)['state'] == 'disabled'
+        _pilot(monkeypatch)
+        assert household_service.capability(db, user.id)['state'] == 'empty'
+        assert household_service.capability(db, user.id, 'protection')['state'] == 'empty'

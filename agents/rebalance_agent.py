@@ -1,6 +1,8 @@
+from backend.core.money import rs
 import json
-from langsmith import traceable
+from backend.core.telemetry import traceable
 from utils.llm_brain import call_llm
+from agents._llm_json import call_agent, parse_json_reply
 from intelligence.system_prompts import REBALANCE_AGENT_PROMPT
 from rag.retriever import get_portfolio_allocation
 
@@ -18,6 +20,12 @@ def run_rebalance_agent(
     Suggest portfolio rebalancing actions.
     Traced in LangSmith under rebalance_agent.
     """
+
+    if investment_result.get("total_monthly_investment") is None:
+        # The existing public gate already requires actual holdings. Unknown
+        # SIPs must not enter the legacy redirect calculation as zero.
+        from backend.services.output_guard import _guard_rebalance
+        return {**_guard_rebalance({}), "missing_inputs": ["total_monthly_investment"]}
 
     existing_invest = profile.get("existing_investments", 0)
     risk            = profile.get("risk_tolerance", "moderate")
@@ -41,8 +49,8 @@ def run_rebalance_agent(
 === USER PORTFOLIO DATA ===
 Age                    : {age}
 Risk Tolerance         : {risk}
-Total Portfolio Value  : Rs {existing_invest:,.0f}
-Monthly SIP            : Rs {total_sip:,.0f}
+Total Portfolio Value  : {rs(existing_invest)}
+Monthly SIP            : {rs(total_sip)}
 
 === CURRENT ALLOCATION ===
 {json.dumps(current_alloc, indent=2)}
@@ -71,26 +79,19 @@ RULES:
 Respond in valid JSON only. No extra text. No markdown.
 """
 
-    try:
-        raw_response = call_llm(
-            system_prompt = REBALANCE_AGENT_PROMPT,
-            user_message  = user_message,
-            max_tokens    = 1000,
-            agent_name    = "rebalance_agent"
-        )
-        return _parse_response(
-            raw_response, drift_analysis, needs_rebalancing,
-            method, current_alloc, target_alloc,
-            existing_invest, total_sip, sip_plan
-        )
-    except Exception as e:
-        fallback = _fallback_response(
-            drift_analysis, needs_rebalancing, method,
-            current_alloc, target_alloc, existing_invest, total_sip, sip_plan
-        )
-        fallback["llm_error"] = str(e)
-        fallback["fallback_used"] = True
-        return fallback
+    fallback_args = (
+        drift_analysis, needs_rebalancing, method,
+        current_alloc, target_alloc, existing_invest, total_sip, sip_plan
+    )
+    return call_agent(
+        call_llm,
+        system_prompt = REBALANCE_AGENT_PROMPT,
+        user_message  = user_message,
+        max_tokens    = 1000,
+        agent_name    = "rebalance_agent",
+        parse         = lambda raw: _parse_response(raw, *fallback_args),
+        fallback      = lambda: _fallback_response(*fallback_args),
+    )
 
 
 def _calculate_drift(current_alloc, target_alloc, portfolio_value):
@@ -115,18 +116,10 @@ def _calculate_drift(current_alloc, target_alloc, portfolio_value):
 def _parse_response(raw, drift_analysis, needs_rebalancing,
                     method, current_alloc, target_alloc,
                     portfolio_value, total_sip, sip_plan):
-    try:
-        cleaned = raw.strip()
-        if cleaned.startswith("```"):
-            lines   = cleaned.split("\n")
-            lines   = [l for l in lines if not l.startswith("```")]
-            cleaned = "\n".join(lines)
-        return json.loads(cleaned)
-    except json.JSONDecodeError:
-        return _fallback_response(
-            drift_analysis, needs_rebalancing, method,
-            current_alloc, target_alloc, portfolio_value, total_sip, sip_plan
-        )
+    return parse_json_reply(raw, lambda data: data, lambda: _fallback_response(
+        drift_analysis, needs_rebalancing, method,
+        current_alloc, target_alloc, portfolio_value, total_sip, sip_plan
+    ))
 
 
 def _fallback_response(drift_analysis, needs_rebalancing, method,
@@ -150,7 +143,7 @@ def _fallback_response(drift_analysis, needs_rebalancing, method,
 
     for asset in underweight:
         to_instrument = {
-            "debt": "Parag Parikh Liquid Fund or PPF",
+            "debt": "A liquid fund or PPF",
             "gold": "Sovereign Gold Bonds or Gold ETF"
         }.get(asset["asset_class"], "Nifty 50 Index Fund")
 

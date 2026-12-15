@@ -1,0 +1,31 @@
+.cr-score { font-size: var(--fs-body); }
+.cr-score strong { font-family: var(--font-serif); font-weight: 400; font-size: var(--fs-h1); line-height: var(--lh-h1); margin-left: var(--s-1); font-feature-settings: "tnum" 1; }
+.cr-matches { list-style: none; border-top: 1px solid var(--border); }
+.cr-match { padding: var(--s-4) 0; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: var(--s-3); }
+.cr-match-name { font-size: var(--fs-h3); }
+.cr-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: var(--s-4) var(--s-6); }
+.cr-col-title { font-size: var(--fs-small); font-weight: 600; color: var(--ink-2); }
+.cr-disclaimer { margin-top: var(--s-4); }
+
+/* Text-led product face: real bank and product name, honest about having no artwork. */
+.cr-face { display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-4); max-width: 320px; aspect-ratio: 1.586; padding: var(--s-4); border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--raised); color: var(--ink); }
+.cr-face-bank { font-size: var(--fs-small); color: var(--ink-2); }
+.cr-face-name { font-family: var(--font-serif); font-size: 22px; line-height: 1.2; overflow-wrap: anywhere; }
+.cr-face-note { font-size: var(--fs-label); color: var(--muted); }
+
+/* Optional evidence behind a score entry. */
+.cr-more { margin-top: var(--s-4); border-top: 1px solid var(--border); }
+.cr-more > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 500; }
+.cr-more-body { display: grid; gap: var(--s-3); padding-bottom: var(--s-3); }
+.cr-more-h { margin: var(--s-3) 0 0; font-size: var(--fs-small); font-weight: 600; color: var(--ink-2); }
+.cr-card-row { border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s-3) var(--s-4); display: grid; gap: var(--s-2); }
+.cr-card-row legend { padding: 0 var(--s-2); font-size: var(--fs-small); color: var(--ink-2); }
+.cr-cards-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.cr-cards-list li { display: flex; flex-wrap: wrap; gap: 2px var(--s-4); padding: var(--s-3); background: var(--raised); border-radius: var(--r-md); font-variant-numeric: tabular-nums; }
+.cr-cards-list small { flex-basis: 100%; color: var(--muted); }
+
+/* Plain education under the score: range, what moves it, how Health counts it, where to get it. */
+.cr-learn { margin-top: var(--s-6); padding-top: var(--s-4); border-top: 1px solid var(--border); }
+.cr-learn .mn-form-title:not(:first-child) { margin-top: var(--s-3); }
+.cr-band { font-weight: 500; }
+.cr-bands { font-variant-numeric: tabular-nums; }

@@ -1,0 +1,5 @@
+.pr-form { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.pr-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: var(--s-3) var(--s-4); }
+.pr-msg:empty { display: none; }
+.pr-facts { margin-bottom: var(--s-5); padding: var(--s-3) 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.pr-facts p { padding: 2px 0; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--ink-2); overflow-wrap: anywhere; }

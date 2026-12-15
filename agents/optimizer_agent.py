@@ -1,6 +1,8 @@
+from backend.core.money import rs
 import json
-from langsmith import traceable
+from backend.core.telemetry import traceable
 from utils.llm_brain import call_llm
+from agents._llm_json import call_agent, parse_json_reply
 from intelligence.system_prompts import OPTIMIZER_AGENT_PROMPT
 
 
@@ -18,6 +20,14 @@ def run_optimizer_agent(
     Find portfolio optimization opportunities.
     Traced in LangSmith under optimizer_agent.
     """
+
+    if investment_result.get("total_monthly_investment") is None:
+        return {"status": "unavailable", "reason_code": "monthly_sip_unknown",
+                "reason": "Confirm the missing investment inputs before reviewing optimization advice.",
+                "missing_inputs": ["total_monthly_investment"],
+                "optimization_opportunities": [], "tax_saving_suggestions": [],
+                "rebalancing_needed": False, "rebalancing_actions": [],
+                "total_optimization_value": None}
 
     monthly_income   = profile.get("monthly_income",       0)
     monthly_expenses = profile.get("monthly_expenses",     0)
@@ -49,30 +59,30 @@ def run_optimizer_agent(
 === USER FINANCIAL PROFILE ===
 Age                    : {age}
 Employment             : {employment}
-Monthly Income         : Rs {monthly_income:,.0f}
-Monthly Surplus        : Rs {monthly_surplus:,.0f}
-Existing Savings       : Rs {existing_savings:,.0f}
-Existing Investments   : Rs {existing_invest:,.0f}
+Monthly Income         : {rs(monthly_income)}
+Monthly Surplus        : {rs(monthly_surplus)}
+Existing Savings       : {rs(existing_savings)}
+Existing Investments   : {rs(existing_invest)}
 Risk Tolerance         : {risk}
 Financial Goals        : {goals}
 
 === CURRENT INVESTMENT PLAN ===
 Portfolio Allocation   : {json.dumps(current_alloc)}
-Monthly SIP Total      : Rs {total_sip:,.0f}
+Monthly SIP Total      : {rs(total_sip)}
 Health Score           : {health_score}/100
 
 === TAX SAVING ANALYSIS ===
 Tax Bracket            : {int(tax_bracket * 100)}%
-Current 80C Used       : Rs {current_80c:,.0f}
-80C Remaining Limit    : Rs {remaining_80c:,.0f}
-Potential 80C Saving   : Rs {potential_80c:,.0f}
-Current NPS (80CCD 1B) : Rs {current_nps:,.0f}
-NPS Remaining Limit    : Rs {remaining_nps:,.0f}
-Potential NPS Saving   : Rs {potential_nps:,.0f}
+Current 80C Used       : {rs(current_80c)}
+80C Remaining Limit    : {rs(remaining_80c)}
+Potential 80C Saving   : {rs(potential_80c)}
+Current NPS (80CCD 1B) : {rs(current_nps)}
+NPS Remaining Limit    : {rs(remaining_nps)}
+Potential NPS Saving   : {rs(potential_nps)}
 
 === DIRECT PLAN OPPORTUNITY ===
-Existing Investments   : Rs {existing_invest:,.0f}
-Estimated Saving       : Rs {direct_plan_save:,.0f}/year (1% expense ratio difference)
+Existing Investments   : {rs(existing_invest)}
+Estimated Saving       : {rs(direct_plan_save)}/year (1% expense ratio difference)
 
 === IMPROVEMENT AREAS ===
 {json.dumps([i.get('area', '') for i in improvements], indent=2)}
@@ -84,57 +94,39 @@ CHECK FOR:
 1. 80C gap — fully utilizing Rs 1,50,000 limit?
 2. NPS 80CCD(1B) — extra Rs 50,000 deduction?
 3. 80D — health insurance for Rs 25,000 deduction?
-4. Direct vs regular mutual fund plans
-5. FD vs liquid fund
-6. Emergency fund in savings vs liquid fund
-7. ULIP or endowment plan exit
-8. Credit card optimization
-9. Portfolio rebalancing
-10. SIP step-up
+4. Whether existing mutual funds are direct plans (plan type is not recorded; say "check whether")
+5. SIP step-up when income rises
+
+Only mention products listed above in the profile. Do not assume FDs, ULIPs, credit cards or regular plans,
+do not tell the user to sell or exit anything, and do not promise any return or interest rate.
 
 Respond in valid JSON only. No extra text. No markdown.
 """
 
-    try:
-        raw_response = call_llm(
-            system_prompt = OPTIMIZER_AGENT_PROMPT,
-            user_message  = user_message,
-            max_tokens    = 1500,
-            agent_name    = "optimizer_agent"
-        )
-        return _parse_response(
-            raw_response, profile,
-            remaining_80c, remaining_nps,
-            potential_80c, potential_nps,
-            direct_plan_save, current_alloc, investment_result
-        )
-    except Exception as e:
-        fallback = _fallback_response(
-            profile, remaining_80c, remaining_nps,
-            potential_80c, potential_nps,
-            direct_plan_save, current_alloc, investment_result
-        )
-        fallback["llm_error"] = str(e)
-        fallback["fallback_used"] = True
-        return fallback
+    fallback_args = (
+        profile, remaining_80c, remaining_nps,
+        potential_80c, potential_nps,
+        direct_plan_save, current_alloc, investment_result
+    )
+    return call_agent(
+        call_llm,
+        system_prompt = OPTIMIZER_AGENT_PROMPT,
+        user_message  = user_message,
+        max_tokens    = 1500,
+        agent_name    = "optimizer_agent",
+        parse         = lambda raw: _parse_response(raw, *fallback_args),
+        fallback      = lambda: _fallback_response(*fallback_args),
+    )
 
 
 def _parse_response(raw, profile, remaining_80c, remaining_nps,
                     potential_80c, potential_nps, direct_plan_save,
                     current_alloc, investment_result):
-    try:
-        cleaned = raw.strip()
-        if cleaned.startswith("```"):
-            lines   = cleaned.split("\n")
-            lines   = [l for l in lines if not l.startswith("```")]
-            cleaned = "\n".join(lines)
-        return json.loads(cleaned)
-    except json.JSONDecodeError:
-        return _fallback_response(
-            profile, remaining_80c, remaining_nps,
-            potential_80c, potential_nps,
-            direct_plan_save, current_alloc, investment_result
-        )
+    return parse_json_reply(raw, lambda data: data, lambda: _fallback_response(
+        profile, remaining_80c, remaining_nps,
+        potential_80c, potential_nps,
+        direct_plan_save, current_alloc, investment_result
+    ))
 
 
 def _fallback_response(profile, remaining_80c, remaining_nps,
@@ -154,27 +146,27 @@ def _fallback_response(profile, remaining_80c, remaining_nps,
     if remaining_80c > 0:
         opportunities.append({
             "area":                  "Section 80C Tax Saving",
-            "current_state":         f"Rs {150000 - remaining_80c:,.0f} of Rs 1,50,000 used",
-            "optimized_state":       f"Invest Rs {remaining_80c:,.0f} more in ELSS or PPF",
+            "current_state":         f"{rs(150000 - remaining_80c)} of Rs 1,50,000 used",
+            "optimized_state":       f"Invest {rs(remaining_80c)} more in ELSS or PPF",
             "annual_benefit_rupees": round(potential_80c),
             "complexity":            "easy",
             "steps": [
-                f"Start ELSS SIP of Rs {round(remaining_80c/12):,.0f}/month",
+                f"Start ELSS SIP of {rs(round(remaining_80c/12))}/month",
                 "Or deposit lumpsum in PPF before March 31",
-                "Use Mirae Asset Tax Saver or Axis Long Term Equity (Direct)"
+                "Choose the direct plan of an ELSS fund; compare yearly charges, not just recent returns"
             ]
         })
 
     if remaining_nps > 0 and employment == "salaried":
         opportunities.append({
             "area":                  "NPS Section 80CCD(1B) Extra Deduction",
-            "current_state":         f"Rs {50000 - remaining_nps:,.0f} of Rs 50,000 used",
-            "optimized_state":       f"Invest Rs {remaining_nps:,.0f} in NPS Tier 1",
+            "current_state":         f"{rs(50000 - remaining_nps)} of Rs 50,000 used",
+            "optimized_state":       f"Invest {rs(remaining_nps)} in NPS Tier 1",
             "annual_benefit_rupees": round(potential_nps),
             "complexity":            "easy",
             "steps": [
                 "Open NPS at nps.proteantech.in",
-                f"Invest Rs {round(remaining_nps/12):,.0f}/month via auto-debit",
+                f"Invest {rs(round(remaining_nps/12))}/month via auto-debit",
                 "Choose LC75 lifecycle fund if below 40 years"
             ]
         })
@@ -188,35 +180,50 @@ def _fallback_response(profile, remaining_80c, remaining_nps,
             "complexity":            "easy",
             "steps": [
                 "Buy 10 lakh family floater health insurance",
-                "Compare on PolicyBazaar — Niva Bupa, Star Health",
+                "Compare cover, waiting periods and claim settlement record across insurers",
                 "Premium of Rs 15,000-25,000 qualifies for 80D"
             ]
         })
 
     if existing_invest > 50000:
         opportunities.append({
-            "area":                  "Switch to Direct Mutual Fund Plans",
-            "current_state":         f"Possible regular plan investments of Rs {existing_invest:,.0f}",
-            "optimized_state":       "All in direct plans — saves 0.5-1% annually",
+            "area":                  "Check Whether Your Mutual Funds Are Direct Plans",
+            "current_state":         f"{rs(existing_invest)} invested; plan type not recorded",
+            "optimized_state":       "direct plans, which usually cost 0.5-1% a year less than regular plans",
             "annual_benefit_rupees": round(direct_plan_save),
             "complexity":            "easy",
             "steps": [
-                "Login to mfcentral.com with your PAN",
-                "Check for regular plans and switch to direct",
-                "Future SIPs via Zerodha Coin or Groww"
+                "Download your consolidated account statement (CAS) from MF Central, CAMS or KFintech",
+                "Look for 'Regular' in each fund's name; 'Direct' plans have lower yearly charges",
+                "Before switching, check any exit load and the gains you would book on the units you sell"
             ]
         })
 
-    if existing_savings > 50000:
+    if existing_savings > 50000 and existing_savings < emergency_needed:
+        # The emergency fund is still short of six months of expenses: building it comes first,
+        # so the advice is about that, not about moving it into an investment.
         opportunities.append({
-            "area":                  "Move Emergency Fund to Liquid Fund",
-            "current_state":         f"Rs {existing_savings:,.0f} in savings account at 3.5%",
-            "optimized_state":       "Move to liquid fund at 6.5-7%",
+            "area":                  "Finish Building Your Emergency Fund",
+            "current_state":         f"{rs(existing_savings)} saved; six months of expenses is {rs(emergency_needed)}",
+            "optimized_state":       f"{rs(emergency_needed - existing_savings)} more, kept in an easy-access savings account",
+            "annual_benefit_rupees": 0,
+            "complexity":            "easy",
+            "steps": [
+                "Keep this money in an easy-access savings account while you build it",
+                f"Add to it until it reaches {rs(emergency_needed)}, six months of expenses",
+                "Finish this before investing"
+            ]
+        })
+    elif existing_savings > 50000:
+        opportunities.append({
+            "area":                  "Move Emergency Fund to a Liquid or Overnight Fund",
+            "current_state":         f"{rs(existing_savings)} in savings account at 3.5%",
+            "optimized_state":       "Move to a liquid fund at 6.5-7%",
             "annual_benefit_rupees": liquid_fund_gain,
             "complexity":            "easy",
             "steps": [
                 "Keep 1 month expenses in savings for instant access",
-                f"Move Rs {max(0, existing_savings - monthly_expenses):,.0f} to Parag Parikh Liquid Fund",
+                f"Move {rs(max(0, existing_savings - monthly_expenses))} to a liquid or overnight fund (direct plan)",
                 "Redemption hits bank in 1 business day"
             ]
         })
@@ -241,9 +248,9 @@ def _fallback_response(profile, remaining_80c, remaining_nps,
     return {
         "optimization_opportunities": opportunities,
         "tax_saving_suggestions": [
-            {"section": "80C",      "action": f"Invest Rs {remaining_80c:,.0f} in ELSS/PPF",
+            {"section": "80C",      "action": f"Invest {rs(remaining_80c)} in ELSS/PPF",
              "max_deduction": 150000, "tax_saved_at_30_percent": round(remaining_80c * 0.30)},
-            {"section": "80CCD(1B)","action": f"Invest Rs {remaining_nps:,.0f} in NPS Tier 1",
+            {"section": "80CCD(1B)","action": f"Invest {rs(remaining_nps)} in NPS Tier 1",
              "max_deduction": 50000,  "tax_saved_at_30_percent": round(remaining_nps * 0.30)},
             {"section": "80D",      "action": "Buy health insurance — Rs 25,000 premium",
              "max_deduction": 25000,  "tax_saved_at_30_percent": 7500}
@@ -252,6 +259,6 @@ def _fallback_response(profile, remaining_80c, remaining_nps,
         "rebalancing_actions":   rebalancing_actions,
         "switch_to_direct_plans":existing_invest > 50000,
         "direct_plan_annual_saving": round(direct_plan_save),
-        "total_optimization_value":  f"Rs {total_benefit:,.0f} potential annual benefit",
+        "total_optimization_value":  f"{rs(total_benefit)} potential annual benefit",
         "parse_error": False
     }

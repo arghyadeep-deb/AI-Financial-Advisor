@@ -1,6 +1,7 @@
 .env
 .env.*
 !.env.example
+*.env
 
 # Python
 __pycache__/
@@ -19,3 +20,12 @@ advisor.db
 # Tooling
 .pytest_cache/
 .mypy_cache/
+
+# Local backups and generated files
+backups/
+*.db
+*.sqlite
+.venv/
+
+frontend/dist/
+frontend/app/node_modules/

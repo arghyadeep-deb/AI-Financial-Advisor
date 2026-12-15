@@ -1,4 +1,6 @@
+from decimal import Decimal
 from typing import Optional
+from rag.credit_spend import unknown_reward_estimates
 from rag.kb_loader import load_credit_cards, get_credit_card_rules
 
 
@@ -22,7 +24,7 @@ class RewardEngine:
     def calculate_nry(
         self,
         card:             dict,
-        monthly_spend:    float,
+        monthly_spend:    Optional[Decimal],
         spend_categories: list
     ) -> dict:
         """
@@ -30,7 +32,14 @@ class RewardEngine:
         given the user's monthly spend pattern.
         """
 
-        annual_fee    = card.get("annual_fee", card.get("renewal_fee", 0))
+        annual_fee = Decimal(str(card.get("annual_fee", card.get("renewal_fee", 0))))
+        if monthly_spend is None:
+            return {
+                **unknown_reward_estimates(),
+                "annual_fee": annual_fee,
+                "breakeven_spend": self._breakeven_spend(card),
+            }
+        monthly_spend = Decimal(str(monthly_spend))
         annual_spend  = monthly_spend * 12
         reward_earned = 0
 
@@ -50,11 +59,11 @@ class RewardEngine:
                 cashback=cashback,
                 monthly_spend=monthly_spend,
                 spend_categories=spend_categories,
-                monthly_cap=card.get("cashback_cap_monthly", float("inf"))
+                monthly_cap=Decimal(str(card.get("cashback_cap_monthly", "Infinity")))
             )
 
         # ── Reward Point Cards ────────────────────────────────────────────
-        base_rate = card.get("base_reward_rate", card.get("reward_rate", 0))
+        base_rate = Decimal(str(card.get("base_reward_rate", card.get("reward_rate", 0))))
         if base_rate > 0 and reward_earned == 0:
             reward_earned = monthly_spend * 12 * (base_rate / 100)
 
@@ -69,15 +78,15 @@ class RewardEngine:
             reward_earned += bonus
 
         # ── UPI Cashback ──────────────────────────────────────────────────
-        upi_cashback = card.get("upi_cashback", card.get("upi_reward", 0))
+        upi_cashback = Decimal(str(card.get("upi_cashback", card.get("upi_reward", 0))))
         if upi_cashback > 0:
-            upi_spend     = monthly_spend * 0.3   # assume 30% of spend is UPI
+            upi_spend     = monthly_spend * Decimal("0.3")   # assume 30% of spend is UPI
             reward_earned += upi_spend * 12 * (upi_cashback / 100)
 
         # ── Redemption Fee ────────────────────────────────────────────────
-        redemption_fee        = self.rules.get("fees_and_charges", {}).get(
+        redemption_fee        = Decimal(str(self.rules.get("fees_and_charges", {}).get(
             "redemption_fee", {}
-        ).get("amount", 99)
+        ).get("amount", 99)))
         redemption_cost       = 12 * redemption_fee   # assume monthly redemption
 
         net_savings           = reward_earned - annual_fee - redemption_cost
@@ -95,10 +104,10 @@ class RewardEngine:
     def _calculate_cashback_reward(
         self,
         cashback:         dict,
-        monthly_spend:    float,
+        monthly_spend:    Decimal,
         spend_categories: list,
-        monthly_cap:      float
-    ) -> float:
+        monthly_cap:      Decimal
+    ) -> Decimal:
         """Calculate cashback earned based on spend categories."""
 
         categories_lower = [c.lower() for c in spend_categories]
@@ -116,15 +125,15 @@ class RewardEngine:
 
             if is_match:
                 # Assume 40% of spend goes to this category
-                category_spend  = monthly_spend * 0.40
-                monthly_cashback = category_spend * (rate / 100)
+                category_spend  = monthly_spend * Decimal("0.40")
+                monthly_cashback = category_spend * (Decimal(str(rate)) / 100)
                 monthly_cashback = min(monthly_cashback, monthly_cap / len(cashback))
                 total_cashback  += monthly_cashback
                 matched_spend   += category_spend
 
         # Base rate on unmatched spend
         unmatched_spend = monthly_spend - matched_spend
-        base_cashback   = cashback.get("other", cashback.get("other_spends", 1))
+        base_cashback   = Decimal(str(cashback.get("other", cashback.get("other_spends", 1))))
         total_cashback  += unmatched_spend * (base_cashback / 100)
 
         # Apply monthly cap
@@ -135,9 +144,9 @@ class RewardEngine:
     def _calculate_multiplier_bonus(
         self,
         multipliers:      dict,
-        monthly_spend:    float,
+        monthly_spend:    Decimal,
         spend_categories: list
-    ) -> float:
+    ) -> Decimal:
         """Calculate bonus from category multipliers."""
 
         categories_lower = [c.lower() for c in spend_categories]
@@ -152,25 +161,25 @@ class RewardEngine:
             )
 
             if is_match:
-                category_spend = monthly_spend * 0.30    # 30% in this category
+                category_spend = monthly_spend * Decimal("0.30")    # 30% in this category
                 # Bonus above base rate (assume base = 1%)
-                bonus_rate     = max(0, (multiplier - 1)) / 100
+                bonus_rate     = max(Decimal(0), (Decimal(str(multiplier)) - 1)) / 100
                 bonus         += category_spend * 12 * bonus_rate
 
         return bonus
 
-    def _breakeven_spend(self, card: dict) -> float:
+    def _breakeven_spend(self, card: dict) -> int:
         """
         Calculate minimum monthly spend needed
         to break even on annual fee.
         """
-        annual_fee = card.get("annual_fee", card.get("renewal_fee", 0))
+        annual_fee = Decimal(str(card.get("annual_fee", card.get("renewal_fee", 0))))
         if annual_fee == 0:
             return 0
 
-        base_rate = card.get("base_reward_rate", card.get("reward_rate", 1))
+        base_rate = Decimal(str(card.get("base_reward_rate", card.get("reward_rate", 1))))
         if base_rate <= 0:
-            base_rate = 1
+            base_rate = Decimal(1)
 
         # Monthly spend needed so annual reward covers annual fee
         annual_spend_needed  = annual_fee / (base_rate / 100)
@@ -190,7 +199,9 @@ class RewardEngine:
         """
 
         monthly_income   = profile.get("monthly_income",       0)
-        monthly_spend    = profile.get("monthly_credit_spend", 0)
+        monthly_spend    = profile.get("monthly_credit_spend")
+        if monthly_spend is None:
+            return []
         spend_categories = profile.get("top_spend_categories", [])
 
         compared = []

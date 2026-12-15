@@ -1,3 +1,4 @@
+from backend.core.money import rs
 import json
 from typing import List, Dict, Any
 
@@ -362,7 +363,7 @@ class GraphRetriever:
         return f"""
 [CARD] {name} by {bank}
 Annual Fee   : Rs {fee} | Fee Waiver: {fee_waiver}
-Income Req   : Rs {income_req:,.0f}/month
+Income Req   : {rs(income_req)}/month
 Best For     : {best_for}
 Key Pros     : {pros}
 Key Cons     : {cons}
@@ -391,7 +392,7 @@ Key Cons     : {cons}
 [INVESTMENT] {name}
 Category     : {category}
 Risk Level   : {risk} | Returns: {returns}% | Horizon: {horizon}
-Liquidity    : {liquidity} | Min Investment: Rs {min_inv:,}
+Liquidity    : {liquidity} | Min Investment: {rs(min_inv)}
 Beats Inflation: {inflation}
 When to Use  : {when_to_use}
 Pro Tip      : {pro_tip}

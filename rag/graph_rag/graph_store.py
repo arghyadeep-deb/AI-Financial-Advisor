@@ -1,6 +1,5 @@
 import json
 import os
-import pickle
 import hashlib
 from pathlib import Path
 from typing import Optional
@@ -18,13 +17,14 @@ class GraphStore:
     - Rebuild only when knowledge base files change
 
     Storage:
-    - Saves graph to .cache/knowledge_graph.pkl
+    - Saves graph to .cache/knowledge_graph.json (plain JSON, never pickle)
     - Saves metadata to .cache/graph_metadata.json
     - Invalidates cache when KB files change (via hash check)
     """
 
     CACHE_DIR      = Path(__file__).parent.parent.parent / ".cache"
-    GRAPH_FILE     = CACHE_DIR / "knowledge_graph.pkl"
+    GRAPH_FILE     = CACHE_DIR / "knowledge_graph.json"
+    LEGACY_PICKLE  = CACHE_DIR / "knowledge_graph.pkl"   # old format: never loaded, only removed by clear()
     METADATA_FILE  = CACHE_DIR / "graph_metadata.json"
 
     KB_FILES = [
@@ -45,9 +45,11 @@ class GraphStore:
         Also saves a hash of KB files to detect future changes.
         """
         try:
-            # Save graph object
-            with open(self.GRAPH_FILE, "wb") as f:
-                pickle.dump(graph, f, protocol=pickle.HIGHEST_PROTOCOL)
+            # Save graph as JSON (written via a temp file so a failure never leaves a half-written cache)
+            payload = json.dumps(self._graph_to_dict(graph))
+            tmp = self.GRAPH_FILE.with_suffix(".json.tmp")
+            tmp.write_text(payload, encoding="utf-8")
+            os.replace(tmp, self.GRAPH_FILE)
 
             # Save metadata
             metadata = {
@@ -97,10 +99,9 @@ class GraphStore:
             print(f"[GraphStore] Metadata read failed: {e} — rebuilding")
             return None
 
-        # ── Load graph from pickle ────────────────────────────────────────
+        # ── Load graph from JSON ────────────────────────────────────────
         try:
-            with open(self.GRAPH_FILE, "rb") as f:
-                graph = pickle.load(f)
+            graph = self._graph_from_dict(json.loads(self.GRAPH_FILE.read_text(encoding="utf-8")))
 
             node_count = len(graph.nodes)
             edge_count = len(graph.edges)
@@ -112,6 +113,34 @@ class GraphStore:
         except Exception as e:
             print(f"[GraphStore] Load failed: {e} — rebuilding")
             return None
+
+    # ─── (De)serialisation ────────────────────────────────────────────────
+
+    @staticmethod
+    def _graph_to_dict(graph) -> dict:
+        return {
+            "nodes": [{"node_id": n.node_id, "node_type": n.node_type, "label": n.label,
+                       "data": n.data, "keywords": n.keywords} for n in graph.nodes.values()],
+            "edges": [{"source_id": e.source_id, "target_id": e.target_id,
+                       "relation": e.relation, "weight": e.weight} for e in graph.edges],
+            "adjacency": {k: list(v) for k, v in graph.adjacency.items()},
+        }
+
+    @staticmethod
+    def _graph_from_dict(raw: dict):
+        from rag.graph_rag.graph_builder import KnowledgeEdge, KnowledgeGraphBuilder, KnowledgeNode
+
+        graph = KnowledgeGraphBuilder()
+        for n in raw["nodes"]:
+            graph.nodes[n["node_id"]] = KnowledgeNode(
+                n["node_id"], n["node_type"], n["label"], n["data"], n["keywords"])
+        for e in raw["edges"]:
+            edge = KnowledgeEdge(e["source_id"], e["target_id"], e["relation"], e["weight"])
+            graph.edges.append(edge)
+            graph.nodes[edge.source_id].edges.append(edge)
+        for key, neighbours in raw["adjacency"].items():
+            graph.adjacency[key] = list(neighbours)
+        return graph
 
     # ─── Cache Validity ───────────────────────────────────────────────────
 
@@ -145,6 +174,9 @@ class GraphStore:
         if self.GRAPH_FILE.exists():
             self.GRAPH_FILE.unlink()
             print("[GraphStore] Graph cache cleared")
+
+        if self.LEGACY_PICKLE.exists():
+            self.LEGACY_PICKLE.unlink()
 
         if self.METADATA_FILE.exists():
             self.METADATA_FILE.unlink()

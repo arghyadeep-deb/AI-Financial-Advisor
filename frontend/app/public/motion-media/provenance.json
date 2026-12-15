@@ -1,0 +1,136 @@
+[
+  {
+    "file": "halo.mp4",
+    "source": "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260423_161253_c72b1869-400f-45ed-ac0c-52f68c2ed5bd.mp4",
+    "bytes": 5129492,
+    "origin": "User-supplied MotionSites reference prompt; local design-review asset"
+  },
+  {
+    "file": "drift.mp4",
+    "source": "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260711_090308_1dd0cea7-f9ba-4db4-8147-c7d746061c9e.mp4",
+    "bytes": 11831170,
+    "origin": "User-supplied MotionSites reference prompt; local design-review asset"
+  },
+  {
+    "file": "pond.mp4",
+    "source": "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261104_160514_d8369d6e-d8ba-4532-9751-b32e0c8aaf75.mp4",
+    "bytes": 5215212,
+    "origin": "User-supplied MotionSites reference prompt; local design-review asset"
+  },
+  {
+    "file": "koi.glb",
+    "source": "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261104_151843_47d87652-1c40-465c-b0d6-cd94c22a9d3e.glb",
+    "bytes": 6208676,
+    "origin": "User-supplied MotionSites reference prompt; local design-review asset"
+  },
+  {
+    "file": "card-0.mp4",
+    "source": "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260826_130045_1a612b69-4854-4b34-8043-ccb91f2c60af.mp4",
+    "bytes": 5929331,
+    "origin": "User-supplied MotionSites reference prompt; local design-review asset"
+  },
+  {
+    "file": "card-1.mp4",
+    "source": "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260826_130054_dd005674-d693-4d81-80a5-357f7f10b3a3.mp4",
+    "bytes": 8950752,
+    "origin": "User-supplied MotionSites reference prompt; local design-review asset"
+  },
+  {
+    "file": "card-2.mp4",
+    "source": "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260826_130103_7550f407-f14b-40a6-9616-7a26d7a8bd9f.mp4",
+    "bytes": 9005955,
+    "origin": "User-supplied MotionSites reference prompt; local design-review asset"
+  },
+  {
+    "file": "pond-day.png",
+    "source": "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261104_151305_25ef1f45-0886-491c-a7a8-81e296402d5a.png",
+    "bytes": 4776803,
+    "origin": "User-supplied MotionSites reference prompt; local design-review asset"
+  },
+  {
+    "file": "pond-night.png",
+    "source": "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261104_151304_3b7ab857-b4c2-4f5a-8d7f-e1ec429185a5.png",
+    "bytes": 4844294,
+    "origin": "User-supplied MotionSites reference prompt; local design-review asset"
+  },
+  {
+    "file": "inter-tight.woff2",
+    "source": "https://fonts.gstatic.com/s/intertight/v9/NGSwv5HMAFg6IuGlBNMjxLsH8ag.woff2",
+    "bytes": 44872,
+    "origin": "User-supplied MotionSites reference prompt; local design-review asset"
+  },
+  {
+    "file": "instrument-italic.woff2",
+    "source": "https://fonts.gstatic.com/s/instrumentserif/v5/jizHRFtNs2ka5fXjeivQ4LroWlx-6zAjjH7M.woff2",
+    "bytes": 22128,
+    "origin": "User-supplied MotionSites reference prompt; local design-review asset"
+  },
+  {
+    "file": "card-0.webp",
+    "source": "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260826_130045_1a612b69-4854-4b34-8043-ccb91f2c60af.mp4",
+    "derived_from": "card-0.mp4",
+    "method": "First video frame, scaled to 1600px WebP",
+    "bytes": 26152
+  },
+  {
+    "file": "card-1.webp",
+    "source": "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260826_130054_dd005674-d693-4d81-80a5-357f7f10b3a3.mp4",
+    "derived_from": "card-1.mp4",
+    "method": "First video frame, scaled to 1600px WebP",
+    "bytes": 22478
+  },
+  {
+    "file": "card-2.webp",
+    "source": "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260826_130103_7550f407-f14b-40a6-9616-7a26d7a8bd9f.mp4",
+    "derived_from": "card-2.mp4",
+    "method": "First video frame, scaled to 1600px WebP",
+    "bytes": 20392
+  },
+  {
+    "file": "drift.webp",
+    "source": "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260711_090308_1dd0cea7-f9ba-4db4-8147-c7d746061c9e.mp4",
+    "derived_from": "drift.mp4",
+    "method": "First video frame, scaled to 1600px WebP",
+    "bytes": 103084
+  },
+  {
+    "file": "halo.webp",
+    "source": "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260423_161253_c72b1869-400f-45ed-ac0c-52f68c2ed5bd.mp4",
+    "derived_from": "halo.mp4",
+    "method": "First video frame, scaled to 1600px WebP",
+    "bytes": 94088
+  },
+  {
+    "file": "pond-day.webp",
+    "source": "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261104_151305_25ef1f45-0886-491c-a7a8-81e296402d5a.png",
+    "derived_from": "pond-day.png",
+    "method": "Resized to at most 1800px, WebP quality85",
+    "bytes": 119696
+  },
+  {
+    "file": "pond-night.webp",
+    "source": "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261104_151304_3b7ab857-b4c2-4f5a-8d7f-e1ec429185a5.png",
+    "derived_from": "pond-night.png",
+    "method": "Resized to at most 1800px, WebP quality85",
+    "bytes": 124266
+  },
+  {
+    "file": "pond.webp",
+    "source": "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261104_160514_d8369d6e-d8ba-4532-9751-b32e0c8aaf75.mp4",
+    "derived_from": "pond.mp4",
+    "method": "First video frame, scaled to 1600px WebP",
+    "bytes": 66572
+  },
+  {
+    "file": "halo-loop.mp4",
+    "source": "Derived from halo.mp4 (same source): 1.2 s crossfade from the end into the start so it loops with no jump",
+    "bytes": 4143368,
+    "origin": "Re-cut of the user-supplied halo.mp4 for a continuous hero loop"
+  },
+  {
+    "file": "halo-loop.webp",
+    "source": "First frame of halo-loop.mp4",
+    "bytes": 88844,
+    "origin": "Poster for halo-loop.mp4"
+  }
+]

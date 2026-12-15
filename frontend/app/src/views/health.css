@@ -1,0 +1,7 @@
+.hl-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: var(--s-2) var(--s-5); }
+.hl-err { margin-top: var(--s-3); }
+.hl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-4); margin-top: var(--s-4); }
+.hl-keep { font-size: var(--fs-small); color: var(--ink-2); }
+.hl-result { margin-top: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--border); font-feature-settings: "tnum" 1; }
+.hl-result p { margin: 0 0 var(--s-1); }
+@media (max-width: 959px) { .hl-actions .ui-btn { width: 100%; } }

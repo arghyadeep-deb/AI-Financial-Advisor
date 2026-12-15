@@ -10,6 +10,7 @@ from backend.schemas.schemas import (
     MessageResponse
 )
 from backend.models.models import User, Thread, Message
+from backend.services.chat_service import ChatService
 
 router = APIRouter(prefix="/threads", tags=["Threads"])
 
@@ -96,8 +97,8 @@ def get_history(
     # Verify thread belongs to this user
     if thread.user_id != current_user.id:
         raise HTTPException(
-            status_code = 403,
-            detail      = "You do not have access to this thread."
+            status_code = 404,
+            detail      = "Thread not found."
         )
 
     # Get all messages ordered by time
@@ -108,13 +109,17 @@ def get_history(
         .all()
     )
 
+    service = ChatService(db)
+    snap = service._snapshot(current_user.id)
     return HistoryResponse(
         thread_id = thread_id,
         messages  = [
             MessageResponse(
                 id         = m.id,
                 role       = m.role,
-                content    = m.content,
+                **service.message_view(m, snap),
+                figures_used = m.figures_used,
+                reply_source = m.reply_source,
                 created_at = m.created_at
             )
             for m in messages
@@ -145,8 +150,8 @@ def get_thread_detail(
 
     if thread.user_id != current_user.id:
         raise HTTPException(
-            status_code = 403,
-            detail      = "You do not have access to this thread."
+            status_code = 404,
+            detail      = "Thread not found."
         )
 
     messages = (
@@ -156,6 +161,8 @@ def get_thread_detail(
         .all()
     )
 
+    service = ChatService(db)
+    snap = service._snapshot(current_user.id)
     return {
         "thread_id":  thread.id,
         "title":      thread.title,
@@ -177,7 +184,9 @@ def get_thread_detail(
                         else "AI Advisor"
                     )
                 ),
-                "content":    m.content,
+                **service.message_view(m, snap),
+                "figures_used": m.figures_used,
+                "reply_source": m.reply_source,
                 "created_at": m.created_at
             }
             for m in messages
@@ -205,8 +214,8 @@ def delete_thread(
 
     if thread.user_id != current_user.id:
         raise HTTPException(
-            status_code = 403,
-            detail      = "You do not have access to this thread."
+            status_code = 404,
+            detail      = "Thread not found."
         )
 
     # Delete messages first

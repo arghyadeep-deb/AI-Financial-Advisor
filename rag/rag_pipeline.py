@@ -1,4 +1,7 @@
+from backend.core.money import rs
 import json
+from decimal import Decimal
+from rag.credit_spend import unknown_credit_spend
 from rag.retriever import (
     retrieve_credit_cards,
     retrieve_investments,
@@ -22,10 +25,14 @@ def build_credit_card_context(profile: dict) -> str:
     Build full context string for credit card agent.
     Includes eligible cards + rules + user spend pattern.
     """
+    credit_spend = profile.get("monthly_credit_spend")
+    if credit_spend is None:
+        unavailable = unknown_credit_spend()
+        return "=== CREDIT ANALYSIS UNAVAILABLE ===\n" + json.dumps(unavailable)
+    credit_spend = Decimal(str(credit_spend))
     cards        = retrieve_credit_cards(profile, top_k=6)
     cc_rules     = get_credit_card_rules()
     monthly_income = profile.get("monthly_income", 0)
-    credit_spend   = profile.get("monthly_credit_spend", 0)
     categories     = profile.get("top_spend_categories", [])
 
     # ── Format Cards ─────────────────────────────────────────────────────
@@ -40,12 +47,12 @@ def build_credit_card_context(profile: dict) -> str:
 
     context = f"""
 === USER FINANCIAL PROFILE ===
-Monthly Income       : Rs {monthly_income:,.0f}
-Monthly Credit Spend : Rs {credit_spend:,.0f}
-Annual Credit Spend  : Rs {credit_spend * 12:,.0f}
+Monthly Income       : {rs(monthly_income)}
+Monthly Credit Spend : {rs(credit_spend)}
+Annual Credit Spend  : {rs(credit_spend * 12)}
 Top Spend Categories : {categories}
 
-=== ELIGIBLE CREDIT CARDS (Pre-filtered for income Rs {monthly_income:,.0f}/month) ===
+=== ELIGIBLE CREDIT CARDS (Pre-filtered for income {rs(monthly_income)}/month) ===
 {cards_json}
 
 === CREDIT CARD RULES AND CHARGES ===
@@ -70,6 +77,44 @@ Use this to calculate actual return for user's spending pattern.
     return context
 
 
+# ─── Brief item views ─────────────────────────────────────────────────────────
+# Groq's free tier refuses a whole request (HTTP 413) when the prompt plus the
+# reply budget passes its per-minute token limit, so the agent gets short
+# summaries of each instrument and stock instead of the full knowledge-base
+# entries (pros, cons, long tax notes and so on).
+
+def _clip(value, limit: int):
+    text = value if isinstance(value, str) else ", ".join(str(v) for v in value) if isinstance(value, list) else str(value)
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _brief_investment(item: dict) -> dict:
+    out = {k: item[k] for k in ("name", "category", "risk_level", "expected_return_percent",
+                                "liquidity", "min_investment") if k in item}
+    if "time_horizon" in item:
+        out["time_horizon"] = _clip(item["time_horizon"], 60)
+    if item.get("instruments"):
+        out["instruments"] = _clip(item["instruments"][:4], 140)
+    if item.get("tax_saving_strategy"):
+        out["tax_note"] = _clip(item["tax_saving_strategy"], 120)
+    return out
+
+
+def _brief_stock(item: dict) -> dict:
+    out = {k: item[k] for k in ("company", "ticker", "sector", "market_cap_category", "risk_level",
+                                "long_term_growth_score") if k in item}
+    for key, limit in (("ideal_holding_period", 60), ("investment_style", 60), ("why_invest", 160)):
+        if item.get(key):
+            out[key] = _clip(item[key], limit)
+    if item.get("key_risks"):
+        out["main_risk"] = _clip(item["key_risks"][0], 100)
+    return out
+
+
+def _compact_json(value) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
 # ─── Investment Context Builder ───────────────────────────────────────────────
 
 def build_investment_context(profile: dict) -> str:
@@ -77,7 +122,7 @@ def build_investment_context(profile: dict) -> str:
     Build full context string for investment agent.
     Includes recommended instruments + allocation + rules.
     """
-    investments    = retrieve_investments(profile, top_k=7)
+    investments    = retrieve_investments(profile, top_k=5)
     allocation     = get_portfolio_allocation(profile)
     inv_rules      = get_investment_rules()
     rules          = load_systematic_rules()
@@ -103,8 +148,8 @@ def build_investment_context(profile: dict) -> str:
     rec_sip    = monthly_income * sip_rules.get("recommended_sip_percent_income", 20) / 100
     agg_sip    = monthly_income * sip_rules.get("aggressive_sip_percent_income", 30) / 100
 
-    investments_json = json.dumps(investments, indent=2)
-    allocation_json  = json.dumps(allocation, indent=2)
+    investments_json = "\n".join(_compact_json(_brief_investment(i)) for i in investments)
+    allocation_json  = _compact_json(allocation)
 
     context = f"""
 === USER FINANCIAL PROFILE ===
@@ -115,17 +160,17 @@ Investment Horizon   : {horizon}
 Financial Goals      : {goals}
 
 === KEY NUMBERS ===
-Monthly Income       : Rs {monthly_income:,.0f}
-Monthly Expenses     : Rs {monthly_expenses:,.0f}
-Monthly Surplus      : Rs {monthly_surplus:,.0f}
-Existing Savings     : Rs {existing_savings:,.0f}
-Existing Investments : Rs {existing_invest:,.0f}
-Existing Debts       : Rs {existing_debts:,.0f}
+Monthly Income       : {rs(monthly_income)}
+Monthly Expenses     : {rs(monthly_expenses)}
+Monthly Surplus      : {rs(monthly_surplus)}
+Existing Savings     : {rs(existing_savings)}
+Existing Investments : {rs(existing_invest)}
+Existing Debts       : {rs(existing_debts)}
 
 === EMERGENCY FUND STATUS ===
-Required (6 months expenses) : Rs {emergency_needed:,.0f}
-Current Savings              : Rs {existing_savings:,.0f}
-Gap to Fill                  : Rs {emergency_gap:,.0f}
+Required (6 months expenses) : {rs(emergency_needed)}
+Current Savings              : {rs(existing_savings)}
+Gap to Fill                  : {rs(emergency_gap)}
 Action Required              : {"YES - Build emergency fund first" if emergency_gap > 0 else "NO - Emergency fund is adequate"}
 
 === RECOMMENDED PORTFOLIO ALLOCATION ===
@@ -133,10 +178,10 @@ Action Required              : {"YES - Build emergency fund first" if emergency_
 {allocation_json}
 
 === SIP TARGETS ===
-Minimum SIP (10% income)     : Rs {min_sip:,.0f}/month
-Recommended SIP (20% income) : Rs {rec_sip:,.0f}/month
-Aggressive SIP (30% income)  : Rs {agg_sip:,.0f}/month
-Available for Investment      : Rs {monthly_surplus:,.0f}/month
+Minimum SIP (10% income)     : {rs(min_sip)}/month
+Recommended SIP (20% income) : {rs(rec_sip)}/month
+Aggressive SIP (30% income)  : {rs(agg_sip)}/month
+Available for Investment      : {rs(monthly_surplus)}/month
 
 === RECOMMENDED INVESTMENT INSTRUMENTS ===
 (Pre-filtered for risk={risk}, horizon={horizon}, age={age})
@@ -164,7 +209,7 @@ def build_stock_context(profile: dict) -> str:
     Build full context string for stock agent.
     Includes recommended stocks + allocation rules.
     """
-    stocks         = retrieve_stocks(profile, top_k=8)
+    stocks         = retrieve_stocks(profile, top_k=6)
     allocation     = get_portfolio_allocation(profile)
     inv_rules      = get_investment_rules()
 
@@ -179,16 +224,16 @@ def build_stock_context(profile: dict) -> str:
     equity_percent = allocation.get("equity", 60)
     equity_amount  = existing_invest * equity_percent / 100
 
-    stocks_json = json.dumps(stocks, indent=2)
+    stocks_json = "\n".join(_compact_json(_brief_stock(i)) for i in stocks)
 
     context = f"""
 === USER STOCK INVESTMENT PROFILE ===
 Risk Tolerance       : {risk}
 Investment Horizon   : {horizon}
 Financial Goals      : {goals}
-Monthly Surplus      : Rs {monthly_surplus:,.0f}
-Existing Investments : Rs {existing_invest:,.0f}
-Equity Allocation    : {equity_percent}% = Rs {equity_amount:,.0f}
+Monthly Surplus      : {rs(monthly_surplus)}
+Existing Investments : {rs(existing_invest)}
+Equity Allocation    : {equity_percent}% = {rs(equity_amount)}
 
 === RECOMMENDED STOCKS AND ETFS ===
 (Pre-filtered for risk={risk}, horizon={horizon})
@@ -248,42 +293,43 @@ def build_health_context(profile: dict) -> str:
 === USER FINANCIAL DATA ===
 Age                  : {age}
 Employment           : {employment}
-Monthly Income       : Rs {monthly_income:,.0f}
-Monthly Expenses     : Rs {monthly_expenses:,.0f}
-Existing Savings     : Rs {profile.get('existing_savings', 0):,.0f}
-Existing Investments : Rs {profile.get('existing_investments', 0):,.0f}
-Existing Debts       : Rs {profile.get('existing_debts', 0):,.0f}
+Monthly Income       : {rs(monthly_income)}
+Monthly Expenses     : {rs(monthly_expenses)}
+Existing Savings     : {rs(profile.get('existing_savings', 0))}
+Existing Investments : {rs(profile.get('existing_investments', 0))}
+Existing Debts       : {rs(profile.get('existing_debts', 0))}
 Credit Score         : {profile.get('credit_score', 'unknown')}
 Risk Tolerance       : {profile.get('risk_tolerance', 'moderate')}
 Financial Goals      : {goals}
 
 === PRE-CALCULATED HEALTH METRICS ===
-Monthly Surplus      : Rs {metrics['monthly_surplus']:,.0f}
+Monthly Surplus      : {rs(metrics['monthly_surplus'])}
 Savings Rate         : {metrics['savings_rate']:.1f}%
 Emergency Fund       : {metrics['emergency_months']:.1f} months
-Debt to Income Ratio : {metrics['dti_ratio']:.1f}%
-Investment Rate      : {metrics['investment_rate']:.1f}%
+EMIs vs Income       : {('unknown (EMI not declared)' if metrics['dti_ratio'] is None else format(metrics['dti_ratio'], '.1f') + '%')}
+Debt Still Owed      : {metrics.get('debt_balance_ratio', 0):.1f}% of a year's income (context only, not the EMI test)
+Invested So Far      : {metrics['investment_rate']:.1f}% of a year's income
 Preliminary Score    : {metrics['overall_score']}/100
 Grade                : {metrics['grade']}
 
 === COMPONENT SCORES (use these as base) ===
 Savings Rate Score   : {metrics['component_scores']['savings_rate']}/25
 Emergency Fund Score : {metrics['component_scores']['emergency_fund']}/25
-Debt Ratio Score     : {metrics['component_scores']['debt_ratio']}/25
-Investment Rate Score: {metrics['component_scores']['investment_rate']}/15
-Credit Score Score   : {metrics['component_scores']['credit_score']}/10
+EMI Load Score       : {('unknown (excluded from score)' if metrics['component_scores']['debt_ratio'] is None else str(metrics['component_scores']['debt_ratio']) + '/25')}
+Investments Score    : {metrics['component_scores']['investment_rate']}/15
+Credit Score Score   : {('unknown (excluded from score)' if metrics['component_scores']['credit_score'] is None else str(metrics['component_scores']['credit_score']) + '/10')}
 
 === BENCHMARKS ===
 Savings Rate         : Poor <10% | Average 10-19% | Good 20-29% | Excellent 30%+
 Emergency Fund       : Poor <1 month | Average 1-3 | Good 3-6 | Excellent 6+ months
-Debt to Income       : Excellent <20% | Good 20-35% | Average 36-49% | Poor 50%+
-Investment Rate      : Poor <10% | Average 10-14% | Good 15-19% | Excellent 20%+
+EMIs vs Income       : Excellent <20% | Good 20-35% | Average 36-49% | Poor 50%+
+Invested So Far      : Poor <10% | Average 10-14% | Good 15-19% | Excellent 20%+ of a year's income
 Credit Score         : Poor <650 | Average 650-699 | Good 700-749 | Excellent 750+
 
 === SUGGESTED BUDGET (50/20/30 India Rule) ===
-Needs (50%)          : Rs {needs_target:,.0f}/month
-Wants (20%)          : Rs {wants_target:,.0f}/month
-Savings+Invest (30%) : Rs {savings_target:,.0f}/month
+Needs (50%)          : {rs(needs_target)}/month
+Wants (20%)          : {rs(wants_target)}/month
+Savings+Invest (30%) : {rs(savings_target)}/month
 
 === COMMON MISTAKES TO CHECK AGAINST ===
 {json.dumps([m['mistake'] for m in mistakes[:5]], indent=2)}
@@ -323,8 +369,8 @@ def build_summary_context(
     context = f"""
 === USER SUMMARY ===
 Age              : {profile.get('age')}
-Monthly Income   : Rs {monthly_income:,.0f}
-Monthly Surplus  : Rs {monthly_surplus:,.0f}
+Monthly Income   : {rs(monthly_income)}
+Monthly Surplus  : {rs(monthly_surplus)}
 Risk Tolerance   : {profile.get('risk_tolerance')}
 Goals            : {profile.get('financial_goals', [])}
 
@@ -337,9 +383,9 @@ Priority Actions : {health_result.get('priority_actions', [])}
 
 === INVESTMENT AGENT OUTPUT ===
 Portfolio Alloc  : {json.dumps(portfolio_alloc)}
-Total Monthly SIP: Rs {total_monthly_sip:,.0f}
-5 Year Corpus    : Rs {corpus_5yr:,.0f}
-10 Year Corpus   : Rs {corpus_10yr:,.0f}
+Total Monthly SIP: {rs(total_monthly_sip)}
+5 Year Corpus    : {rs(corpus_5yr)}
+10 Year Corpus   : {rs(corpus_10yr)}
 Key Advice       : {investment_result.get('key_advice', '')}
 
 === CREDIT AGENT OUTPUT ===

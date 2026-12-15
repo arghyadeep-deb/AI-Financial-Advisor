@@ -1,0 +1,52 @@
+# Synthetic local backend only. No live provider or public ingress.
+x-local-environment: &local-environment
+  APP_ENV: local
+  DATABASE_URL: sqlite:////data/advisor.db
+  SECRET_KEY: ${SECRET_KEY:?supply a local signing key}
+  PRIVATE_STORAGE_ROOT: /data/private
+  SUPPRESSION_JOURNAL: /data/journal/suppression.db
+  STORAGE_KEYS_JSON: ${STORAGE_KEYS_JSON:?supply locally generated test keys}
+  STORAGE_ACTIVE_KEY: ${STORAGE_ACTIVE_KEY:?supply the active key id}
+  SYNTHETIC_STATEMENTS_ENABLED: "true"
+  MODEL_DAILY_COST_PAISE: "0"
+  GLOBAL_MODEL_DAILY_COST_PAISE: "0"
+  MODEL_DAILY_TOKEN_LIMIT: "0"
+  MAIL_PROVIDER: fake
+  MAIL_LIVE_ENABLED: "false"
+  LANGCHAIN_TRACING_V2: "false"
+  LANGSMITH_TRACING: "false"
+services:
+  migrate:
+    build: {context: .., dockerfile: deployment/Dockerfile.local}
+    environment: *local-environment
+    volumes: ["pilot:/data"]
+    command: ["python", "-m", "backend.core.migrations_runner", "upgrade"]
+    network_mode: none
+  app:
+    build: {context: .., dockerfile: deployment/Dockerfile.local}
+    environment: *local-environment
+    volumes: ["pilot:/data"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    ports: ["127.0.0.1:8000:8000"]
+    networks: [local]
+  worker:
+    build: {context: .., dockerfile: deployment/Dockerfile.local}
+    environment: *local-environment
+    volumes: ["pilot:/data"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    command: ["python", "-m", "backend.workers.statements", "--loop"]
+    network_mode: none
+  operations:
+    build: {context: .., dockerfile: deployment/Dockerfile.local}
+    environment: *local-environment
+    volumes: ["pilot:/data"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    command: ["sh", "-c", "while true; do python -m backend.workers.operations; python -m backend.workers.notifications; sleep 60; done"]
+    network_mode: none
+volumes:
+  pilot: {}
+networks:
+  local: {internal: true}

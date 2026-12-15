@@ -1,6 +1,6 @@
 import traceback
 from typing import Dict, Any
-from langsmith import traceable
+from backend.core.telemetry import traceable
 
 
 class GraphExecutor:
@@ -209,6 +209,8 @@ class GraphExecutor:
                 i = run_investment_agent(profile)
                 c = run_credit_agent(profile)
                 results["summary"] = run_summary_agent(profile, {"health": h, "investment": i, "credit": c})
+                # the summary is only meaningful next to the figures it was built from
+                results.update({"health": h, "investment": i, "credit": c})
 
             else:
                 errors[agent_name] = f"Unknown agent: {agent_name}"
@@ -241,7 +243,7 @@ def _empty_investment():
             "total_monthly_investment": 0,
             "projected_corpus_5yr": 0, "projected_corpus_10yr": 0, "projected_corpus_20yr": 0,
             "stock_strategy_note": "", "key_advice": "",
-            "disclaimer": "Stocks are subject to market risk.",
+            "disclaimer": "Mutual fund and stock investments are subject to market risks. Read all scheme-related documents carefully before investing.",
             "error": "Investment agent failed"}
 
 def _empty_credit():

@@ -1,6 +1,6 @@
 # AI Financial Advisor
 
-[![Frontend](https://img.shields.io/badge/Frontend-Streamlit-success?logo=streamlit)](https://ai-financial-advisor-summarizer.streamlit.app)
+![Frontend](https://img.shields.io/badge/Frontend-HTML%20%7C%20CSS%20%7C%20JS-success)
 [![Backend](https://img.shields.io/badge/Backend-Render-blue?logo=render)](https://ai-financial-advisor-1-fac2.onrender.com)
 [![API Docs](https://img.shields.io/badge/API-Docs-orange?logo=fastapi)](https://ai-financial-advisor-1-fac2.onrender.com/docs)
 [![Health](https://img.shields.io/badge/Health-Check-brightgreen)](https://ai-financial-advisor-1-fac2.onrender.com/health)
@@ -44,13 +44,33 @@ The codebase follows a layered architecture with clear separation of concerns:
 
 ## Live Deployment Links
 
-### Frontend (Streamlit App)
-- **URL:** https://ai-financial-advisor-summarizer.streamlit.app  
-- Use this for end-user interaction with the advisor UI.
+### Frontend (React, built with Vite)
+- Source in `frontend/app/`; `npm ci && npm run build` there writes `frontend/dist/`, which the API serves at `/app` (the Docker image and CI build it). If `frontend/dist` is missing the API still runs and logs that the UI is not served.
+- The old hosted Streamlit app was replaced; it is no longer maintained.
 
 ### Backend (Render Deployment)
 - **Base API URL:** https://ai-financial-advisor-1-fac2.onrender.com  
 - This is the production backend host used by frontend/API clients.
+
+### Open the web app
+Start the API (`uvicorn backend.main:app`) and open `http://127.0.0.1:8000/app/`. The login token is kept in memory only, so a page reload asks you to log in again.
+
+Browser tests: `pip install -r requirements-dev.txt && python -m playwright install chromium && python -m pytest tests/web -q`.
+
+### Database migrations
+The schema is managed by Alembic (`alembic.ini`, `migrations/`). The API checks or applies migrations at startup
+(`AUTO_MIGRATE`). Existing pre-Alembic databases are backed up (SQLite) and stamped automatically; see
+`specs/implementation-handoff.md` for the backup, restore and rollback steps.
+```bash
+python -m backend.core.migrations_runner --help
+```
+
+### Run the tests
+```bash
+python -m pytest tests -q
+```
+Uses isolated temporary databases and mocked providers - no network, no real keys. PostgreSQL tests run only when
+`TEST_POSTGRES_URL` is set.
 
 ### API Documentation (Swagger)
 - **URL:** https://ai-financial-advisor-1-fac2.onrender.com/docs  
@@ -66,10 +86,9 @@ The codebase follows a layered architecture with clear separation of concerns:
 
 If you only want to use the deployed app (no local setup):
 
-1. Open frontend:  
-   https://ai-financial-advisor-summarizer.streamlit.app
+1. Open the web app at `<backend URL>/app/`.
 
-2. If frontend appears slow on first load, wait a few seconds (Render/Streamlit free-tier cold starts may occur).
+2. If frontend appears slow on first load, wait a few seconds (Render free-tier cold starts may occur).
 
 3. Verify backend status (optional):  
    https://ai-financial-advisor-1-fac2.onrender.com/health
@@ -113,8 +132,8 @@ Services (business logic orchestration)
 - **Validation:** Pydantic schemas  
 - **Database:** SQLite  
 - **Architecture:** Layered API + Agentic Intelligence  
-- **Dependency Management:** `requirements.txt`  
-- **Deployment:** Render (Backend), Streamlit Cloud (Frontend)
+- **Dependency Management:** `backend_requirements.txt`, `requirements-dev.txt`  
+- **Deployment:** Render (API + static web app)
 
 ---
 
@@ -126,7 +145,7 @@ AI-Financial-Advisor/
 ├── .env
 ├── .gitignore
 ├── advisor.db
-├── requirements.txt
+├── backend_requirements.txt
 ├── convert_data_sources.py
 ├── rebuild_graph.py
 │
@@ -180,11 +199,10 @@ AI-Financial-Advisor/
 ├── frontend/
 ├── intelligence/
 ├── knowledge_base/
-├── mcp_tools/
 ├── memory/
 ├── rag/
 ├── utils/
-└── venv/
+└── .venv/
 ```
 
 ---
@@ -241,23 +259,25 @@ cd AI-Financial-Advisor
 
 #### macOS/Linux
 ```bash
-python -m venv venv
-source venv/bin/activate
+python -m venv .venv
+source .venv/bin/activate
 ```
 
 #### Windows (PowerShell)
 ```bash
-python -m venv venv
-venv\Scripts\Activate.ps1
+python -m venv .venv
+.venv\Scripts\Activate.ps1
 ```
 
 ### 3) Install dependencies
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # backend + frontend + test tools
 ```
 
 ### 4) Configure environment variables
-Create/update `.env` with required keys and runtime settings.
+Copy `.env.example` to `.env`. Outside `APP_ENV=development` a strong `SECRET_KEY` is mandatory
+(the app refuses to start with a weak key, wildcard CORS, or SQLite). With no model keys the app still runs and
+returns clearly labelled deterministic fallbacks.
 
 ---
 
@@ -272,7 +292,7 @@ uvicorn backend.main:app --reload
 - Swagger: `http://127.0.0.1:8000/docs`
 - ReDoc: `http://127.0.0.1:8000/redoc`
 
-> Frontend exists in `frontend/`. Run command depends on its entry file (e.g., Streamlit or other UI framework setup in that folder).
+> The web UI is built from `frontend/app/` into `frontend/dist/` and served at `/app/`. Swagger/ReDoc are disabled when `APP_ENV` is production-like (the Docker image defaults to `APP_ENV=production`).
 
 ---
 
@@ -306,8 +326,7 @@ For exact paths and payloads, check route decorators and schemas in:
 
 ## Deployment Notes for Users & Developers
 
-- Use the **hosted frontend** for normal usage:
-  - https://ai-financial-advisor-summarizer.streamlit.app
+- The web app is served by the backend at `/app/`.
 
 - Use the **hosted backend** for programmatic/API access:
   - https://ai-financial-advisor-1-fac2.onrender.com
@@ -343,7 +362,7 @@ For exact paths and payloads, check route decorators and schemas in:
 
 ## 🗺️ Roadmap
 
-- [x] Core platform live (FastAPI backend, Streamlit frontend, multi-agent architecture)
+- [x] Core platform live (FastAPI backend, HTML/CSS/JS web app, multi-agent architecture)
 - [ ] Better API docs with clear request/response examples
 - [ ] Enhanced explainability for every recommendation
 - [ ] Smarter personalization using memory + thread context

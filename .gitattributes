@@ -1,0 +1,4 @@
+knowledge_base/** text eol=lf
+evals/** text eol=lf
+tests/fixtures/** text eol=lf
+*.sh text eol=lf

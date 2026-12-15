@@ -1,0 +1,24 @@
+.hh-page { display: flex; flex-direction: column; gap: var(--s-6); }
+.hh-stack { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
+.hh-stack:empty { display: none; }
+.hh-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: var(--s-5); align-items: start; }
+.hh-form { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.hh-form p { overflow-wrap: anywhere; color: var(--ink-2); }
+.hh-msg:empty { display: none; }
+.hh-after { margin-top: var(--s-4); }
+.hh-rev { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--ink-2); }
+.hh-obs { list-style: none; }
+.hh-obs li { padding: var(--s-3) 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.hh-obs-name { margin-bottom: 2px; }
+.hh-obs-line { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--ink-2); overflow-wrap: anywhere; }
+.hh-token { overflow-wrap: anywhere; padding: var(--s-3) var(--s-4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card); }
+
+/* Disclosure rows: a rule, a 44px summary with a chevron, the form below. */
+.hh-list { border-top: 1px solid var(--border); }
+.hh-disc { border-bottom: 1px solid var(--border); }
+.hh-disc > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: var(--target); padding: 0 var(--s-1); list-style: none; cursor: pointer; font-weight: 500; overflow-wrap: anywhere; border-radius: var(--r-sm); }
+.hh-disc > summary::-webkit-details-marker { display: none; }
+.hh-disc > summary:hover { background: var(--raised); }
+.hh-disc > summary svg { flex: none; color: var(--ink-2); transition: transform var(--dur-panel) var(--ease); }
+.hh-disc[open] > summary svg { transform: rotate(180deg); }
+.hh-disc-body { padding: var(--s-2) 0 var(--s-5); min-width: 0; }

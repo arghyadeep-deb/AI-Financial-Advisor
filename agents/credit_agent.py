@@ -1,8 +1,48 @@
-import json
-from langsmith import traceable
+from backend.core.money import rs
+from decimal import Decimal
+from backend.core.telemetry import traceable
 from utils.llm_brain import call_llm
+from agents._llm_json import call_agent, parse_json_reply
 from intelligence.system_prompts import CREDIT_AGENT_PROMPT
 from rag.rag_pipeline import build_credit_card_context
+from rag.credit_spend import unknown_credit_spend, unknown_reward_estimates
+
+
+CARD_CALCULATION_VALIDATED = False  # flip only after validated card rules and a tested reward calculation exist
+CARD_PUBLICATION_REASON = (
+    "Named card suggestions and reward savings aren't shown yet, because the card rules and reward "
+    "sums haven't been fully checked. This doesn't change what you can invest."
+)
+
+
+def withheld_reward_estimates(reason: str = CARD_PUBLICATION_REASON) -> dict:
+    """Same shape as the unknown-spend estimates, with every number null: nothing is estimated."""
+    return {"status": "withheld", "annual_reward_earned": None, "net_savings": None, "reason": reason}
+
+
+def _withheld_response(reason: str = CARD_PUBLICATION_REASON) -> dict:
+    """Publication contract for card results: no named cards, no savings, no eligibility claims."""
+    return {
+        "publication": {"status": "withheld", "reason": reason},
+        "recommendations": [],
+        "reward_estimates": withheld_reward_estimates(reason),
+        "strategy_note": reason,
+        "avoid_pitfalls": [],
+        "fallback_used": True,
+    }
+
+
+def _unknown_spend_response() -> dict:
+    unavailable = unknown_credit_spend()
+    return {
+        **unavailable,
+        "recommendations": [],
+        "reward_estimates": unknown_reward_estimates(),
+        "strategy_note": unavailable["reason"],
+        "avoid_pitfalls": [],
+        # Existing section provenance recognizes rules-only fallback via this flag.
+        "fallback_used": True,
+    }
 
 
 @traceable(
@@ -16,11 +56,16 @@ def run_credit_agent(profile: dict) -> dict:
     Traced in LangSmith under credit_agent.
     """
 
+    if profile.get("monthly_credit_spend") is None:
+        return _unknown_spend_response()
+    # Until card rules and the reward calculation are validated, no model call is made for named cards.
+    if not CARD_CALCULATION_VALIDATED:
+        return _withheld_response()
     context        = build_credit_card_context(profile)
     monthly_income = profile.get("monthly_income",       0)
-    credit_spend   = profile.get("monthly_credit_spend", 0)
+    credit_spend   = Decimal(str(profile["monthly_credit_spend"]))
     categories     = profile.get("top_spend_categories", [])
-    credit_score   = profile.get("credit_score",         700)
+    credit_score   = profile.get("credit_score")          # None == unknown
     employment     = profile.get("employment_type",      "salaried")
     goals          = profile.get("financial_goals",      [])
     age            = profile.get("age",                  30)
@@ -33,12 +78,12 @@ Recommend the TOP 3 to 4 credit cards for this user.
 
 USER DETAILS:
 - Age                  : {age}
-- Monthly Income       : Rs {monthly_income:,.0f}
+- Monthly Income       : {rs(monthly_income)}
 - Employment Type      : {employment}
-- Monthly Credit Spend : Rs {credit_spend:,.0f}
-- Annual Credit Spend  : Rs {credit_spend * 12:,.0f}
+- Monthly Credit Spend : {rs(credit_spend)}
+- Annual Credit Spend  : {rs(credit_spend * 12)}
 - Top Spend Categories : {categories}
-- Credit Score         : {credit_score}
+- Credit Score         : {credit_score if credit_score is not None else 'unknown (not provided) - do not assume a value'}
 - Financial Goals      : {goals}
 
 INSTRUCTIONS:
@@ -52,35 +97,24 @@ INSTRUCTIONS:
 Respond in valid JSON only. No extra text. No markdown.
 """
 
-    try:
-        raw_response = call_llm(
-            system_prompt = CREDIT_AGENT_PROMPT,
-            user_message  = user_message,
-            max_tokens    = 2000,
-            agent_name    = "credit_agent"
-        )
-        return _parse_response(raw_response, profile)
-    except Exception as e:
-        fallback = _fallback_response("", profile)
-        fallback["llm_error"] = str(e)
-        fallback["fallback_used"] = True
-        return fallback
+    return call_agent(
+        call_llm,
+        system_prompt = CREDIT_AGENT_PROMPT,
+        user_message  = user_message,
+        max_tokens    = 2000,
+        agent_name    = "credit_agent",
+        parse         = lambda raw: _parse_response(raw, profile),
+        fallback      = lambda: _fallback_response("", profile),
+    )
 
 
 def _parse_response(raw: str, profile: dict) -> dict:
-    try:
-        cleaned = raw.strip()
-        if cleaned.startswith("```"):
-            lines   = cleaned.split("\n")
-            lines   = [l for l in lines if not l.startswith("```")]
-            cleaned = "\n".join(lines)
-        return json.loads(cleaned)
-
-    except json.JSONDecodeError:
-        return _fallback_response(raw, profile)
+    return parse_json_reply(raw, lambda data: data, lambda: _fallback_response(raw, profile))
 
 
 def _fallback_response(raw: str, profile: dict) -> dict:
+    if profile.get("monthly_credit_spend") is None:
+        return _unknown_spend_response()
     from rag.retriever import retrieve_credit_cards
     top_cards       = retrieve_credit_cards(profile, top_k=3)
     recommendations = []

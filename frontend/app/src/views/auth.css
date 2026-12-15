@@ -1,0 +1,33 @@
+.au { max-width: 1160px; margin: 0 auto; padding: 64px 48px 96px; }
+.au-grid { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 96px; align-items: start; }
+.au-main h1 { font-family: var(--font-serif); font-weight: 400; font-size: var(--fs-h1); line-height: var(--lh-h1); }
+.au-sub { margin-top: var(--s-2); color: var(--ink-2); }
+.au-msg { margin-top: var(--s-4); }
+.au-msg:empty { margin: 0; }
+.au-form { margin-top: var(--s-5); }
+.au-form .ui-btn { margin-top: var(--s-2); }
+.au-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4); margin-top: var(--s-4); min-height: var(--target); }
+.au-side { padding: var(--s-6); background: var(--card); border: 1px solid var(--border); border-radius: var(--r-md); max-width: 480px; }
+.au-side h2 { font-family: var(--font-serif); font-weight: 400; font-size: 24px; line-height: 1.25; text-wrap: balance; }
+.au-ledger { margin-top: var(--s-5); }
+.au-ledger .ui-ledger-total .ui-ledger-value { font-family: var(--font-serif); font-size: 24px; }
+.au-side-note { margin-top: var(--s-2); font-size: var(--fs-small); line-height: var(--lh-small); color: var(--muted); }
+.au-checks { list-style: none; margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--border); display: grid; gap: var(--s-2); font-size: var(--fs-small); color: var(--ink-2); }
+@media (max-width: 959px) {
+  .au { padding: 40px var(--s-5) 72px; }
+  .au-grid { grid-template-columns: minmax(0, 1fr); gap: var(--s-7); }
+  .au-main { max-width: 480px; }
+  .au-side { max-width: 480px; }
+}
+@media (max-width: 600px) {
+  .au { padding: 24px var(--s-4) 56px; }
+  .au-main h1 { font-size: 26px; }
+  .au-side { padding: var(--s-4); }
+}
+.au-form .ui-field + .ui-field { margin-top: var(--s-4); }
+
+/* Password visibility toggle: a real button with a text label, reachable by keyboard, 44px target. */
+.au-pw { position: relative; }
+.au-pw input { padding-right: 132px; }
+.au-pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-height: 36px; min-width: 44px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-2); font: inherit; font-size: 14px; cursor: pointer; }
+.au-pw-toggle:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
