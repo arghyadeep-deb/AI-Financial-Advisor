@@ -88,7 +88,9 @@ def _numeric_leaves(obj: Any) -> Iterable[Decimal]:
 
 
 def allowed_amounts(snapshot: FinanceSnapshot, deterministic_parts: List[Any],
-                    agent_profile: Dict[str, Any]) -> Set[int]:
+                    agent_profile: Dict[str, Any], monthly_from_yearly: bool = True) -> Set[int]:
+    """Rupee figures model text may quote. ``monthly_from_yearly=False`` (tips) drops the /12 versions,
+    which match too many made-up figures (₹40,000 saved / 12 = ₹3,333 "cut dining out by ₹3,333")."""
     vals: Set[Decimal] = set()
     for part in deterministic_parts:
         vals.update(_numeric_leaves(part))
@@ -109,7 +111,7 @@ def allowed_amounts(snapshot: FinanceSnapshot, deterministic_parts: List[Any],
         vals.add(Decimal(max(0, snapshot.flow_capacity_paise - snapshot.available_contribution_paise)) / 100)
     out: Set[int] = set()
     for v in vals:
-        for derived in (v, v / 12, v * 12):
+        for derived in ((v, v / 12, v * 12) if monthly_from_yearly else (v, v * 12)):
             out.add(int(round(derived)))
     return out
 
@@ -364,6 +366,16 @@ def _guard_investment(inv: Dict[str, Any], snap: FinanceSnapshot, profile: Dict[
     inv["lumpsum_suggestions"] = kept
     # Withhold unvalidated projections; unknown is never a zero balance.
     inv["projection_label"] = "Projection unavailable: explicit inputs and validated assumptions are required."
+    # Model-written notes must use the same figures as the plan above.
+    allowed = allowed_amounts(snap, [plan, kept, profile], profile, monthly_from_yearly=False)
+    for p in plan + kept:
+        cleaned, changed, _ = clean_tip_text(p.get("rationale"), snap, allowed)
+        if changed:
+            p["rationale"] = cleaned or ""
+    for key in ("key_advice", "stock_strategy_note"):
+        cleaned, changed, investing = clean_tip_text(inv.get(key), snap, allowed)
+        if changed:
+            inv[key] = cleaned or (invest_line(snap) if investing and key == "key_advice" else "")
     return constrain_investment_output(inv, profile, snapshot=snap)
 
 
@@ -427,8 +439,9 @@ def emergency_text_matches(text: Any, snap: FinanceSnapshot) -> bool:
     """True unless model text about the emergency fund quotes an amount or month count the rules don't use."""
     if not isinstance(text, str) or not _EMERGENCY_WORD.search(text):
         return True
+    # The safe-to-invest amount may sit beside the emergency fund ("safe after the emergency-fund top-up").
     paise = [snap.reserve_funding_paise, snap.emergency_gap_paise, snap.emergency_target_paise,
-             snap.savings_paise, snap.expenses_paise]
+             snap.savings_paise, snap.expenses_paise, snap.available_contribution_paise]
     allowed = {int(round(p / 100)) for p in paise if isinstance(p, int) and p > 0}
     for m in _AMOUNT.finditer(text):
         amt = _amount_to_rupees(m.group(1), m.group(2))
@@ -470,9 +483,138 @@ def _align_emergency_advice(h: Dict[str, Any], snap: FinanceSnapshot) -> None:
                              f"{format_inr(snap.savings_paise or 0)} saved")
 
 
-def _guard_health(h: Dict[str, Any], engine_result: Dict[str, Any], snap: FinanceSnapshot) -> Dict[str, Any]:
+def invest_line(snap: FinanceSnapshot) -> str:
+    """The app's own investing step, worded from the checked safe-to-invest amount."""
+    safe = snap.available_contribution_paise
+    if safe is None:
+        return "Add your income and expenses so Advisor can work out how much is safe to invest each month."
+    if safe <= 0:
+        return ("Hold off on new investments for now. After EMIs and the emergency-fund top-up, "
+                "your monthly budget has no room left to invest.")
+    return (f"Invest {format_inr_down(safe)} a month. That is the amount Advisor works out as safe "
+            "after your EMIs and the emergency-fund top-up.")
+
+
+def clean_tip_text(text: Any, snap: FinanceSnapshot, allowed: Optional[Set[int]]) -> Tuple[Any, bool, bool]:
+    """Drop the sentences of a model-written tip that the app's figures do not back.
+
+    A sentence goes when it tells the user to invest something other than the safe-to-invest
+    amount, quotes an amount that traces to nothing the app worked out (when ``allowed`` is
+    given), or promises a goal or timeline. Returns (text or None, changed, dropped_investing).
+    """
+    if not isinstance(text, str) or not text.strip():
+        return text, False, False
+    kept, changed, investing = [], False, False
+    for sentence in _SENTENCE_SPLIT.split(text.strip()):
+        wrong = _wrong_invest_amount(sentence, snap)
+        untraced = _unsupported_amounts(sentence, allowed) if allowed is not None else []
+        if wrong or untraced or _unchecked_claim(sentence):
+            log.warning("tip sentence dropped: investing %s, untraced %s", wrong, untraced)
+            changed = True
+            investing = investing or bool(wrong)
+            continue
+        kept.append(sentence)
+    return (" ".join(kept).strip() or None), changed, investing
+
+
+def align_invest_sentences(text: Any, snap: Optional[FinanceSnapshot]) -> Any:
+    """Chat: drop sentences that tell the user to invest something other than the safe amount.
+
+    A sentence that also names the safe amount is kept, because it is usually comparing the two
+    ("₹5,000 is more than the ₹2,099 that is safe"). Line breaks and list items are kept.
+    If anything was dropped, the app's own investing line is added once at the end.
+    """
+    if not isinstance(text, str) or snap is None or snap.available_contribution_paise is None:
+        return text
+    safe = snap.available_contribution_paise
+    safe_rs = {int(safe // 100), int(round(safe / 100))}
+    def names_safe(sentence: str) -> bool:
+        return any(abs(_amount_to_rupees(m.group(1), m.group(2)) - a) <= 1
+                   for m in _AMOUNT.finditer(sentence) for a in safe_rs)
+    lines, dropped = [], False
+    for line in text.split("\n"):
+        if not _INVEST_AMOUNT.search(line):
+            lines.append(line)
+            continue
+        prefix = re.match(r"\s*(?:[-*\u2022]|\d+[.)])\s+", line)
+        lead = prefix.group(0) if prefix else ""
+        kept = []
+        for sentence in _SENTENCE_SPLIT.split(line[len(lead):].strip()):
+            if _wrong_invest_amount(sentence, snap) and not names_safe(sentence):
+                log.warning("chat sentence dropped: investing amount differs from safe-to-invest")
+                dropped = True
+                continue
+            kept.append(sentence)
+        if kept:
+            lines.append(lead + " ".join(kept))
+    out = "\n".join(lines).strip()
+    if dropped:
+        out = (out + ("\n\n" if out else "") + invest_line(snap)).strip()
+    return out
+
+
+def _clean_tip_list(items: Any, snap: FinanceSnapshot, allowed: Optional[Set[int]],
+                    key: str = "action") -> Tuple[Any, bool]:
+    """Clean each item of a tip list; an investing tip that goes is replaced by the app's own line once."""
+    if not isinstance(items, list):
+        return items, False
+    out, replace_investing = [], False
+    for item in items:
+        text = item.get(key) if isinstance(item, dict) else item
+        cleaned, changed, investing = clean_tip_text(text, snap, allowed)
+        replace_investing = replace_investing or investing
+        if not changed:
+            out.append(item)
+        elif cleaned:
+            out.append({**item, key: cleaned} if isinstance(item, dict) else cleaned)
+    line = invest_line(snap)
+    if replace_investing and not any(line == (i.get(key) if isinstance(i, dict) else i) for i in out):
+        out.append(line)
+    return out, replace_investing
+
+
+def _align_health_tips(h: Dict[str, Any], engine_result: Dict[str, Any], snap: FinanceSnapshot,
+                       allowed: Optional[Set[int]]) -> None:
+    """Every model-written tip on the Health page must use the app's own figures."""
+    if h.get("fallback_used") or h.get("parse_error"):
+        allowed = None  # rule-written fallback text: only the investing-amount and promise checks apply
+    h["priority_actions"], _ = _clean_tip_list(h.get("priority_actions"), snap, allowed)
+    strengths, _ = _clean_tip_list(h.get("strengths"), snap, allowed)
+    if isinstance(strengths, list):
+        h["strengths"] = [x for x in strengths if x != invest_line(snap)]
+    for area in (h.get("improvement_areas") or []):
+        if not isinstance(area, dict):
+            continue
+        area["action_steps"], _ = _clean_tip_list(area.get("action_steps"), snap, allowed)
+        for key in ("current", "target"):
+            cleaned, changed, _ = clean_tip_text(area.get(key), snap, allowed)
+            if changed:
+                area[key] = cleaned
+    # The budget split is the engine's 50/20/30 guide; say how it relates to the monthly plan.
+    budget = engine_result.get("budget_suggestion") or {}
+    b = h.get("monthly_budget_suggestion")
+    if isinstance(b, dict) and budget:
+        for k in ("needs", "wants", "savings_investments"):
+            if k in budget:
+                b[k] = budget[k]
+        note = "A general 50/20/30 guide for your income."
+        safe = snap.available_contribution_paise
+        if snap.shortfall_paise and snap.shortfall_paise > 0:
+            note += " Your expenses are above your income right now, so close that gap first."
+        elif snap.emergency_gap_paise and snap.emergency_gap_paise > 0 and snap.reserve_funding_paise:
+            note += (f" Right now your plan puts {format_inr_whole(snap.reserve_funding_paise)} a month into the "
+                     f"emergency fund, and {format_inr_down(max(0, safe or 0))} a month is safe to invest.")
+        elif safe is not None:
+            note += f" Right now {format_inr_down(max(0, safe))} a month is safe to invest."
+        b["note"] = note
+
+
+def _guard_health(h: Dict[str, Any], engine_result: Dict[str, Any], snap: FinanceSnapshot,
+                  allowed: Optional[Set[int]] = None) -> Dict[str, Any]:
     _scrub_health_actions(h)
     _align_emergency_advice(h, snap)
+    _align_health_tips(h, engine_result, snap, allowed if allowed is not None
+                       else allowed_amounts(snap, [engine_result], {}))
     for k in ("overall_score", "grade", "score_basis", "component_scores"):
         if k in engine_result:
             h[k] = engine_result[k]
@@ -510,9 +652,36 @@ def _guard_rebalance(r: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _guard_optimizer(o: Dict[str, Any], snap: FinanceSnapshot) -> Dict[str, Any]:
+def _clean_opportunity(op: Any, snap: FinanceSnapshot, allowed: Set[int]) -> Any:
+    """An optimizer idea keeps only sentences and benefit figures the app's own numbers back."""
+    if isinstance(op, str):
+        cleaned, _, _ = clean_tip_text(op, snap, allowed)
+        return cleaned
+    if not isinstance(op, dict):
+        return op
+    op = dict(op)
+    for k, v in list(op.items()):
+        if isinstance(v, str):
+            cleaned, changed, _ = clean_tip_text(v, snap, allowed)
+            if changed:
+                op[k] = cleaned or ""
+        elif isinstance(v, list):
+            op[k], _ = _clean_tip_list(v, snap, allowed)
+            op[k] = [x for x in op[k] if x != invest_line(snap)] or op[k]
+    benefit = op.get("annual_benefit_rupees")
+    if isinstance(benefit, (int, float)) and benefit and not any(abs(int(round(benefit)) - a) <= 1 for a in allowed):
+        op["annual_benefit_rupees"] = None  # an untraced saving is not shown as a number
+    main = op.get("area") or op.get("title") or op.get("description") or op.get("action")
+    return op if (main or op.get("optimized_state") or op.get("steps")) else None
+
+
+def _guard_optimizer(o: Dict[str, Any], snap: FinanceSnapshot, allowed: Optional[Set[int]] = None) -> Dict[str, Any]:
     keep = []
     for op in (o.get("optimization_opportunities") or []):
+        if allowed is not None:
+            op = _clean_opportunity(op, snap, allowed)
+            if op is None:
+                continue
         blob = str(op)
         if _TAXY.search(blob):
             continue
@@ -605,10 +774,13 @@ def deterministic_summary(snap: FinanceSnapshot, inv: Dict[str, Any], health: Di
 _AMT_SRC = r"(?:rs\.?|inr|₹)\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(lakhs?|lacs?|crores?|cr|k)?\b"
 # An amount the text tells the user to invest: "invest / put / allocate (the remaining) Rs X ..."
 # or "Rs X ... into / to a SIP / mutual fund / investments".
+# Text about the emergency fund is checked against the top-up by _align_emergency_advice, not here.
+_NO_EMERGENCY_GAP = r"(?:(?!emergenc)[^.!?]){0,80}?"
 _INVEST_AMOUNT = re.compile(
     r"\b(?:invest(?:ing)?|put(?:ting)?|allocat\w*|direct(?:ing)?|channel\w*|sip of|investment of)\s+"
     r"(?:the\s+|your\s+)?(?:remaining\s+|rest\s+of\s+|about\s+|around\s+|roughly\s+)?" + _AMT_SRC
-    + r"|" + _AMT_SRC + r"[^.!?]{0,50}?\b(?:into|in|to|towards?|for)\s+(?:an?\s+|your\s+|the\s+)?"
+    + r"(?![0-9,])(?![^.!?]{0,60}\bemergenc)"
+    + r"|" + _AMT_SRC + r"(?![0-9,])" + _NO_EMERGENCY_GAP + r"\b(?:into|in|to|towards?|for)\s+(?:an?\s+|your\s+|the\s+)?"
     r"(?:sip|systematic investment|mutual funds?|index funds?|equity|investments?|investing)\b",
     re.IGNORECASE)
 
@@ -941,11 +1113,13 @@ def enforce(results: Dict[str, Any], errors: Dict[str, Any], snapshot: FinanceSn
         status, source, reason = _section_source(name, res if isinstance(res, dict) else {}, errors)
         section_status[name] = {"status": status, "source": source, "reason": reason}
 
+    tip_allowed = allowed_amounts(snapshot, [engine_health or {}, snapshot.to_dict()], agent_profile,
+                                  monthly_from_yearly=False)
     if "health" in results and engine_health is not None and section_status["health"]["status"] != "failed":
-        results["health"] = _guard_health(results["health"], engine_health, snapshot)
+        results["health"] = _guard_health(results["health"], engine_health, snapshot, tip_allowed)
     elif "health" in results and engine_health is not None:
         # The engine is deterministic: a failed agent still yields engine numbers.
-        results["health"] = _guard_health(results["health"], engine_health, snapshot)
+        results["health"] = _guard_health(results["health"], engine_health, snapshot, tip_allowed)
         section_status["health"] = {"status": "degraded", "source": "deterministic", "reason": "agent_error"}
 
     if "investment" in results and section_status["investment"]["status"] != "failed":
@@ -958,7 +1132,7 @@ def enforce(results: Dict[str, Any], errors: Dict[str, Any], snapshot: FinanceSn
         section_status["rebalance"] = {"status": "complete", "source": "unavailable",
                                        "reason": "rebalancing_not_enabled"}
     if "optimizer" in results:
-        results["optimizer"] = _guard_optimizer(results["optimizer"], snapshot)
+        results["optimizer"] = _guard_optimizer(results["optimizer"], snapshot, tip_allowed)
     if "credit" in results:
         results["credit"] = _guard_credit(results["credit"], snapshot)
     if "simulation" in results:

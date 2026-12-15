@@ -89,7 +89,8 @@ def _generate_detailed_warnings(profile: dict, engine_result: dict) -> list:
             "severity": "critical",
             "summary": f"You are saving only {savings_rate:.1f}% of income.",
             "detail": (
-                f"Your monthly surplus is {rs(monthly_income - monthly_exp)}, which is below healthy levels. "
+                f"After expenses and EMIs you have {rs(monthly_income - monthly_exp - (profile.get('monthly_debt_payment') or 0))} "
+                "left each month, which is below healthy levels. "
                 "A long-term wealth plan generally needs at least 20% savings rate."
             ),
             "impact": "At this pace, retirement and long-term goals may be delayed significantly.",
@@ -107,7 +108,8 @@ def _generate_detailed_warnings(profile: dict, engine_result: dict) -> list:
             "severity": "medium",
             "summary": f"Savings are {savings_rate:.1f}% against a 20%+ target.",
             "detail": (
-                f"Current savings of {rs(monthly_income - monthly_exp)}/month can be improved. "
+                f"Current savings of {rs(monthly_income - monthly_exp - (profile.get('monthly_debt_payment') or 0))}/month "
+                "(after expenses and EMIs) can be improved. "
                 f"Reaching 20% ({rs(round(monthly_income * 0.20))}/month) will materially improve future corpus."
             ),
             "impact": "Even small savings-rate improvements compound strongly over 10+ years.",
@@ -243,6 +245,16 @@ def _emergency_topup_text(metrics: dict) -> str:
     return f"{rs(top)}/month, closing the {rs(gap)} gap in about {months} months"
 
 
+def _safe_to_invest_text(profile: dict) -> str:
+    """The checked monthly amount that is safe to invest (after EMIs, the emergency top-up and a buffer)."""
+    avail = profile.get("available_monthly_contribution", "unset")
+    if avail == "unset" or avail is None:
+        return "not worked out (do not suggest an investing amount)"
+    if int(avail) <= 0:
+        return "₹0/month (do not suggest investing now)"
+    return f"{rs(int(avail))}/month"
+
+
 def run_health_agent(profile: dict) -> dict:
     """
     Calculate financial health score and provide advice.
@@ -289,6 +301,7 @@ RAW METRICS:
 - Emergency Gap    : {rs(metrics['emergency_gap'])}
 - Emergency Needed : {rs(metrics['emergency_needed'])}
 - Emergency Top-up : {_emergency_topup_text(metrics)}
+- Safe to Invest   : {_safe_to_invest_text(profile)}
 
 BUDGET SPLIT (50/20/30 India Rule):
 - Needs (50%)          : {rs(budget['needs'])}/month
@@ -315,6 +328,7 @@ INSTRUCTIONS:
 6. Tone must be encouraging
 7. Describe the credit score only with the band word given above; do not call a score below 750 good, and do not call 800+ ideal or a target
 8. For the emergency fund, use only the Emergency Top-up amount and months given above; never another monthly amount or number of months
+9. For investing, use only the Safe to Invest amount given above; never another monthly investing amount, and never tell the user to move money from Wants or anywhere else into investments beyond it
 
 Respond in valid JSON only. No extra text. No markdown.
 """
@@ -403,7 +417,9 @@ def _fallback_response(
             f"in an easy-access savings account until the {rs(metrics['emergency_gap'])} gap is filled"
         )
     if metrics["savings_rate"] < 20 and shortfall <= 0:
-        gap = max(0, round(monthly_income * 0.20) - round(monthly_income - profile.get("monthly_expenses", 0)))
+        # The savings rate counts EMIs as spent, so the gap to 20% does too.
+        gap = max(0, round(monthly_income * 0.20) - round(monthly_income - profile.get("monthly_expenses", 0)
+                                                         - (profile.get("monthly_debt_payment") or 0)))
         if gap > 0:
             priority_actions.append(f"Increase savings rate to 20% — reduce spending by {rs(gap)}/month")
     # Investment instructions (SIPs, funds, tax-saving) belong to Portfolio, which gates them on eligible capacity.

@@ -43,6 +43,13 @@ export const textOf = (x: unknown): string => {
   if (typeof x === "string") return tidy(x);
   if (x && typeof x === "object") {
     const o = x as Record<string, unknown>;
+    if (typeof o.area === "string") {
+      // A saving opportunity or improvement area: what it is, where you are, where to aim, how (as in the PDF).
+      const now = o.current ?? o.current_state;
+      const aim = o.target ?? o.optimized_state;
+      const steps = ((o.action_steps ?? o.steps) as unknown[] | undefined || []).filter((s) => typeof s === "string" && s).map((s) => String(s).replace(/\.$/, ""));
+      return tidy(o.area + (now ? ": now " + String(now) : "") + (aim ? "; aim for " + String(aim) : "") + "." + (steps.length ? " " + steps.join(". ") + "." : ""));
+    }
     const t = o.title ?? o.action ?? o.text ?? o.description;
     if (typeof t === "string") return tidy(t);
     return tidy(JSON.stringify(x));

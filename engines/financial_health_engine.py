@@ -373,7 +373,9 @@ class FinancialHealthEngine:
                 "area":     "Investments",
                 "current":  f"{metrics['investment_rate']:.1f}% of a year's income",
                 "target":   "20%+ of a year's income",
-                "action_steps": [
+                "action_steps": ([
+                    f"Invest {rs(int(available))} a month, the amount that is safe after your EMIs and the emergency-fund top-up"
+                ] if available != "unset" and available and int(available) > 0 else []) + [
                     "Your investments so far are under 15% of a year's income; Portfolio shows what your monthly position supports",
                     "Investment products and tax treatment are not advised on this page"
                 ]

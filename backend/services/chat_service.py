@@ -721,6 +721,8 @@ Plain text only: no Markdown headings or tables. Short "- " lists are fine, one 
                 log.warning("chat model reply withheld by checks: %s", violation)
                 reply, status = deterministic_reply(user_name, snap, message, reason="checks", health=self._last_health(user_id)), "degraded"
                 source = "rules_checks"
+            else:
+                reply = output_guard.align_invest_sentences(reply, snap)
         except Exception as exc:                      # provider outage, timeout, bad key...
             log.warning("chat model unavailable: %s", type(exc).__name__)
             reply, status = deterministic_reply(user_name, snap, message, health=self._last_health(user_id)), "degraded"
@@ -792,6 +794,10 @@ Plain text only: no Markdown headings or tables. Short "- " lists are fine, one 
             log.warning("chat model reply withheld by checks: %s", violation)
             buffer, status = deterministic_reply(user_name, snap, message, reason="checks", health=self._last_health(user_id)), "degraded"
             source = "rules_checks"
+        else:
+            aligned = output_guard.align_invest_sentences(buffer, snap)
+            if aligned != buffer:
+                buffer, chunks = aligned, [aligned]
         stored = self.finish_turn(thread_id, buffer, status, client_message_id, reply_source=source)
         # Validate the whole response before exposing any provider text: a later
         # chunk can change an otherwise benign prefix into an unsafe instruction.
