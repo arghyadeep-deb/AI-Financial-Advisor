@@ -28,7 +28,7 @@ def add_observation(page, reference='synthetic_cash', share='33.3333333333333333
     form.get_by_label('Whole observed value (₹)').fill('100.01')
     form.get_by_label('Exact ownership percentage').fill(share)
     form.get_by_label('Valuation date').fill('2026-11-01')
-    form.get_by_label('Reason for inventory change').fill('Synthetic observation')
+    form.get_by_label('Reason for this change').fill('Synthetic observation')
     form.get_by_role('button', name='Add observation', exact=True).click()
     expect(page.get_by_text('Saved 2 times', exact=True)).to_be_visible()
 
@@ -49,7 +49,7 @@ def test_networth_exact_share_provenance_edit_and_conflict(page, live_url, track
     form = section(page, 'Save observation synthetic_cash')
     expect(form.get_by_label('Exact ownership percentage')).to_have_value('33.333333333333333333')
     form.get_by_label('Whole observed value (₹)').fill('200.01')
-    form.get_by_label('Reason for inventory change').fill('Synthetic correction')
+    form.get_by_label('Reason for this change').fill('Synthetic correction')
     form.get_by_role('button', name='Save observation synthetic_cash').click()
     expect(page.get_by_text('Saved 3 times', exact=True)).to_be_visible()
     expect(draft.get_by_label('Account or holding name', exact=True)).to_have_value('Keep_unsaved_observation')
@@ -60,7 +60,7 @@ def test_networth_exact_share_provenance_edit_and_conflict(page, live_url, track
         'reason': 'Concurrent update', 'idempotency_key': 'concurrent-networth'}).status == 200
     form = section(page, 'Save observation synthetic_cash')
     form.get_by_label('Whole observed value (₹)').fill('777.77')
-    form.get_by_label('Reason for inventory change').fill('Keep draft')
+    form.get_by_label('Reason for this change').fill('Keep draft')
     form.get_by_role('button', name='Save observation synthetic_cash').click()
     expect(form.get_by_role('alert')).to_contain_text('your input is preserved')
     expect(form.get_by_label('Whole observed value (₹)')).to_have_value('777.77')
