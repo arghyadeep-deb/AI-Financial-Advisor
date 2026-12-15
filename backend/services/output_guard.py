@@ -437,6 +437,8 @@ def emergency_fund_line(snap: FinanceSnapshot) -> Optional[str]:
 
 def emergency_text_matches(text: Any, snap: FinanceSnapshot) -> bool:
     """True unless model text about the emergency fund quotes an amount or month count the rules don't use."""
+    if money_text_problems(text, snap):
+        return False
     if not isinstance(text, str) or not _EMERGENCY_WORD.search(text):
         return True
     # The safe-to-invest amount may sit beside the emergency fund ("safe after the emergency-fund top-up").
@@ -452,6 +454,127 @@ def emergency_text_matches(text: Any, snap: FinanceSnapshot) -> bool:
     if close:
         months.add(close)
     return all(int(m.group(1)) in months for m in _WHOLE_MONTHS.finditer(text))
+
+
+# Words that put a sentence about the emergency fund (or its monthly top-up).
+_EF_TOPIC = re.compile(r"\bemergenc(?:y|ies)\b|\bliquid\b|\brainy[- ]day\b|\bcontingency\b|\bsafety net\b"
+                       r"|\btop[- ]?ups?\b|\btopping up\b", re.I)
+_DEPOSIT_VERB = re.compile(
+    r"\b(?:put(?:ting)?|save|saving|set(?:ting)?\s+aside|deposit(?:ing)?|add(?:ing)?|mov(?:e|ing)|"
+    r"transfer(?:ring)?|park(?:ing)?|top(?:ping)?[- ]?up|contribut(?:e|ing)|allocat(?:e|ing)|direct(?:ing)?|"
+    r"channel(?:ling)?|redirect(?:ing)?|us(?:e|ing))\b", re.I)
+_INVEST_NEAR = re.compile(r"\binvest", re.I)
+_INTO_FUND = re.compile(r"^\s*(?:a month|per month|/month|monthly|each month|every month)?\s*(?:to|into|in|for|towards?)\b"
+                        r"[^.!?]{0,25}?(?:emergenc|liquid|rainy|contingency|safety net|top[- ]?up)", re.I)
+_DURATION_BEFORE = re.compile(
+    r"(?:\bin|\bwithin|\btakes?|\btaking|\bover|\bnext|\bafter)\s+(?:the\s+next\s+|about\s+|around\s+|roughly\s+|"
+    r"approximately\s+|nearly\s+|just\s+|only\s+|under\s+|over\s+|some\s+)?$", re.I)
+_DURATION_AFTER = re.compile(r"^\s*(?:to|until you)\s+(?:close|build|fill|reach|complete|fund|finish|get)", re.I)
+_YEARS = re.compile(r"(?<![\d.,])(\d{1,2})(?![\d.,])\s*-?\s*years?\b", re.I)
+
+
+def money_sentence_problems(sentence: Any, snap: Optional[FinanceSnapshot]) -> List[str]:
+    """What is wrong with one sentence about the emergency fund, checked against the app's own sums.
+
+    The app sets the monthly top-up and the months it takes; the AI may only put them into
+    words. A sentence is wrong when it puts the safe-to-invest amount (or any other amount)
+    into the emergency fund instead of the top-up, or gives a different number of months.
+    """
+    if snap is None or not isinstance(sentence, str) or not _EF_TOPIC.search(sentence):
+        return []
+    problems: List[str] = []
+    top = _rs(snap.reserve_funding_paise) or 0
+    safe = _rs(snap.available_contribution_paise) or 0
+    near = lambda a, b: bool(b) and abs(a - b) <= 1  # noqa: E731
+    fund_ok = {v for v in (top, _rs(snap.emergency_gap_paise), _rs(snap.emergency_target_paise),
+                           _rs(snap.savings_paise)) if v}
+    if snap.expenses_paise:
+        fund_ok |= {_rs(snap.expenses_paise * k) for k in range(1, 13)}
+    names_top = any(near(_amount_to_rupees(m.group(1), m.group(2)), top) for m in _AMOUNT.finditer(sentence))
+    for m in _AMOUNT.finditer(sentence):
+        amt = _amount_to_rupees(m.group(1), m.group(2))
+        if amt in (0, 1):
+            continue
+        before, after = sentence[max(0, m.start() - 40):m.start()], sentence[m.end():m.end() + 40]
+        invest_context = bool(_INVEST_NEAR.search(before) or _INVEST_NEAR.search(after))
+        if near(amt, safe) and not near(amt, top):
+            if not invest_context and not names_top:
+                problems.append(f"puts the safe-to-invest amount ₹{amt:,} into the emergency fund")
+            continue
+        if any(near(amt, v) for v in fund_ok):
+            continue
+        into_fund = _INTO_FUND.search(after)
+        if (into_fund or _DEPOSIT_VERB.search(before[-30:])) and not invest_context:
+            problems.append(f"emergency amount ₹{amt:,} is not the app's top-up")
+        elif not any(near(amt, v) for v in _core_rupees(snap)) and not invest_context:
+            problems.append(f"₹{amt:,} is not one of the app's figures")
+    close = months_to_close(snap.emergency_gap_paise, snap.reserve_funding_paise) \
+        if snap.emergency_gap_paise and snap.emergency_gap_paise > 0 else None
+    for m in _WHOLE_MONTHS.finditer(sentence):
+        n = int(m.group(1))
+        duration = bool(_DURATION_BEFORE.search(sentence[max(0, m.start() - 30):m.start()])
+                        or _DURATION_AFTER.search(sentence[m.end():m.end() + 30]))
+        if duration and n != close:
+            problems.append(f"says {n} months where the app works out {close}")
+        elif not duration and n not in {3, 6} and n != close:
+            problems.append(f"quotes {n} months")
+    for m in _YEARS.finditer(sentence):
+        n = int(m.group(1))
+        if not close or abs(n * 12 - close) > 6:
+            problems.append(f"says {n} years where the app works out {close} months")
+    return problems
+
+
+def money_text_problems(text: Any, snap: Optional[FinanceSnapshot]) -> List[str]:
+    """``money_sentence_problems`` for every sentence of a reply or tip."""
+    if not isinstance(text, str) or snap is None:
+        return []
+    out: List[str] = []
+    for line in text.split("\n"):
+        for sentence in _SENTENCE_SPLIT.split(line.strip()):
+            out += money_sentence_problems(sentence, snap)
+    return out
+
+
+def money_answer_lines(snap: Optional[FinanceSnapshot]) -> List[str]:
+    """The app's own sentences for the emergency fund and investing, for the AI to put into words."""
+    if snap is None:
+        return []
+    line = emergency_fund_line(snap)
+    return ([line] if line else []) + [invest_line(snap)]
+
+
+_NO_ANTECEDENT = re.compile(
+    r"\b(?:this|that|the same)\s+(?:monthly\s+)?(?:top[- ]?up|amount|deposit|contribution)\b"
+    r"|\b(?:continue|keep up|maintain|stick (?:to|with))\s+(?:the|your)\s+(?:monthly\s+)?top[- ]?up\b", re.I)
+
+
+def _names_top_up(text: Any, snap: FinanceSnapshot) -> bool:
+    top = _rs(snap.reserve_funding_paise)
+    return isinstance(text, str) and bool(top) and any(
+        abs(_amount_to_rupees(m.group(1), m.group(2)) - top) <= 1 for m in _AMOUNT.finditer(text))
+
+
+def _name_the_top_up(steps: Any, snap: FinanceSnapshot) -> Any:
+    """A step like "Continue this top-up for about 12 months" read as the first emergency step
+    names no top-up. Replace it with the app's own line, which names the monthly amount."""
+    line = emergency_fund_line(snap)
+    if not isinstance(steps, list) or not line or not snap.reserve_funding_paise:
+        return steps
+    out, named = [], False
+    for step in steps:
+        text = step.get("action") if isinstance(step, dict) else step
+        if isinstance(text, str) and _names_top_up(text, snap):
+            named = True
+        elif isinstance(text, str) and not named and _NO_ANTECEDENT.search(text) and (
+                _EF_TOPIC.search(text) or re.search(r"\bgap\b", text, re.I)):
+            log.info("emergency step names no top-up: replaced with the app's own line")
+            if line not in [(o.get("action") if isinstance(o, dict) else o) for o in out]:
+                out.append({**step, "action": line} if isinstance(step, dict) else line)
+            named = True
+            continue
+        out.append(step)
+    return out
 
 
 def _fill_emergency_area(h: Dict[str, Any], snap: FinanceSnapshot) -> None:
@@ -494,7 +617,7 @@ def _align_emergency_advice(h: Dict[str, Any], snap: FinanceSnapshot) -> None:
             elif line and not placed:
                 fixed.append(line)
                 placed = True
-        h["priority_actions"] = _one_emergency_action(fixed, snap)
+        h["priority_actions"] = _one_emergency_action(_name_the_top_up(fixed, snap), snap)
     for area in (h.get("improvement_areas") or []):
         if not isinstance(area, dict):
             continue
@@ -503,7 +626,7 @@ def _align_emergency_advice(h: Dict[str, Any], snap: FinanceSnapshot) -> None:
             kept = [x for x in steps if emergency_text_matches(x, snap)]
             if len(kept) != len(steps) and line and line not in kept:
                 kept.insert(0, line)
-            area["action_steps"] = kept
+            area["action_steps"] = _name_the_top_up(kept, snap)
         for key in ("current", "target"):
             if not emergency_text_matches(area.get(key), snap):
                 area[key] = (f"{format_inr(snap.emergency_target_paise)} (6 months of expenses)"

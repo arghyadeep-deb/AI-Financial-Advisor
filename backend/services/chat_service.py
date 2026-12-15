@@ -180,6 +180,7 @@ def tidy_reply(text: str) -> str:
 
 
 _EMERGENCY_Q = re.compile(r"emergency|rainy[- ]day|safety net|contingency", re.I)
+_INVEST_Q = re.compile(r"\binvest|\bsips?\b|mutual funds?", re.I)
 _DEBT_Q = re.compile(r"\bemis?\b|\bloans?\b|\bdebts?\b|prepay", re.I)
 
 
@@ -206,7 +207,9 @@ def topic_facts(snap: FinanceSnapshot, question: Optional[str]):
         if snap.monthly_debt_payment_paise:
             text += (f" If you want EMIs covered too, aim for 6 × {format_inr(snap.expenses_paise + snap.monthly_debt_payment_paise)}"
                      f" = {format_inr((snap.expenses_paise + snap.monthly_debt_payment_paise) * 6)}.")
-        return text, "Next step: keep this money in a savings account or liquid fund you can reach within a day."
+        if _INVEST_Q.search(question) and snap.shortfall_paise <= 0:
+            text += " " + output_guard.invest_line(snap)
+        return text, "Next step: keep your emergency fund in a savings account or liquid fund you can reach within a day."
     if _DEBT_Q.search(question) and snap.income_paise:
         emi = snap.monthly_debt_payment_paise
         owed = snap.debt_balance_paise
@@ -631,6 +634,7 @@ class ChatService:
         history_text = "".join(
             f"{user_name if m['role'] == 'user' else 'AI Advisor'}: {m['content']}\n\n" for m in history[-8:])
 
+        money_lines = "\n".join(f"- {x}" for x in output_guard.money_answer_lines(snap)) or "- none"
         system_prompt = f"""You are a warm, careful AI financial assistant for Indian users, speaking with {user_name}.
 Use ONLY the verified facts below for any number about this user. Never invent or alter them.
 If AVAILABLE TO INVEST is UNAVAILABLE or zero, do not recommend any SIP or investment amount.
@@ -647,12 +651,32 @@ Plain text only: no Markdown headings or tables. Short "- " lists are fine, one 
 === VERIFIED FACTS (computed by the app) ===
 {facts}
 
+=== MONEY ANSWERS (worked out by the app) ===
+For any question about the emergency fund or how much to save or invest each month, say these in your own words with exactly these amounts and month counts. Do no sums of your own: no other monthly amount, split or number of months. The amount to invest is never put into the emergency fund.
+{money_lines}
+
 === LATEST ANALYSIS ===
 {analysis_txt}"""
         user_message = (f"Previous conversation:\n{history_text or 'This is the start of our conversation.'}\n\n"
                         f"{user_name} asks: {message}\n\n"
                         + (f"Relevant knowledge base context:\n{kb_context}" if kb_context else ""))
         return system_prompt, user_message
+
+    def _money_check(self, reply: str, snap, message: str, user_id: int, user_name: str, raw: str = ""):
+        """The app works out every emergency-fund amount and month count; the AI only words them.
+        A reply that does its own sums (``raw`` is the AI's text before any sentence was dropped)
+        gets the app's own answer instead. Returns (reply, ok)."""
+        problems = output_guard.money_text_problems(raw, snap) + output_guard.money_text_problems(reply, snap)
+        if problems:
+            log.warning("chat model reply replaced: emergency-fund figures differ from the app's (%s)",
+                        "; ".join(problems[:3]))
+            return deterministic_reply(user_name, snap, message, reason="checks",
+                                       health=self._last_health(user_id)), False
+        line = output_guard.emergency_fund_line(snap) if snap is not None else None
+        if (line and _EMERGENCY_Q.search(message or "") and snap.reserve_funding_paise
+                and not output_guard._names_top_up(reply, snap)):
+            reply = f"{reply.rstrip()}\n\n{line}"
+        return reply, True
 
     def _amount_extras(self, user_id: int) -> dict:
         """Figures worked out outside the snapshot that chat may quote: the saved tax estimate,
@@ -753,7 +777,11 @@ Plain text only: no Markdown headings or tables. Short "- " lists are fine, one 
                 reply, status = deterministic_reply(user_name, snap, message, reason="checks", health=self._last_health(user_id)), "degraded"
                 source = "rules_checks"
             else:
+                raw = reply
                 reply = output_guard.align_amount_sentences(reply, snap, self._amount_extras(user_id), message)
+                reply, ok = self._money_check(reply, snap, message, user_id, user_name, raw)
+                if not ok:
+                    status, source = "degraded", "rules_checks"
         except Exception as exc:                      # provider outage, timeout, bad key...
             log.warning("chat model unavailable: %s", type(exc).__name__)
             reply, status = deterministic_reply(user_name, snap, message, health=self._last_health(user_id)), "degraded"
@@ -827,6 +855,9 @@ Plain text only: no Markdown headings or tables. Short "- " lists are fine, one 
             source = "rules_checks"
         else:
             aligned = output_guard.align_amount_sentences(buffer, snap, self._amount_extras(user_id), message)
+            aligned, ok = self._money_check(aligned, snap, message, user_id, user_name, buffer)
+            if not ok:
+                status, source = "degraded", "rules_checks"
             if aligned != buffer:
                 buffer, chunks = aligned, [aligned]
         stored = self.finish_turn(thread_id, buffer, status, client_message_id, reply_source=source)
