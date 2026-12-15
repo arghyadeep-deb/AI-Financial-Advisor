@@ -172,9 +172,14 @@ export function ObservedHoldings() {
       if (r.ok) { setV(r.data); setFail(null); } else setFail({ status: r.status, error: r.error });
       setReady(true);
     });
-    void api("/portfolio/current-values").then((r) => {
+    // Ask first whether the pilot preview is on, so a switched-off build makes no failing request.
+    void (async () => {
+      const cap = await api("/capabilities/current-values");
+      if (!live) return;
+      if (!cap.ok || cap.data?.state !== "enabled") { setCv(null); return; }
+      const r = await api("/portfolio/current-values");
       if (live) setCv(r.ok && r.data && r.data.holdings_revision !== undefined ? r.data : null);
-    });
+    })();
     return () => { live = false; };
   }, [changed]);
 
