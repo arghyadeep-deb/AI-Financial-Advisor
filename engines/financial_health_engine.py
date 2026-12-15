@@ -142,7 +142,9 @@ class FinancialHealthEngine:
                 "investment_rate": {
                     "score":     invest_score,
                     "max":       15,
-                    "value":     f"{investment_rate:.1f}% of a year's income",
+                    "value":     f"{investment_rate:.1f}% of a year's income"
+                                 + (" (from your saved holdings on Portfolio)"
+                                    if profile.get("investments_source") == "saved_holdings" else ""),
                     "benchmark": "20%+ of a year's income invested so far for full points",
                     "status":    "good" if investment_rate >= 15 else "needs_work"
                 },

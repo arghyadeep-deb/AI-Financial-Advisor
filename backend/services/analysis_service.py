@@ -89,6 +89,8 @@ class AnalysisService:
             paise_to_float(snapshot.available_contribution_paise)
             if snapshot.available_contribution_paise is not None else None)
         agent_profile["monthly_shortfall"] = paise_to_float(snapshot.shortfall_paise)
+        if "existing_investments" not in overrides:
+            self._count_saved_funds(user_id, agent_profile)
 
         record = Analysis(
             id=str(uuid.uuid4()), user_id=user_id, kind=analysis_type, status="running",
@@ -273,6 +275,23 @@ class AnalysisService:
         }
 
     # ── internals ─────────────────────────────────────────────────────────
+    def _count_saved_funds(self, user_id: int, agent_profile: Dict[str, Any]) -> None:
+        """Pilot preview: let "investments so far" include the priced value of saved holdings (Current values:
+        AMFI NAV for funds, else the owner's dated price). The larger of the typed profile figure and that value
+        is used, never the sum, because people often type a total that already includes those funds."""
+        try:
+            from backend.services import current_values_service
+            values = current_values_service.current_values(self.db, user_id)
+        except Exception:                                      # preview off, no holdings or no prices: profile only
+            return
+        known = values.get("known_value_paise")
+        if type(known) is not int or known <= 0:
+            return
+        held = paise_to_float(known)
+        if held > (agent_profile.get("existing_investments") or 0):
+            agent_profile["existing_investments"] = held
+            agent_profile["investments_source"] = "saved_holdings"
+
     def _update_state(self, user_id: int, score: Optional[float], snapshot, revision: int) -> None:
         """Persist the latest health score.  ``portfolio_value`` is NOT written:
         observed holdings are read from the profile, projections never land here."""

@@ -478,3 +478,46 @@ def test_gain_covers_only_holdings_with_a_recorded_cost(client, monkeypatch):
     # The holding with no recorded cost shows its value but no gain.
     stock = rows['synthetic-stock']
     assert (stock['value_paise'], stock['gain_paise'], stock['gain_bps']) == (120000, None, None)
+
+
+# ── Health score: "investments so far" counts saved holdings (Dec 15 cross-page check) ──────────────────
+PROFILE = dict(age=23, employment_type='salaried', monthly_income='85000', monthly_expenses='52000',
+               existing_savings='40000', existing_investments='0', existing_debts='200000',
+               monthly_debt_payment='8000', risk_tolerance='moderate', investment_horizon='long', credit_score=742)
+
+
+def _invest_component(client, headers):
+    run = client.post('/analysis', headers=headers, json={'analysis_type': 'full'})
+    assert run.status_code == 200, run.text
+    return run.json()['results']['health']['components']['investment_rate']
+
+
+def test_health_score_counts_saved_holdings_value(client, monkeypatch):
+    headers = signup(client)
+    preview_on(monkeypatch)
+    assert client.post('/profile', headers=headers, json=PROFILE).status_code == 200
+    # 10.5 x 123.4567 = 1,296.30; 2 x 2,500.0001 = 5,000.00: priced total 6,296.30.
+    # 6,296.30 / (85,000 x 12) = 0.617% -> "0.6%". The typed profile figure (0) is smaller, so the holdings count.
+    save(client, headers, [BOOK[0], BOOK[1]])
+    comp = _invest_component(client, headers)
+    assert comp['value'] == "0.6% of a year's income (from your saved holdings on Portfolio)"
+
+
+def test_health_score_keeps_larger_typed_figure_and_never_adds(client, monkeypatch):
+    headers = signup(client)
+    preview_on(monkeypatch)
+    # Typed 2,04,000 = 20% of a year's income; holdings 6,296.30 are smaller, so the typed figure stays (no sum).
+    assert client.post('/profile', headers=headers, json={**PROFILE, 'existing_investments': '204000'}).status_code == 200
+    save(client, headers, [BOOK[0], BOOK[1]])
+    comp = _invest_component(client, headers)
+    assert comp['value'] == "20.0% of a year's income"
+
+
+def test_health_score_uses_profile_only_when_preview_off(client, monkeypatch):
+    headers = signup(client)
+    preview_on(monkeypatch)
+    assert client.post('/profile', headers=headers, json=PROFILE).status_code == 200
+    save(client, headers, [BOOK[0], BOOK[1]])
+    monkeypatch.setattr(config, 'PILOT_PREVIEW_FEATURES', False)
+    comp = _invest_component(client, headers)
+    assert comp['value'] == "0.0% of a year's income"
