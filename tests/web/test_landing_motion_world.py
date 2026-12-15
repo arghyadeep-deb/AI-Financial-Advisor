@@ -80,4 +80,5 @@ def test_motion_plays_once_settles_and_pointer_carousel(page, live_url):
     page.wait_for_timeout(800)
     assert not page.locator('.l5-hero-video').evaluate('v => v.paused')
     page.emulate_media(reduced_motion='reduce')
-    assert page.locator('.l5-hero-video').evaluate('v => v.paused')
+    # The page re-renders on the media change and then pauses; wait for that instead of racing it.
+    page.wait_for_function("() => document.querySelector('.l5-hero-video').paused", timeout=3000)
