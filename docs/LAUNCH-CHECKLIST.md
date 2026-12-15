@@ -40,7 +40,7 @@ Nothing has been deployed and no accounts were created. `render.yaml` has not be
 (US$0): Render free web service and a Supabase free Postgres. Step by step: `docs/operations/free-hosting-setup.md`.
 
 - [ ] Create the Supabase project (Singapore) and copy the **Session pooler** connection string
-- [ ] Decide when to merge `halo-complete` into `main` (Render builds from a GitHub branch; this was not merged)
+- [x] Merge `halo-complete` into `main` and point Render at `main` (done 2026-12-15; `main` is the only branch)
 - [ ] `python deployment/make_pilot_env.py render.env`, then keep a private copy. Losing `STORAGE_KEYS_JSON` stops the app starting.
 - [ ] Render: New > Blueprint > pick the repository; enter `DATABASE_URL`, `STORAGE_KEYS_JSON` (without the outer single quotes), `SIGNUP_ALLOWED_EMAILS`, `CORS_ORIGINS`, `FRONTEND_URL`
 - [ ] Deploy from the dashboard (auto-deploy is off); the first start runs the migrations

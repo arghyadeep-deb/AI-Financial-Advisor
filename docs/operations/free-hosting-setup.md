@@ -41,7 +41,7 @@ become unreadable. (Hosts that take a hand-made key can still use `python deploy
 and set `STORAGE_KEYS_JSON`, which wins over the seed.)
 
 ### 4. Put the code on a branch Render can build
-Render builds from GitHub. Decide whether to merge `halo-complete` into `main` or point Render at `halo-complete`.
+Render builds from GitHub, from the `main` branch (since 2026-12-15).
 This was not merged or deployed.
 
 ### 5. Create the service on Render
