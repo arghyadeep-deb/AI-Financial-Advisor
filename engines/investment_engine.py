@@ -287,7 +287,7 @@ class InvestmentEngine:
                 "instrument":      "PPF — Public Provident Fund",
                 "category":        "Fixed Income — Government",
                 "monthly_amount":  ppf_amt,
-                "rationale":       "EEE tax treatment. 7.1% guaranteed.",
+                "rationale":       "EEE tax treatment. Government-backed; the government sets the rate each quarter (7.1% here).",
                 "expected_return": "7.1% tax free"
             })
             running_80c += ppf_amt * 12

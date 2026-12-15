@@ -157,6 +157,7 @@ INSTRUCTIONS:
 8. Do not say the user is moving, progressing or getting closer toward a goal such as a car, home or retirement; progress toward goals is not checked
 9. In India a credit score of 750 or more is good. Do not call 800+ the ideal or the target, and do not call a score of 750 or more weak or below ideal. Name a credit score's band only with these words: Very low 300 to 549, Low 550 to 649, Fair 650 to 749, Good 750 to 900; never call a score below 750 good
 10. The only monthly amount to invest is the Monthly SIP above (the safe-to-invest amount). Never tell the user to invest, allocate or put the surplus, the remaining surplus or any other amount into a SIP or investments
+11. Never call a SIP, fund, stock or any investment safe, secure, guaranteed or risk-free, and never promise returns; investments can lose value. "Safe to invest" only names the monthly amount the budget allows
 
 Respond in valid JSON only. No extra text. No markdown.
 """

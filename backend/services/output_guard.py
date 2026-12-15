@@ -30,7 +30,7 @@ from engines.advice import (contribution_eligibility, incompatible_instruction, 
                             constrain_investment_output, projection_availability,
                             withhold_unsupported_projections, unsupported_projection)
 
-GUARD_VERSION = "guard.v3"
+GUARD_VERSION = "guard.v4"
 
 log = logging.getLogger("advisor.guard")
 
@@ -241,6 +241,121 @@ def drop_unsupported_amount_sentences(text: Any, allowed: Set[int], snapshot: Fi
             log.warning("summary sentence dropped: unsupported amount(s) %s", bad)
     cleaned = " ".join(kept).strip()
     return cleaned or None
+
+
+# ── no "safe" investments ─────────────────────────────────────────────────
+# A SIP, fund or stock can lose value, so Advisor never calls one safe, guaranteed or risk-free
+# (SEBI wording). "Safe to invest" as the name of the monthly amount is about the budget, not the
+# investment, and stays. Emergency-fund savings and government schemes (PPF, EPF, FDs) are left alone.
+_SAFE_ADJ = r"(?:safe|safer|safest|secure|risk[- ]?free|riskless|zero[- ]risk|no[- ]risk|guaranteed|sure[- ]shot)"
+_MARKET_WORDS = re.compile(
+    r"\b(?:sips?|mutual funds?|index funds?|equity|equities|stocks?|shares?|etfs?|elss|nps|market\w*|"
+    r"invest\w*|instruments?|portfolio|funds?|returns?)\b", re.I)
+_MARKET_CORE = re.compile(r"\b(?:sips?|mutual funds?|index funds?|equity|equities|stocks?|shares?|etfs?|elss)\b", re.I)
+_SOVEREIGN = re.compile(r"\b(?:ppf|epf|vpf|fixed deposits?|fds?|recurring deposits?|nsc|scss|post office|"
+                        r"government[- ]backed|sovereign|savings account)\b", re.I)
+_SAFE_NOUN = re.compile(
+    r"\b(an?\s+)?" + _SAFE_ADJ + r"(?:\s*(?:,|and)\s*(?:diversified|low[- ]cost|simple|steady|stable|reliable))?"
+    r"\s+(instruments?|investments?|options?|bets?|choices?|funds?|sips?|schemes?|assets?|avenues?|"
+    r"places? to (?:invest|park|put)|ways? to (?:invest|grow))\b", re.I)
+_SAFE_RETURNS = re.compile(r"\b(?:guaranteed|assured|fixed|risk[- ]?free|sure[- ]shot|certain|safe)\s+(returns?|gains?|growth|income)\b",
+                           re.I)
+_SAFE_TAIL = re.compile(
+    r",?\s*(?:which|that|as (?:it|they))\s+(?:is|are|will be|stays?|remains?)\s+"
+    r"(?:very |completely |totally |fully |100% |absolutely |relatively )?" + _SAFE_ADJ +
+    r"(?!\s*(?:to\b|after\b|-to-))(?:\s+(?:and|with)\s+[^.!?,]*)?(?=[.!?,]|$)", re.I)
+_SAFE_CLAIM = re.compile(
+    r"\b(?:is|are|'s|'re|be|stays?|remains?|being)\s+(?:very |completely |totally |fully |100% |absolutely |relatively )?"
+    + _SAFE_ADJ + r"(?!\s*(?:to\b|after\b|-to-))\b"
+    r"|\b(?:won'?t|will not|can'?t|cannot|never|don'?t|do not)\s+(?:ever\s+)?lose\b"
+    r"|\bno (?:risk|chance of (?:loss|losing))\b|\bzero risk\b|\bwithout (?:any )?risk\b"
+    r"|\bcapital (?:is )?(?:protected|safe)\b"
+    r"|(?<!\bnot )(?<!\bno )\bguarantee[sd]?\b(?!\s+(?:products?))", re.I)
+_NEGATED_GUARANTEE = re.compile(r"\b(?:not|no|never|isn'?t|aren'?t|cannot|can'?t)\b[^.!?]{0,25}\bguarantee", re.I)
+
+
+def _market_sentence(sentence: str) -> bool:
+    if not _MARKET_WORDS.search(sentence):
+        return False
+    if _SOVEREIGN.search(sentence) and not _MARKET_CORE.search(sentence):
+        return False
+    return True
+
+
+def _emergency_sentence(sentence: str) -> bool:
+    return bool(_EF_TOPIC.search(sentence)) and not _MARKET_CORE.search(sentence)
+
+
+def _reword_safe_sentence(sentence: str) -> Optional[str]:
+    """One sentence with no claim that an investment is safe. None drops the sentence."""
+    if not _market_sentence(sentence) or _emergency_sentence(sentence):
+        return sentence
+    out = _SAFE_TAIL.sub("", sentence)
+
+    def noun(m):
+        word = m.group(2)
+        word = "option" + ("s" if word.lower().endswith("s") else "") if word.lower().startswith("bet") else word
+        return ("a " if m.group(1) else "") + "suitable " + word
+    out = _SAFE_NOUN.sub(noun, out)
+    out = _SAFE_RETURNS.sub(lambda m: m.group(1) + " that can go up or down", out)
+    claim = _SAFE_CLAIM.search(out)
+    if claim and not (claim.group(0).lower().startswith("guarantee") and _NEGATED_GUARANTEE.search(out)):
+        return None
+    return out
+
+
+def safe_claim_problems(text: Any) -> List[str]:
+    """The sentences that call an investment safe, guaranteed or risk-free."""
+    if not isinstance(text, str):
+        return []
+    return [s for line in text.splitlines() for s in _SENTENCE_SPLIT.split(line.strip())
+            if s and _reword_safe_sentence(s) != s]
+
+
+def drop_safe_claims(text: Any, snap: Optional[FinanceSnapshot] = None) -> Any:
+    """Reword "a safe instrument" to "a suitable instrument" and drop sentences calling an investment
+    safe, guaranteed or risk-free. Lines and list items stay as they were. When a dropped sentence
+    held the monthly amount to invest, the app's own investing line takes its place."""
+    if not isinstance(text, str) or not safe_claim_problems(text):
+        return text
+    safe_rs = _rs(snap.available_contribution_paise) if snap is not None else None
+    lost_invest = False
+    lines = []
+    for line in text.split("\n"):
+        lead = re.match(r"^\s*(?:[-*•]|\d+[.)])?\s*", line).group(0)
+        body = line[len(lead):]
+        kept = []
+        for sentence in _SENTENCE_SPLIT.split(body.strip()) if body.strip() else []:
+            new = _reword_safe_sentence(sentence)
+            if new is None:
+                log.warning("sentence dropped: calls an investment safe, guaranteed or risk-free")
+                if safe_rs and any(abs(a - safe_rs) <= 1 for a in _amounts_in(sentence)):
+                    lost_invest = True
+                continue
+            kept.append(new.strip())
+        if body.strip() and not kept:
+            continue                                  # the whole line or list item was the claim
+        lines.append(lead + " ".join(kept) if body.strip() else line)
+    cleaned = "\n".join(lines).strip()
+    if lost_invest and snap is not None and not (safe_rs and any(abs(a - safe_rs) <= 1 for a in _amounts_in(cleaned))):
+        cleaned = f"{cleaned} {invest_line(snap)}".strip() if "\n" not in cleaned else f"{cleaned}\n\n{invest_line(snap)}"
+    return cleaned or (invest_line(snap) if snap is not None and lost_invest else None)
+
+
+def _scrub_safe_claims(node: Any, snap: Optional[FinanceSnapshot]) -> Any:
+    if isinstance(node, str):
+        new = drop_safe_claims(node, snap)
+        return node if new is None else new
+    if isinstance(node, dict):
+        return {k: _scrub_safe_claims(v, snap) for k, v in node.items()}
+    if isinstance(node, list):
+        out = []
+        for item in node:
+            if isinstance(item, str) and drop_safe_claims(item, snap) is None:
+                continue
+            out.append(_scrub_safe_claims(item, snap))
+        return out
+    return node
 
 
 # ── section handling ───────────────────────────────────────────────────────
@@ -1489,6 +1604,9 @@ def enforce(results: Dict[str, Any], errors: Dict[str, Any], snapshot: FinanceSn
         if results["summary"].get("narrative_source", "").startswith("deterministic"):
             section_status["summary"]["status"] = "degraded"
             section_status["summary"]["source"] = "deterministic_fallback"
+
+    for name in list(results):
+        results[name] = _scrub_safe_claims(results[name], snapshot)
 
     eligibility = contribution_eligibility(snapshot=snapshot)
     for name, result in results.items():

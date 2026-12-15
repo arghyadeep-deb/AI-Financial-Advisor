@@ -640,6 +640,7 @@ Use ONLY the verified facts below for any number about this user. Never invent o
 If AVAILABLE TO INVEST is UNAVAILABLE or zero, do not recommend any SIP or investment amount.
 If there is a shortfall, never describe a surplus. If the credit score is UNKNOWN, say it is unknown.
 Describe the credit score only with the band given in the facts ({CREDIT_BANDS_LINE}; usual Indian 300 to 900 range). It is the number the user typed; Advisor never checks it with a credit bureau. Never call 800+ ideal or a target, and never say a score guarantees a loan or card. If it is out of date, suggest adding a newer one on the Credit page.
+Never call a SIP, fund, stock or any investment safe, secure, guaranteed or risk-free, and never promise returns: investments can lose value. "Safe to invest" only names the monthly amount the budget allows.
 Do not name specific stocks or funds. Keep replies to 3-6 sentences and end with one concrete next step.
 When you explain the health score, cover every part listed in the score breakdown, with its points.
 Use only the aims given in the breakdown; never invent ranges or benchmarks.
@@ -730,8 +731,18 @@ For any question about the emergency fund or how much to save or invest each mon
                     "publication": {"status": "withheld", "reason": violation,
                                     "guard_version": output_guard.GUARD_VERSION,
                                     "stored_record_unchanged": True}}
-        return {"content": content, "publication": {"status": "checked",
-                "guard_version": output_guard.GUARD_VERSION, "stored_record_unchanged": True}}
+        reworded = output_guard.drop_safe_claims(content, snap)
+        if reworded is None:
+            return {"content": "Earlier advice is withheld under the current publication checks: "
+                               "it called an investment safe, and investments can lose value.",
+                    "publication": {"status": "withheld", "reason": "safe_investment_claim",
+                                    "guard_version": output_guard.GUARD_VERSION,
+                                    "stored_record_unchanged": True}}
+        publication = {"status": "checked", "guard_version": output_guard.GUARD_VERSION,
+                       "stored_record_unchanged": True}
+        if reworded != content:
+            publication["reworded"] = "safe_investment_claim"
+        return {"content": reworded, "publication": publication}
 
     def message_view(self, message, snap):
         if message.role != "assistant":
@@ -778,6 +789,8 @@ For any question about the emergency fund or how much to save or invest each mon
                 source = "rules_checks"
             else:
                 raw = reply
+                reply = output_guard.drop_safe_claims(reply, snap) or deterministic_reply(
+                    user_name, snap, message, reason="checks", health=self._last_health(user_id))
                 reply = output_guard.align_amount_sentences(reply, snap, self._amount_extras(user_id), message)
                 reply, ok = self._money_check(reply, snap, message, user_id, user_name, raw)
                 if not ok:
@@ -854,7 +867,9 @@ For any question about the emergency fund or how much to save or invest each mon
             buffer, status = deterministic_reply(user_name, snap, message, reason="checks", health=self._last_health(user_id)), "degraded"
             source = "rules_checks"
         else:
-            aligned = output_guard.align_amount_sentences(buffer, snap, self._amount_extras(user_id), message)
+            unsafe_free = output_guard.drop_safe_claims(buffer, snap) or deterministic_reply(
+                user_name, snap, message, reason="checks", health=self._last_health(user_id))
+            aligned = output_guard.align_amount_sentences(unsafe_free, snap, self._amount_extras(user_id), message)
             aligned, ok = self._money_check(aligned, snap, message, user_id, user_name, buffer)
             if not ok:
                 status, source = "degraded", "rules_checks"
