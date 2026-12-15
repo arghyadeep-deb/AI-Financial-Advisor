@@ -24,6 +24,13 @@ export function resetStatus(): Promise<ResetStatus | null> {
 const GENERIC_SENT = "If an account exists for that email, we have sent it a link to reset the password. Check your inbox and spam folder.";
 const MIN_LENGTH = 10;
 
+/** A mailto link to support with the account's email filled in. Nothing is sent until the person sends it themselves. */
+export function supportMailto(support: string, email: string): string {
+  const subject = "Advisor password reset";
+  const body = `Hi,\n\nPlease help me reset the password for my Advisor account: ${email}\n\nI am writing from the email address I signed up with.\n`;
+  return `mailto:${support}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
 function SupportLine({ status }: { status: ResetStatus | null }) {
   if (!status || status.email_enabled) return null;
   return (
@@ -44,6 +51,9 @@ export function ForgotPassword() {
   const ref = useRef<HTMLInputElement>(null);
 
   useEffect(() => { let live = true; resetStatus().then((s) => { if (live) setStatus(s); }); return () => { live = false; }; }, []);
+  /** True only when the server has said reset email is off. While it has not answered, the page reads as before. */
+  const emailOff = status !== null && !status.email_enabled;
+  const support = status?.support_email ?? null;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -52,6 +62,19 @@ export function ForgotPassword() {
     if (!value) { setError("Enter your email."); setMsg(null); requestAnimationFrame(() => ref.current?.focus()); return; }
     setError(undefined);
     setMsg(null);
+    if (emailOff) {
+      // Email reset is off: send nothing to the server, which could not email anyone. Open a ready-made message to support instead.
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) { setError("Enter a valid email address, like name@example.com."); requestAnimationFrame(() => ref.current?.focus()); return; }
+      resetHandoff.email = value;
+      if (!support) {
+        setMsg({ kind: "warn", text: "Email reset is not switched on yet and no support address is set, so a reset cannot be asked for here. Ask the person who invited you to Advisor." });
+        return;
+      }
+      setSent(true);
+      location.href = supportMailto(support, value);
+      setMsg({ kind: "info", text: `Your email app should open with a message to ${support}. Send it from ${value}, the address you signed up with. If nothing opened, write to ${support} yourself.` });
+      return;
+    }
     setBusy(true);
     const r = await api("/auth/password-reset/request", { method: "POST", body: { email: value }, auth: false });
     setBusy(false);
@@ -71,7 +94,11 @@ export function ForgotPassword() {
       <div className="au-grid">
         <div className="au-main">
           <h1>Forgot your password?</h1>
-          <p className="au-sub">Enter the email you signed up with. We will send a link to choose a new password.</p>
+          <p className="au-sub">{emailOff
+            ? (support
+              ? "Enter the email you signed up with. Email reset is not switched on yet, so this opens a ready-made message to support, who will help you get back in."
+              : "Email reset is not switched on yet, so no reset link can be sent for now.")
+            : "Enter the email you signed up with. We will send a link to choose a new password."}</p>
           <div className="au-msg"><SupportLine status={status} /></div>
           <div className="au-msg" aria-live="polite">{msg ? <Banner kind={msg.kind}>{msg.text}</Banner> : null}</div>
           <form noValidate onSubmit={submit} className="au-form">
@@ -79,7 +106,7 @@ export function ForgotPassword() {
               <TextInput ref={ref} name="email" type="email" autoComplete="email" required value={email}
                 onChange={(e) => { setEmail(e.target.value); if (sent) setSent(false); }} />
             </Field>
-            <Button variant="primary" block type="submit" loading={busy} loadingLabel="Sending">{sent ? "Send again" : "Send reset link"}</Button>
+            <Button variant="primary" block type="submit" loading={busy} loadingLabel="Sending">{emailOff ? (sent ? "Open the message again" : "Email support to reset") : (sent ? "Send again" : "Send reset link")}</Button>
           </form>
           <div className="au-links">
             <a href="#/login">Back to log in</a>
