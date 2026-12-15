@@ -46,8 +46,8 @@ export function Snapshot({ title, data, profile }: { title: string; data: any; p
             {observations.map((o, i) => (
               <li key={o.reference + i}>
                 <p className="hh-obs-name"><strong>{o.reference}</strong> ({o.kind})</p>
-                <p className="hh-obs-line">{`${o.valued_on} • source: ${o.source === "user_declared" ? "entered by you" : o.source} • ownership fraction: ${o.ownership_fraction}`}</p>
-                <p className="hh-obs-line">{`observed whole value: ${paiseText(o.value_paise)} • owned value: ${paiseText(o.allocated_paise)} • unallocated value: ${paiseText(o.unallocated_paise)} • unallocated share: ${o.unallocated_share}`}</p>
+                <p className="hh-obs-line">{`${o.valued_on} • source: ${o.source === "user_declared" ? "entered by you" : o.source} • your share: ${o.ownership_fraction}`}</p>
+                <p className="hh-obs-line">{`full value: ${paiseText(o.value_paise)} • your part: ${paiseText(o.allocated_paise)} • not yours: ${paiseText(o.unallocated_paise)} • share not yours: ${o.unallocated_share}`}</p>
               </li>
             ))}
           </ul>

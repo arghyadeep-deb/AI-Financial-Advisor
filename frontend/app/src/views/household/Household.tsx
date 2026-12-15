@@ -7,6 +7,13 @@ import { Snapshot } from "./Snapshot";
 import { adultLabel, failureBanner, isUnavailable, newKey } from "./common";
 
 const enc = encodeURIComponent;
+// Plain words for what a shared account lets the other person see.
+const SHARE_WORDS: Record<string, string> = {
+  summaries: "Let them see totals",
+  transactions: "Let them see transactions",
+  documents: "Let them see documents",
+  exports: "Let them download files",
+};
 const asRevision = (v: string) => (v === "" ? null : Number(v));
 
 const Disclosure = ({ summary, children }: { summary: string; children: ReactNode }) => (
@@ -99,7 +106,7 @@ export function HouseholdBody() {
     <div className="hh-page">
       {warn}
       <div className="hh-stack">
-        <Snapshot title="Personal net worth — your observations only" data={book.snapshot} profile={profile} />
+        <Snapshot title="Your net worth (only what you entered)" data={book.snapshot} profile={profile} />
         <p className="hh-rev">{book.revision === 1 ? "Saved once" : "Saved " + book.revision + " times"}</p>
         <div className="hh-list">
           {observations.map((o, i) => (
@@ -116,14 +123,14 @@ export function HouseholdBody() {
       <div className="hh-tools">
         <Card title="Open a household">
           <div className="hh-form">
-            <p>To join a household, ask its owner for the household ID and type it below. Load the shared view first so the version number is current. A file you download stays on your device and can't be taken back later.</p>
+            <p>To join a household, ask its owner for the household ID and type it below. Load the shared household view first so the update numbers below are current. A file you download stays on your device and can't be taken back later.</p>
             <Field label="Household ID" id="household-id"><TextInput value={houseId} onChange={(e) => setHouseId(e.target.value)} /></Field>
-            <Field label="Household version number" hint="Shown when you load the household." id="household-revision"><TextInput type="number" step={1} min={0} value={houseRevision} onChange={(e) => setHouseRevision(e.target.value)} /></Field>
-            <Field label="Sharing version number (0 if you haven't shared yet)" id="grant-revision"><TextInput type="number" step={1} min={0} value={grantRevision} onChange={(e) => setGrantRevision(e.target.value)} /></Field>
+            <Field label="Household update number" hint="Advisor fills this in when you load or change the household." id="household-revision"><TextInput type="number" step={1} min={0} value={houseRevision} onChange={(e) => setHouseRevision(e.target.value)} /></Field>
+            <Field label="Sharing update number (0 if you haven't shared yet)" hint="Advisor fills this in each time you save sharing." id="grant-revision"><TextInput type="number" step={1} min={0} value={grantRevision} onChange={(e) => setGrantRevision(e.target.value)} /></Field>
           </div>
         </Card>
 
-        <ActionCard title="Create household" defs={[{ key: "label", label: "Household label" }, adult]}
+        <ActionCard title="Create household" defs={[{ key: "label", label: "Household name" }, adult]}
           onSubmit={(values) => api("/households", { method: "POST", body: values })}
           onSuccess={(data) => {
             setHouseId(String(data.id)); setHouseRevision(String(data.revision));
@@ -134,10 +141,10 @@ export function HouseholdBody() {
           onSubmit={(values) => api("/households/" + enc(houseId) + "/invites", { method: "POST", body: { ...values, expected_revision: asRevision(houseRevision) } })}
           onSuccess={(data) => {
             setHouseRevision(String(data.household_revision));
-            setResults(<><Banner kind="info">{`Invitation ID: ${data.id} • expires: ${data.expires_at}`}</Banner><p className="hh-token">{"Invitation token (share privately with the invitee): " + data.token}</p></>);
+            setResults(<><Banner kind="info">{`Invitation ID: ${data.id} • expires: ${data.expires_at}`}</Banner><p className="hh-token">{"Invitation code (send it privately to the person you invite): " + data.token}</p></>);
           }} />
 
-        <ActionCard title="Accept invitation" defs={[{ key: "identity", label: "Invitation ID" }, { key: "token", label: "Invitation token", type: "password" }, adult]}
+        <ActionCard title="Accept invitation" defs={[{ key: "identity", label: "Invitation ID" }, { key: "token", label: "Invitation code", type: "password" }, adult]}
           onSubmit={({ identity, ...values }) => api("/household-invites/" + enc(identity) + "/accept", { method: "POST", body: values })}
           onSuccess={(data, ctl) => {
             setHouseId(String(data.household_id));
@@ -147,10 +154,10 @@ export function HouseholdBody() {
 
         <ActionCard title="Save account permissions"
           defs={[
-            { key: "member_id", label: "Recipient user ID", type: "number" },
+            { key: "member_id", label: "Their Advisor user number", type: "number" },
             { key: "view", label: "What to share", type: ["networth", "protection"], names: { networth: "Net worth", protection: "Insurance policies" } },
             { key: "resource", label: "Account or holding name to share" },
-            ...["summaries", "transactions", "documents", "exports"].map((p): Def => ({ key: p, label: "Allow " + p, type: "checkbox" })),
+            ...["summaries", "transactions", "documents", "exports"].map((p): Def => ({ key: p, label: SHARE_WORDS[p], type: "checkbox" })),
             { key: "granted", label: "Share this (untick to stop sharing)", type: "checkbox", initial: true },
           ]}
           onSubmit={(values) => {
@@ -159,7 +166,7 @@ export function HouseholdBody() {
           }}
           onSuccess={(data) => {
             setGrantRevision(String(data.revision));
-            setResults(<Banner kind="info">{`Account ${data.resource} • grant revision ${data.revision} • enabled: ${data.granted} • permissions: ${data.permissions.join(", ")}`}</Banner>);
+            setResults(<Banner kind="info">{`Sharing saved for ${data.resource} • ${data.granted ? "shared" : "not shared"} • sharing update number ${data.revision} • they can see: ${data.permissions.length ? data.permissions.join(", ") : "nothing extra"}`}</Banner>);
           }} />
       </div>
 
@@ -170,9 +177,9 @@ export function HouseholdBody() {
             setRefreshing(true); setShared(null);
             const r = await api("/households/" + enc(houseId) + "/snapshot");
             setRefreshing(false);
-            if (r.ok) { setHouseRevision(String(r.data.household_revision)); setShared(<Snapshot title="Household consolidated — personal plus explicitly shared observations" data={r.data} />); }
+            if (r.ok) { setHouseRevision(String(r.data.household_revision)); setShared(<Snapshot title="Household net worth (yours plus what others chose to share)" data={r.data} />); }
             else setShared(failureBanner(r));
-          }}>Refresh shared snapshot</Button>
+          }}>Load the shared household view</Button>
         </div>
         {shared}
       </div>

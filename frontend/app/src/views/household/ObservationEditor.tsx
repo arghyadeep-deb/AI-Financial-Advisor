@@ -16,15 +16,15 @@ export function ObservationEditor({ book, item, ordinal, onSaved }: { book: Book
   const defs: Def[] = [
     { key: "reference", label: "Account or holding name", initial: item?.reference },
     { key: "kind", label: "Asset or liability", type: ["asset", "liability"], names: { asset: "Asset (something you own)", liability: "Liability (something you owe)" }, initial: item?.kind || "asset" },
-    { key: "value_paise", label: "Whole observed value (₹)", type: "money", initial: item?.value_paise },
-    { key: "share_percent", label: "Exact ownership percentage", initial: shareText(item) },
-    { key: "valued_on", label: "Valuation date", type: "date", initial: item?.valued_on },
-    { key: "liquidity", label: "Liquidity", type: ["unknown", "liquid", "illiquid"], names: { unknown: "Not sure", liquid: "Easy to turn into cash", illiquid: "Hard to turn into cash" }, initial: item?.liquidity || "unknown" },
+    { key: "value_paise", label: "Full value (₹)", type: "money", initial: item?.value_paise },
+    { key: "share_percent", label: "Your share of it (%)", initial: shareText(item) },
+    { key: "valued_on", label: "Date of this value", type: "date", initial: item?.valued_on },
+    { key: "liquidity", label: "How easily it turns into cash", type: ["unknown", "liquid", "illiquid"], names: { unknown: "Not sure", liquid: "Easy to turn into cash", illiquid: "Hard to turn into cash" }, initial: item?.liquidity || "unknown" },
     { key: "reason", label: "Reason for this change" },
   ];
   return (
     <ActionCard
-      title={item ? "Save observation " + item.reference : "Add observation"}
+      title={item ? "Save changes to " + item.reference : "Add this item"}
       defs={defs}
       onSubmit={async (values) => {
         const { reason, ...observation } = values;

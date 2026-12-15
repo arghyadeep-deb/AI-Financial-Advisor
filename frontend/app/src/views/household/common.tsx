@@ -30,7 +30,7 @@ export const isUnavailable = (r: { status: number }) => r.status === 404 || r.st
 /** The one failure notice for these pilot screens. 404/503 means switched off, missing or not shared. */
 export function failureBanner(r: ApiResult): ReactNode {
   if (isUnavailable(r)) return <Banner kind="info">This feature is not available yet, or the resource is missing or not shared with you.</Banner>;
-  return <Banner kind="bad">{r.status === 409 ? "Conflict: your input is preserved. Reload this screen to review the latest revision before retrying. " + r.error : r.error}</Banner>;
+  return <Banner kind="bad">{r.status === 409 ? "This changed since you opened it, and your typing is kept. Reload this page to see the latest version, then try again. " + r.error : r.error}</Banner>;
 }
 
 /** A fresh idempotency key. */
