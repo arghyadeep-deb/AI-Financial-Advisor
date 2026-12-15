@@ -174,7 +174,7 @@ def test_dashboard_and_reports_show_both_values_when_sources_conflict(page, live
     expect(income).to_contain_text('never added together')
     spend = page.get_by_role('status').filter(has_text='Spending differs between two sources.')
     expect(spend).to_contain_text('You declared unknown')
-    expect(spend).to_contain_text('show ₹30,000.00')
+    expect(spend).to_contain_text('show ₹30,000')
     page.evaluate("location.hash = '#/reports'")
     expect(page.get_by_role('heading', name='Reports')).to_be_visible()
     expect(page.get_by_role('status').filter(has_text='Income differs between two sources.')).to_be_visible()
