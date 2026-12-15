@@ -5,7 +5,7 @@ import { Button, Card, EmptyState, Ledger, LinkButton, PageHeader, toast } from 
 import { TaxTab } from "./reports/TaxTab";
 import { formatDate, formatINR, formatPaise } from "../format";
 import {
-  Disclaimer, SourceConflicts, HealthResults, InvestmentResults, LoadingBody, NothingToInvest, ProfileMissing, ProjectionBlock, ProjectionUnavailable, RunBanners, TextList, partlyLine, safeAmount, textOf, tidy, useSaved,
+  Disclaimer, SourceConflicts, HealthResults, InvestmentResults, LoadingBody, NothingToInvest, ProfileMissing, ProjectionBlock, ProjectionUnavailable, RunBanners, TextList, partlyLine, safeAmount, textOf, tidy, useSaved, uniqueSteps, stepTheme,
 } from "./analysisShared";
 import { taxSavingText, useCapability, useTaxEstimate } from "./taxSaving";
 import "./reports.css";
@@ -148,6 +148,10 @@ function SummaryTab({ s, snap, nothing, taxText }: { s: any; snap: any; nothing:
   if (!s) return none("summary");
   const k = s.key_numbers || {};
   const safe = safeAmount(snap);
+  // Priorities first; a quick win that repeats a priority's theme is not shown again.
+  const prios = uniqueSteps((s.top_priorities || []).map(textOf).filter(Boolean));
+  const prioThemes = new Set(prios.map(stepTheme));
+  const wins = uniqueSteps((s.quick_wins || []).map(textOf).filter(Boolean)).filter((t) => !prioThemes.has(stepTheme(t)));
   const rows = [
     { label: "Left after everyday expenses", value: formatINR(k.monthly_surplus) },
     ...(Number.isSafeInteger(snap?.monthly_debt_payment_paise) && snap.monthly_debt_payment_paise > 0 && Number.isSafeInteger(snap?.surplus_paise)
@@ -162,8 +166,8 @@ function SummaryTab({ s, snap, nothing, taxText }: { s: any; snap: any; nothing:
       {!nothing && s.executive_summary ? <Card title="Summary"><p className="rp-lead">{tidy(s.executive_summary)}</p></Card> : null}
       {nothing ? <NothingToInvest snap={snap} /> : null}
       <Card title="Key numbers"><Ledger className="an-ledger-plain" caption="Key numbers from your last analysis" rows={rows} /></Card>
-      {!nothing && (s.quick_wins || []).length ? <Card title="Quick wins"><TextList items={s.quick_wins} /></Card> : null}
-      {!nothing && (s.top_priorities || []).length ? <Card title="Top priorities"><TextList items={s.top_priorities.map(textOf)} /></Card> : null}
+      {!nothing && prios.length ? <Card title="Top priorities"><TextList items={prios} /></Card> : null}
+      {!nothing && wins.length ? <Card title="Quick wins"><TextList items={wins} /></Card> : null}
       {!nothing && s.personalized_message ? <Card><p>{tidy(s.personalized_message)}</p></Card> : null}
     </div>
   );

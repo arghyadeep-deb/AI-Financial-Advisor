@@ -73,3 +73,7 @@
 
 /* On very narrow screens the 90 and 100 boundary labels would touch; the bands and the aria-label still carry the scale. */
 @media (max-width: 359px) { .ch-hide-narrow { display: none; } }
+/* The scale often sits in a narrow card on a wide screen, so the width of the card decides too. */
+.ch-scale-box { display: block; width: 100%; container-type: inline-size; }
+@container (max-width: 480px) { .ch-scale .ch-t-90 { text-anchor: end; } }
+@container (max-width: 250px) { .ch-hide-narrow { display: none; } }

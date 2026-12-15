@@ -30,7 +30,7 @@ def add_observation(page, reference='synthetic_cash', share='33.3333333333333333
     form.get_by_label('Valuation date').fill('2026-11-01')
     form.get_by_label('Reason for inventory change').fill('Synthetic observation')
     form.get_by_role('button', name='Add observation', exact=True).click()
-    expect(page.get_by_text('Personal inventory revision 2', exact=True)).to_be_visible()
+    expect(page.get_by_text('Saved version 2', exact=True)).to_be_visible()
 
 
 def test_networth_exact_share_provenance_edit_and_conflict(page, live_url, tracker, households_enabled):
@@ -51,7 +51,7 @@ def test_networth_exact_share_provenance_edit_and_conflict(page, live_url, track
     form.get_by_label('Whole observed value (₹)').fill('200.01')
     form.get_by_label('Reason for inventory change').fill('Synthetic correction')
     form.get_by_role('button', name='Save observation synthetic_cash').click()
-    expect(page.get_by_text('Personal inventory revision 3', exact=True)).to_be_visible()
+    expect(page.get_by_text('Saved version 3', exact=True)).to_be_visible()
     expect(draft.get_by_label('Account / holding reference', exact=True)).to_have_value('Keep_unsaved_observation')
     page.get_by_text('Edit synthetic_cash', exact=True).click()
     headers = {'Authorization': 'Bearer ' + tracker['token']}
@@ -86,7 +86,7 @@ def test_household_invite_accept_account_grants_and_revoke(page, context, live_u
     expect(page.get_by_text('Created Synthetic family', exact=False)).to_be_visible()
     house_id = page.get_by_label('Household ID', exact=True).input_value()
     invite = section(page, 'Create invitation')
-    invite.get_by_label('Invitee user ID').fill(str(other_id))
+    invite.get_by_label('Their Advisor user number').fill(str(other_id))
     invite.get_by_label('I declare that I am at least 18 years old (UNVERIFIED)', exact=True).check()
     with page.expect_response(lambda r: '/invites' in r.url and r.request.method == 'POST') as response:
         invite.get_by_role('button', name='Create invitation').click()
@@ -165,14 +165,14 @@ def test_policy_unknown_edit_checklists_reminder_opt_in_and_isolation(page, live
     signup(page, live_url)
     page.goto(f'{live_url}/app/#/protection')
     page.get_by_role('button', name='Start a test inventory').click()
-    expect(page.get_by_text('Protection revision 1', exact=True)).to_be_visible()
+    expect(page.get_by_text('Saved version 1', exact=True)).to_be_visible()
     page.get_by_text('Add insurance policy', exact=True).click()
     form = page.locator('main form').last
     form.get_by_label('Policy reference', exact=True).fill('synthetic-policy')
     form.get_by_label('Reason for policy change').fill('Synthetic initial inventory')
     expect(form.get_by_label('Opt in to in-app renewal reminder')).not_to_be_checked()
     form.get_by_role('button', name='Add policy', exact=True).click()
-    expect(page.get_by_text('Protection revision 2', exact=True)).to_be_visible()
+    expect(page.get_by_text('Saved version 2', exact=True)).to_be_visible()
     with Session(db_engine) as db:
         assert db.query(WorkItem).filter_by(kind='notification').count() == 0
     page.get_by_text('Policy synthetic-policy', exact=True).click()
@@ -191,7 +191,7 @@ def test_policy_unknown_edit_checklists_reminder_opt_in_and_isolation(page, live
     detail.get_by_label('Emergency document location checklist complete', exact=True).check()
     detail.get_by_label('Opt in to in-app renewal reminder', exact=True).check()
     detail.get_by_role('button', name='Save policy').click()
-    expect(page.get_by_text('Protection revision 3', exact=True)).to_be_visible()
+    expect(page.get_by_text('Saved version 3', exact=True)).to_be_visible()
     page.get_by_text('Policy synthetic-policy', exact=True).click()
     expect(page.get_by_text('Coverage (₹): ₹1,234.56 • evidence: Synthetic declaration section 1', exact=True)).to_be_visible()
     expect(page.get_by_label('Nominee checklist complete', exact=True).first).to_be_checked()
@@ -232,7 +232,7 @@ def test_protection_amount_must_be_rupees(page, live_url, households_enabled):
     form.get_by_label('Premium (\u20b9) (blank means unknown)', exact=True).fill('12.345')
     form.get_by_role('button', name='Add policy', exact=True).click()
     expect(form.get_by_role('alert')).to_contain_text('up to two decimal places')
-    expect(page.get_by_text('Protection revision 1', exact=True)).to_be_visible()
+    expect(page.get_by_text('Saved version 1', exact=True)).to_be_visible()
 
 
 @pytest.mark.parametrize('width', [320, 1280])

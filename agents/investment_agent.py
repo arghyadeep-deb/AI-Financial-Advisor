@@ -536,6 +536,6 @@ def _fallback_response(
         "projected_corpus_20yr":    None,
         "stock_strategy_note":      strategy["strategy_note"],
         "key_advice":               "Review confirmed cash-flow capacity and missing assumptions before making an investment plan.",
-        "disclaimer":               "Stocks are subject to market risk. Please read all scheme related documents carefully.",
+        "disclaimer":               "Mutual fund and stock investments are subject to market risks. Read all scheme-related documents carefully before investing.",
         "parse_error":              True
     }, profile)

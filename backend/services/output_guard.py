@@ -46,6 +46,17 @@ _SIP_AMOUNT = re.compile(
     r"\bsip\b[^.\n]{0,40}?(?:rs\.?|inr|₹)\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(lakhs?|lacs?|crores?|cr|k)?\b", re.I)
 _FUND_SWITCH =re.compile(r"\b(switch|shift|move|redeem|sell)\b[^.\n]{0,60}\b(fund|funds|folio|scheme|holding)", re.I)
 _TAXY = re.compile(r"\b(80C|80D|80CCD|tax|elss|nps)\b", re.I)
+# Ways to improve: an idea about a product the user never declared (an FD, a ULIP, a card, a
+# portfolio mix) states it as fact, so it is dropped; so is any sell/exit push or promised rate.
+_PRESUMES = re.compile(
+    r"\b(FDs?|fixed deposits?|ULIPs?|endowment|insurance[- ]linked|credit cards?|cashback|reward cards?|"
+    r"standard card|rebalanc\w*|unbalanced|over-?weight|under-?weight|savings account at)\b", re.I)
+_EXIT_PUSH = re.compile(r"\b(sell|exit|surrender|redeem|close)\b", re.I)
+_RATE_PROMISE = re.compile(
+    r"(\b(at|earn\w*|returns?|yield\w*|interest|gives?|offers?)\b[^.\n%]{0,25}\d+(\.\d+)?\s*(-\s*\d+(\.\d+)?\s*)?%)"
+    r"|(\d+(\.\d+)?\s*(-\s*\d+(\.\d+)?\s*)?%\s*(returns?|yield|interest|p\.?\s?a\.?))", re.I)
+_REGULAR = re.compile(r"\bregular\b", re.I)
+_CHECK_WORDS = re.compile(r"\b(check|whether|not recorded|look for)\b", re.I)
 _NAMED = re.compile(
     r"\b(mirae|uti|hdfc|icici|sbi|axis|kotak|parag parikh|nippon|motilal|reliance|tcs|infosys|"
     r"bajaj|itc|wipro|adani|tata|larsen|maruti|zerodha|groww)\b", re.I)
@@ -403,8 +414,14 @@ def _generic_instrument(name: str, category: str) -> str:
     return category or "Diversified fund"
 
 
+MARKET_RISK_DISCLAIMER = ("Mutual fund and stock investments are subject to market risks. "
+                          "Read all scheme-related documents carefully before investing.")
+
+
 def _guard_investment(inv: Dict[str, Any], snap: FinanceSnapshot, profile: Dict[str, Any]) -> Dict[str, Any]:
     avail_paise = snap.available_contribution_paise
+    if isinstance(inv, dict) and inv.get("disclaimer"):
+        inv["disclaimer"] = MARKET_RISK_DISCLAIMER  # one standard line, never a model's own wording
 
     plan = [dict(p) for p in (inv.get("monthly_sip_plan") or []) if isinstance(p, dict)]
     if not named_products_enabled():
@@ -1106,7 +1123,43 @@ def _clean_opportunity(op: Any, snap: FinanceSnapshot, allowed: Set[int]) -> Any
     return op if (main or op.get("optimized_state") or op.get("steps")) else None
 
 
-def _guard_optimizer(o: Dict[str, Any], snap: FinanceSnapshot, allowed: Optional[Set[int]] = None) -> Dict[str, Any]:
+def _optimizer_rule_ideas(snap: FinanceSnapshot, profile: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Ideas built only from what the user declared, used when the AI's list is thin."""
+    ideas: List[Dict[str, Any]] = []
+    invested = (profile or {}).get("existing_investments") or 0
+    try:
+        invested = float(invested)
+    except (TypeError, ValueError):
+        invested = 0
+    if invested > 0:
+        ideas.append({
+            "area": "Check whether your mutual funds are direct plans",
+            "current_state": f"{format_inr(int(round(invested * 100)))} invested; plan type not recorded",
+            "optimized_state": "direct plans, which usually have lower yearly charges than regular plans",
+            "annual_benefit_rupees": None, "complexity": "easy",
+            "steps": ["Download your consolidated account statement (CAS) from MF Central, CAMS or KFintech",
+                      "Look for 'Regular' in each fund's name; 'Direct' plans have lower yearly charges",
+                      "Before switching, check any exit load and the gains you would book on the units you sell"],
+        })
+    if snap.available_contribution_paise and snap.shortfall_paise == 0:
+        ideas.append({
+            "area": "Raise your monthly investment when your income rises",
+            "current_state": f"{format_inr_down(snap.available_contribution_paise)} a month looks available to invest",
+            "optimized_state": "a small step-up each year, once the emergency fund is on track",
+            "annual_benefit_rupees": None, "complexity": "easy",
+            "steps": ["Recheck this page after a salary change",
+                      "Raise the amount only if the emergency-fund top-up still fits"],
+        })
+    return ideas
+
+
+def _opportunity_key(op: Any) -> str:
+    main = op.get("area") or op.get("title") or "" if isinstance(op, dict) else str(op)
+    return re.sub(r"[^a-z]+", " ", str(main).lower()).strip()
+
+
+def _guard_optimizer(o: Dict[str, Any], snap: FinanceSnapshot, allowed: Optional[Set[int]] = None,
+                     profile: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     keep = []
     for op in (o.get("optimization_opportunities") or []):
         if allowed is not None:
@@ -1120,7 +1173,20 @@ def _guard_optimizer(o: Dict[str, Any], snap: FinanceSnapshot, allowed: Optional
             continue
         if snap.shortfall_paise > 0 and _FUND_SWITCH.search(blob):
             continue
+        if _PRESUMES.search(blob) or _EXIT_PUSH.search(blob) or _RATE_PROMISE.search(blob):
+            continue
+        if _REGULAR.search(blob) and not _CHECK_WORDS.search(blob):
+            continue  # "you hold regular plans" is not something the profile records
         keep.append(op)
+    if profile is not None:
+        seen = {_opportunity_key(op) for op in keep}
+        for idea in _optimizer_rule_ideas(snap, profile):
+            k = _opportunity_key(idea)
+            if len(keep) >= 3 and k not in seen:
+                break
+            if not any(k[:20] and (k[:20] in s or s[:20] in k) for s in seen if s):
+                keep.append(idea)
+                seen.add(k)
     o["optimization_opportunities"] = keep
     o["tax_saving_suggestions"] = []
     o["total_optimization_value"] = None
@@ -1345,6 +1411,73 @@ def _core_priorities_first(s: Dict[str, Any], det: Dict[str, Any], snap: Finance
     s["top_priorities"] = ordered
 
 
+_STEP_THEMES = (
+    ("emergency", re.compile(r"\b(emergency|reserve|rainy[- ]day)\b", re.I)),
+    ("deficit", re.compile(r"\b(monthly gap|shortfall|deficit|exceed)\b", re.I)),
+    ("debt", re.compile(r"\b(emi|loan|debt)\b", re.I)),
+    ("invest", re.compile(r"\b(sip|invest(ing|ment)?|safe to invest)\b", re.I)),
+    ("insurance", re.compile(r"\b(insurance|cover|term plan)\b", re.I)),
+    ("spending", re.compile(r"\b(subscriptions?|spending|expenses?|budget|fees)\b", re.I)),
+    ("credit", re.compile(r"\b(credit score|credit report|cibil)\b", re.I)),
+    ("goals", re.compile(r"\bgoals?\b", re.I)),
+)
+
+
+def step_theme(item: Any) -> str:
+    """One theme per step, so the same advice is not listed twice in different words."""
+    text = item.get("action") or item.get("title") or item.get("text") or "" if isinstance(item, dict) else str(item or "")
+    hits = [(m.start(), name) for name, rx in _STEP_THEMES for m in [rx.search(str(text))] if m]
+    if hits:
+        return min(hits)[1]  # the theme named first is what the step is about
+    return re.sub(r"[^a-z]+", " ", str(text).lower()).strip()[:40]
+
+
+def dedupe_steps(s: Dict[str, Any]) -> None:
+    """Top priorities keep one step per theme; a quick win that repeats a priority's theme is dropped."""
+    seen: Set[str] = set()
+    prios = []
+    for p in s.get("top_priorities") or []:
+        t = step_theme(p)
+        if t and t in seen:
+            continue
+        seen.add(t)
+        prios.append(p)
+    for i, p in enumerate(prios, 1):
+        if isinstance(p, dict):
+            p["priority"] = i
+    s["top_priorities"] = prios
+    wins = []
+    for w in s.get("quick_wins") or []:
+        t = step_theme(w)
+        if t and t in seen:
+            continue
+        seen.add(t)
+        wins.append(w)
+    s["quick_wins"] = wins
+
+
+def _surplus_after_emi(text: Any, snap: FinanceSnapshot) -> Any:
+    """'A surplus of ₹33,000' is before EMIs; say what is left after them too."""
+    if not isinstance(text, str) or not snap.monthly_debt_payment_paise or not snap.surplus_paise:
+        return text
+    digits = lambda p: format_inr(p).split()[-1].lstrip("₹")
+    before, after = digits(snap.surplus_paise), digits(max(0, snap.surplus_paise - snap.monthly_debt_payment_paise))
+    if re.search(r"(₹|Rs\.?)\s?" + re.escape(after) + r"\b", text):
+        return text
+    m = re.search(r"(₹|Rs\.?)\s?" + re.escape(before) + r"\b", text)
+    if not m:
+        return text
+    emi = digits(snap.monthly_debt_payment_paise)
+    # A sentence of its own right after the one that names the amount, so the AI's wording is left whole.
+    end = re.search(r"[.!?](\s|$)", text[m.end():])
+    cut = m.end() + end.end() if end else len(text)
+    note = f"That is before your ₹{emi} EMI; after it, about ₹{after} is left."
+    head = text[:cut].rstrip()
+    if not end:
+        head += "."
+    return head + " " + note + ((" " + text[cut:].lstrip()) if text[cut:].strip() else "")
+
+
 def _guard_summary(s: Dict[str, Any], snap: FinanceSnapshot, results: Dict[str, Any],
                    allowed: Set[int], section_notes: Dict[str, Any]) -> Dict[str, Any]:
     health = results.get("health", {})
@@ -1384,6 +1517,8 @@ def _guard_summary(s: Dict[str, Any], snap: FinanceSnapshot, results: Dict[str, 
         section_notes["narrative_rejected"] = reason
     else:
         s["narrative_source"] = "model_validated"
+    dedupe_steps(s)
+    s["executive_summary"] = _surplus_after_emi(s.get("executive_summary"), snap)
     s["health_score"] = health.get("overall_score")
     s["grade"] = health.get("grade", "N/A")
     s["key_numbers"] = {
@@ -1583,7 +1718,7 @@ def enforce(results: Dict[str, Any], errors: Dict[str, Any], snapshot: FinanceSn
         section_status["rebalance"] = {"status": "complete", "source": "unavailable",
                                        "reason": "rebalancing_not_enabled"}
     if "optimizer" in results:
-        results["optimizer"] = _guard_optimizer(results["optimizer"], snapshot, tip_allowed)
+        results["optimizer"] = _guard_optimizer(results["optimizer"], snapshot, tip_allowed, agent_profile)
     if "credit" in results:
         results["credit"] = _guard_credit(results["credit"], snapshot)
     if "simulation" in results:

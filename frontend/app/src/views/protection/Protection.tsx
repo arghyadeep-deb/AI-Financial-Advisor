@@ -157,9 +157,10 @@ export function ProtectionBody() {
 
   return (
     <div className="hh-stack">
-      <Banner kind="info">Declared inventory only; insurance adequacy and legal succession are not evaluated.</Banner>
-      <p className="hh-rev">{"Protection revision " + book.revision}</p>
+      <Banner kind="info">These are the policies you typed in. The app doesn't judge whether your cover is enough or give advice on wills and nominees.</Banner>
+      <p className="hh-rev">{"Saved version " + book.revision}</p>
       <div className="hh-list">
+        {book.data.policies.length === 0 ? <p className="muted">No policies added yet. Use "Add insurance policy" below to record your term, health or other cover.</p> : null}
         {book.data.policies.map((p, i) => (
           <Disclosure key={`${i}-${nonce["p" + i] || 0}`} summary={"Policy " + p.reference}>
             <PolicyFacts item={p} book={book} />

@@ -42,3 +42,8 @@
 .set-group-h { margin: 0 0 var(--s-3); font-size: var(--fs-h3); font-weight: 600; }
 .set-danger { padding-top: var(--s-5); border-top: 1px solid var(--border-strong); }
 .set-danger-note { margin: 0 0 var(--s-3); color: var(--ink-2); font-size: var(--fs-small); }
+
+/* A short highlight shows which section a jump link brought you to. */
+@keyframes set-flash { from { background: var(--raised); } to { background: transparent; } }
+.set-flash { animation: set-flash 1.2s ease-out; border-radius: var(--r-md, 8px); }
+@media (prefers-reduced-motion: reduce) { .set-flash { animation: none; } }

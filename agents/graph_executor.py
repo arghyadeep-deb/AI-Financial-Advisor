@@ -243,7 +243,7 @@ def _empty_investment():
             "total_monthly_investment": 0,
             "projected_corpus_5yr": 0, "projected_corpus_10yr": 0, "projected_corpus_20yr": 0,
             "stock_strategy_note": "", "key_advice": "",
-            "disclaimer": "Stocks are subject to market risk.",
+            "disclaimer": "Mutual fund and stock investments are subject to market risks. Read all scheme-related documents carefully before investing.",
             "error": "Investment agent failed"}
 
 def _empty_credit():

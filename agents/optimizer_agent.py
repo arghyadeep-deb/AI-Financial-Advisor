@@ -94,13 +94,11 @@ CHECK FOR:
 1. 80C gap — fully utilizing Rs 1,50,000 limit?
 2. NPS 80CCD(1B) — extra Rs 50,000 deduction?
 3. 80D — health insurance for Rs 25,000 deduction?
-4. Direct vs regular mutual fund plans
-5. FD vs liquid fund
-6. Emergency fund in savings vs liquid fund
-7. ULIP or endowment plan exit
-8. Credit card optimization
-9. Portfolio rebalancing
-10. SIP step-up
+4. Whether existing mutual funds are direct plans (plan type is not recorded; say "check whether")
+5. SIP step-up when income rises
+
+Only mention products listed above in the profile. Do not assume FDs, ULIPs, credit cards or regular plans,
+do not tell the user to sell or exit anything, and do not promise any return or interest rate.
 
 Respond in valid JSON only. No extra text. No markdown.
 """

@@ -14,9 +14,11 @@ def test_preferences_quiet_hours_opt_out_and_session_dismiss(page, live_url, tra
     page.get_by_text('More areas', exact=True).click()
     page.get_by_role('link', name='Reminders', exact=True).click()
     expect(page.get_by_text('You have a reminder to review.', exact=True)).to_be_visible()
-    page.get_by_role('button', name='Dismiss You have a reminder to review. for this visit', exact=True).click()
+    page.get_by_role('button', name='Dismiss You have a reminder to review.', exact=True).click()
     expect(page.get_by_text('No notices to show.', exact=True)).to_be_visible()
     page.get_by_role('button', name='Refresh notices').click()
+    expect(page.get_by_text('No notices to show.', exact=True)).to_be_visible()
+    page.reload()  # Dismiss is kept on this device across reloads.
     expect(page.get_by_text('No notices to show.', exact=True)).to_be_visible()
     page.get_by_label('Planning reminders', exact=True).uncheck()
     page.get_by_label('Quiet hours start', exact=False).select_option('22')

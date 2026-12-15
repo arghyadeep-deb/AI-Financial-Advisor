@@ -8,12 +8,21 @@ import "./reminders/reminders.css";
 
 type Notice = { id: string | number; category: string; message: string; created_at: string };
 const CATEGORY: Record<string, string> = { report_ready: "Report ready", reminder: "Reminder" };
+const DISMISSED_KEY = "advisor.dismissedNotices";
+
+/** Dismissed notice ids are kept on this device, so a dismissed notice stays hidden after a reload. */
+function readDismissed(): Set<string | number> {
+  try { const v = JSON.parse(localStorage.getItem(DISMISSED_KEY) || "[]"); return new Set(Array.isArray(v) ? v : []); } catch { return new Set(); }
+}
+function saveDismissed(ids: Set<string | number>) {
+  try { localStorage.setItem(DISMISSED_KEY, JSON.stringify([...ids].slice(-200))); } catch { /* storage full or blocked: keep it for this visit */ }
+}
 
 /** Reminders: the in-app notices, and the same notification controls Settings shows. */
 export function Reminders() {
   const [notices, setNotices] = useState<Notice[] | null>(null);
   const [problem, setProblem] = useState<React.ReactNode>(null);
-  const [dismissed, setDismissed] = useState<Set<string | number>>(() => new Set());
+  const [dismissed, setDismissed] = useState<Set<string | number>>(() => readDismissed());
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
@@ -45,13 +54,13 @@ export function Reminders() {
                     <p className="rem-msg">{n.message}</p>
                     <p className="rem-meta">{CATEGORY[n.category] ?? n.category} · {whenText(n.created_at)}</p>
                   </div>
-                  <Button size="sm" variant="ghost" aria-label={"Dismiss " + n.message + " for this visit"} onClick={() => setDismissed((s) => new Set(s).add(n.id))}>Dismiss</Button>
+                  <Button size="sm" variant="ghost" aria-label={"Dismiss " + n.message} onClick={() => setDismissed((s) => { const next = new Set(s).add(n.id); saveDismissed(next); return next; })}>Dismiss</Button>
                 </li>
               ))}
             </ul>
           )}
           <div className="rem-foot">
-            <p>Dismiss hides a notice until you reload the page. It is not saved yet.</p>
+            <p>Dismiss hides a notice on this device. A new reminder still shows up.</p>
             <Button size="sm" loading={refreshing} loadingLabel="Refreshing…" onClick={() => void load()}>Refresh notices</Button>
           </div>
         </Card>

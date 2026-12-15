@@ -10,9 +10,8 @@ from rag.credit_spend import unknown_credit_spend, unknown_reward_estimates
 
 CARD_CALCULATION_VALIDATED = False  # flip only after validated card rules and a tested reward calculation exist
 CARD_PUBLICATION_REASON = (
-    "Named card matches and savings are withheld: card rules and the reward calculation are not "
-    "yet validated for publication. The reward engine exists but is not connected to these results. "
-    "This does not change what you can invest."
+    "Named card suggestions and reward savings aren't shown yet, because the card rules and reward "
+    "sums haven't been fully checked. This doesn't change what you can invest."
 )
 
 

@@ -12,6 +12,37 @@ from backend.core.owned_stores import register_database_store
 
 COPY = {"report_ready": "Your report is ready.", "reminder": "You have a reminder to review."}
 
+def reminder_detail(db, owner, event_key):
+    """In-app only: say which goal, bill or policy a reminder is about (never sent by email)."""
+    try:
+        if event_key.startswith('p:'):
+            from backend.services import household_service
+            _, identity, ordinal = event_key.split(':')
+            book = household_service.latest(db, owner, 'protection')
+            if not book or book.id != identity:
+                return None
+            policy = book.data['policies'][int(ordinal)]
+            who = policy.get('insurer') or policy.get('reference') or 'your policy'
+            due = policy.get('renewal_date')
+            return f"Your {who} policy renews" + (f" on {_day(due)}." if due else " soon.")
+        from backend.services import planning_service as planning
+        identity = event_key.rsplit(':', 1)[0]
+        kind = 'goal' if identity.startswith('goal:') else 'obligation'
+        item = planning.get(db, owner, kind, identity.removeprefix('goal:'))
+        data = item.data
+        if kind == 'goal':
+            return f"Goal \u201c{data['label']}\u201d: target date {_day(data['target_date'])}."
+        return f"Bill \u201c{data['label']}\u201d is due on {_day(data['due_date'])}."
+    except Exception:
+        return None
+
+
+def _day(value):
+    from datetime import date
+    d = value if isinstance(value, date) else date.fromisoformat(str(value)[:10])
+    return f"{d.day} {d.strftime('%b %Y')}"
+
+
 def preferences(db, owner):
     row = db.get(NotificationPreference, owner)
     return Preferences.model_validate({k: getattr(row, k) for k in Preferences.model_fields}) if row else Preferences()

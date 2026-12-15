@@ -120,4 +120,8 @@ def put_preferences(payload: Preferences, ctx: AuthContext = Depends(get_auth_co
 @router.get("/notifications")
 def notifications(ctx: AuthContext = Depends(get_auth_context), db: Session = Depends(get_db)):
     rows = db.query(DeliveryAttempt).filter_by(user_id=ctx.user.id, state="delivered").order_by(DeliveryAttempt.created_at.desc()).limit(100).all()
-    return [{"id": r.id, "category": r.category, "message": notices.COPY[r.category], "created_at": r.created_at} for r in rows]
+    out = []
+    for r in rows:
+        detail = notices.reminder_detail(db, ctx.user.id, r.event_key) if r.category == "reminder" else None
+        out.append({"id": r.id, "category": r.category, "message": detail or notices.COPY[r.category], "created_at": r.created_at})
+    return out

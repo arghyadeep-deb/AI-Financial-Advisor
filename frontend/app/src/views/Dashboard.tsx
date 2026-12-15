@@ -5,7 +5,7 @@ import { QuotaMeter, ScoreScale } from "../charts";
 import { compactInr, fitClass, formatDate, formatINR, formatPaiseExact } from "../format";
 import {
   CashLedger, Disclaimer, SourceConflicts, HORIZON_WORD, LoadingBody, NothingToInvest, ProfileMissing, ProjectionBlock, RISK_LABEL, RunBanners, SplitBlock,
-  TextList, componentRows, partlyLine, safeAmount, tidy, useSaved, weakest, textOf,
+  TextList, componentRows, partlyLine, safeAmount, tidy, useSaved, weakest, textOf, uniqueSteps,
 } from "./analysisShared";
 import "./dashboard.css";
 
@@ -199,7 +199,7 @@ function Opening({ snap, safe, none, reason, summaryText, partial, priorities, w
   { snap: any; safe: number | null; none: boolean; reason: string | undefined; summaryText: string; partial: boolean; priorities: unknown[]; wins: unknown[]; health: ReactNode }) {
   const inc = snap.income_paise, exp = snap.expenses_paise, net = snap.surplus_paise, flow = snap.flow_capacity_paise, gap = snap.emergency_gap_paise;
   const period = periodOf(snap.as_of);
-  const steps = [...priorities, ...wins].map(textOf).filter(Boolean);
+  const steps = uniqueSteps([...priorities, ...wins].map(textOf).filter(Boolean));
   const [first, ...more] = steps;
   const asOf = snap.as_of ? formatDate(snap.as_of) : "";
   return (

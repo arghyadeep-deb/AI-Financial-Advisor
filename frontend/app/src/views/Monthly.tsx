@@ -3,7 +3,7 @@ import { api } from "../lib";
 import { fetchBlob } from "../legacy/api.js";
 import { formatDate } from "../format";
 import { Banner, Button, Checkbox, EmptyState, Field, Icon, Ledger, LinkButton, PageHeader, Select, SkeletonRows, Table, TextInput } from "../ui";
-import { Section, SectionCard, categoryLabel, exact, useIsMounted } from "./money/common";
+import { Section, SectionCard, categoryLabel, entryCategoryLabel, exact, readableInr, useIsMounted, whole } from "./money/common";
 import "./money/money.css";
 
 const SUB = "Totals come only from entries you confirmed. Anything unknown stays unknown.";
@@ -29,7 +29,7 @@ function Coverage({ report }: { report: any }) {
 }
 
 function Detail({ r }: { r: any }) {
-  const comps = (r.components || []).map((c: any) => c.category + " " + exact(c.amount_paise) + (c.budget_category ? " (budget: " + c.budget_category + ")" : ""));
+  const comps = (r.components || []).map((c: any) => entryCategoryLabel(c.category) + " " + exact(c.amount_paise) + (c.budget_category ? " (budget: " + categoryLabel(c.budget_category) + ")" : ""));
   const refs = (r.evidence || []).map((e: any) => "import " + String(e.import_id).slice(0, 8) + ", row " + String(e.row_id).slice(0, 8));
   return (
     <div className="mn-stack-sm">
@@ -58,7 +58,7 @@ function Entries({ report }: { report: any }) {
   return (
     <div className="mn-stack">
       <div className="mn-grid">
-        <Field label="Category" id="mr_cat"><Select options={[{ value: "", label: "All categories" }, ...cats.map((c) => ({ value: c, label: c }))]} value={activeCat} onChange={(e) => setCat(e.target.value)} /></Field>
+        <Field label="Category" id="mr_cat"><Select options={[{ value: "", label: "All categories" }, ...cats.map((c) => ({ value: c, label: entryCategoryLabel(c) }))]} value={activeCat} onChange={(e) => setCat(e.target.value)} /></Field>
         <Field label="Search description" id="mr_find"><TextInput type="search" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} /></Field>
       </div>
       {!rows.length ? <p className="mn-note-2">No entries match these filters.</p> : (
@@ -74,7 +74,7 @@ function Entries({ report }: { report: any }) {
                   <tr key={k}>
                     <td>{formatDate(r.posting_date)}</td><td>{r.description || ""}</td>
                     <td className={"ui-right " + (r.amount_paise >= 0 ? "mn-pos" : "mn-neg")}>{exact(r.amount_paise)}</td>
-                    <td>{(r.components || []).map((c: any) => c.category).join(", ") || "unknown"}</td>
+                    <td>{(r.components || []).map((c: any) => entryCategoryLabel(c.category)).join(", ") || "Not sure yet"}</td>
                     <td><Button variant="ghost" size="sm" className="mn-table-btn" aria-expanded={on} onClick={() => setOpen((o) => ({ ...o, [k]: !on }))}>Details</Button></td>
                   </tr>,
                   on ? <tr key={k + "d"} className="mn-detail-row"><td colSpan={5}><Detail r={r} /></td></tr> : null,
@@ -181,17 +181,17 @@ function ReportBody({ report }: { report: any }) {
       <Section id="mr-totals" title={"Report for " + report.month} hint="Money in and out from confirmed entries.">
         <Coverage report={report} />
         <Ledger caption={"Totals for " + report.month} rows={[
-          { label: "Money in", op: "+", value: exact(m.income_paise) },
-          { label: "Money out", op: "−", value: exact(m.spending_paise) },
-          { label: "Left over", op: "=", kind: "total", value: <span className={surplus < 0 ? "mn-neg" : undefined}>{exact(surplus)}</span> },
+          { label: "Money in", op: "+", value: whole(m.income_paise) },
+          { label: "Money out", op: "−", value: whole(m.spending_paise) },
+          { label: "Left over", op: "=", kind: "total", value: <span className={surplus < 0 ? "mn-neg" : undefined}>{whole(surplus)}</span> },
         ]} />
         {m.shortfall_paise
-          ? <Banner kind="warn" lead="Spending was higher than money in.">The gap is {exact(m.shortfall_paise)}. Nothing is suggested for investing until this is closed.</Banner>
+          ? <Banner kind="warn" lead="Spending was higher than money in.">The gap is {whole(m.shortfall_paise)}. Nothing is suggested for investing until this is closed.</Banner>
           : <Banner kind="info" lead="How much can you invest? We can't say yet.">Observed activity alone does not show future bills or how quickly you could reach your money, so no amount is suggested.</Banner>}
         {snap.comparison && snap.comparison.status === "available"
-          ? <p className="mn-note-2">Compared with last month: money in {exact(snap.comparison.changes_paise.income_paise)}, money out {exact(snap.comparison.changes_paise.spending_paise)}.</p>
+          ? <p className="mn-note-2">Compared with last month: money in {whole(snap.comparison.changes_paise.income_paise)}, money out {whole(snap.comparison.changes_paise.spending_paise)}.</p>
           : <p className="mn-note">No month-on-month comparison: it needs checked reports for both months.</p>}
-        {snap.narrative ? <p className="mn-note-2">{snap.narrative}{snap.narrative_status && snap.narrative_status !== "deterministic" ? "" : " Written by fixed rules, not by an AI."}</p> : null}
+        {snap.narrative ? <p className="mn-note-2">{readableInr(String(snap.narrative))}{snap.narrative_status && snap.narrative_status !== "deterministic" ? "" : " Written by fixed rules, not by an AI."}</p> : null}
         {snap.net_worth && snap.net_worth.status === "unavailable" ? <p className="mn-note">Net worth is not shown: it needs dated holdings and debt balances.</p> : null}
       </Section>
       <Section id="mr-budget" title="Budget against actual" hint="Planned spending for this month next to what was spent." stack><BudgetVsActual snap={snap} /></Section>

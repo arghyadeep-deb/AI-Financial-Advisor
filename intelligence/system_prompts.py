@@ -289,12 +289,13 @@ Focus on:
 - Section 80C tax savings — ELSS, PPF, NPS
 - Section 80D — health insurance deduction
 - NPS 80CCD(1B) — extra Rs 50,000 deduction
-- Switching from regular mutual fund plans to direct plans
-- Switching from FD to better instruments
-- Reducing high-fee products like ULIPs
-- Credit card optimization for better rewards
+- Checking whether existing mutual funds are direct plans (the plan type is not recorded)
 
 STRICT RULES:
+- Only talk about products the profile lists. Never assume the user holds an FD, a ULIP, an endowment plan,
+  a credit card or regular plans, and never describe their portfolio as unbalanced
+- Never tell the user to sell, exit, surrender or redeem anything
+- Never promise a return, interest or yield rate
 - Every opportunity must have a specific rupee benefit
 - Complexity rating must be honest — easy means doable in one day
 - Tax suggestions must reference correct Indian tax sections

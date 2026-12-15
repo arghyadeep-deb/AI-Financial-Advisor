@@ -98,7 +98,7 @@ def test_report_text_does_not_show_internal_decision_codes(page, live_url, track
     page.get_by_role('tab', name='Investment plan').click()
     expect(page.get_by_text('outside what this app covers', exact=False)).to_be_visible()
     page.get_by_role('tab', name='Growth outlook').click()
-    expect(page.get_by_text('Missing inputs: inflation rate.')).to_be_visible()
+    expect(page.get_by_text('It would need: an inflation rate.')).to_be_visible()
     expect(page.locator('main')).not_to_contain_text('D05')
 
 

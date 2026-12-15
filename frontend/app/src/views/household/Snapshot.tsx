@@ -1,10 +1,28 @@
 import { Banner, Card, Ledger } from "../../ui";
+import { formatPaiseExact } from "../../format";
 import { paiseText } from "./common";
+
+const whole = (p: unknown) => formatPaiseExact(p, { decimals: "none" });
+const isPaise = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v);
+
+/** When no observations give a net worth, the figures typed on Profile still give a rough one. */
+function ProfileEstimate({ profile }: { profile: any }) {
+  const sav = profile?.existing_savings_paise, inv = profile?.existing_investments_paise, debt = profile?.existing_debts_paise;
+  if (![sav, inv, debt].some(isPaise)) return null;
+  const parts = [isPaise(sav) ? `savings ${whole(sav)}` : null, isPaise(inv) ? `investments ${whole(inv)}` : null].filter(Boolean).join(" + ");
+  const total = (isPaise(sav) ? sav : 0) + (isPaise(inv) ? inv : 0) - (isPaise(debt) ? debt : 0);
+  return (
+    <p className="hh-obs-line">
+      From your Profile instead: {parts || "nothing saved"}{isPaise(debt) ? ` − debts ${whole(debt)}` : ""} = about {whole(total)}.
+      This is a rough figure from what you typed on Profile, and it isn't added to the totals above.
+    </p>
+  );
+}
 
 type Obs = { reference: string; kind: string; valued_on: string; source: string; ownership_fraction: unknown; value_paise: unknown; allocated_paise: unknown; unallocated_paise: unknown; unallocated_share: unknown };
 
 /** A net-worth snapshot: totals, then each observation with its date, source and share, so nothing is hidden behind a total. */
-export function Snapshot({ title, data }: { title: string; data: any }) {
+export function Snapshot({ title, data, profile }: { title: string; data: any; profile?: any }) {
   const observations: Obs[] = data?.observations || [];
   const missing: string[] = data?.missing_inputs || [];
   return (
@@ -16,6 +34,7 @@ export function Snapshot({ title, data }: { title: string; data: any }) {
           { label: "Liabilities", op: "−", value: paiseText(data?.liabilities_paise) },
           { label: "Net worth", op: "=", kind: "total", value: paiseText(data?.net_worth_paise) },
         ]} />
+        {!isPaise(data?.net_worth_paise) && profile ? <ProfileEstimate profile={profile} /> : null}
         {observations.length ? (
           <ul className="hh-obs">
             {observations.map((o, i) => (
@@ -28,7 +47,7 @@ export function Snapshot({ title, data }: { title: string; data: any }) {
           </ul>
         ) : <p className="hh-obs-line">Unavailable: no declared observations.</p>}
         {missing.length ? <p className="hh-obs-line">Missing inputs: {missing.map((m) => m.replace(/_/g, " ")).join(", ")}</p> : null}
-        <p className="hh-obs-line">Planning allocation unavailable: shared inventory is not spendable planning capacity.</p>
+        <p className="hh-obs-line">Shared items here are not counted as money you can spend or invest.</p>
       </div>
     </Card>
   );

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { api } from "../../lib";
+import { api, loadProfile } from "../../lib";
 import { Banner, Button, Card, EmptyState, Field, Icon, SkeletonRows, TextInput } from "../../ui";
 import { ActionCard, type Def } from "./ActionCard";
 import { ObservationEditor, type Book } from "./ObservationEditor";
@@ -22,6 +22,12 @@ export function HouseholdBody() {
   const [startNote, setStartNote] = useState<ReactNode>(null);
   const [warn, setWarn] = useState<ReactNode>(null);
   const [nonce, setNonce] = useState<Record<string, number>>({});
+  const [profile, setProfile] = useState<any>(null);
+  useEffect(() => {
+    let live = true;
+    void loadProfile().then((p: any) => { if (live) setProfile(p); }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
   const startKey = useRef(newKey());
 
   const loadBook = useCallback(async () => {
@@ -93,8 +99,8 @@ export function HouseholdBody() {
     <div className="hh-page">
       {warn}
       <div className="hh-stack">
-        <Snapshot title="Personal net worth — your observations only" data={book.snapshot} />
-        <p className="hh-rev">{"Personal inventory revision " + book.revision}</p>
+        <Snapshot title="Personal net worth — your observations only" data={book.snapshot} profile={profile} />
+        <p className="hh-rev">{"Saved version " + book.revision}</p>
         <div className="hh-list">
           {observations.map((o, i) => (
             <Disclosure key={`${i}-${nonce["o" + i] || 0}`} summary={"Edit " + o.reference}>
@@ -110,10 +116,10 @@ export function HouseholdBody() {
       <div className="hh-tools">
         <Card title="Open a household">
           <div className="hh-form">
-            <p>Household discovery is not available yet. Enter an ID supplied by the owner. Refresh the shared snapshot before using its current revision. Downloaded exports cannot be remotely recalled.</p>
+            <p>To join a household, ask its owner for the household ID and type it below. Load the shared view first so the version number is current. A file you download stays on your device and can't be taken back later.</p>
             <Field label="Household ID" id="household-id"><TextInput value={houseId} onChange={(e) => setHouseId(e.target.value)} /></Field>
-            <Field label="Household revision" id="household-revision"><TextInput type="number" step={1} min={0} value={houseRevision} onChange={(e) => setHouseRevision(e.target.value)} /></Field>
-            <Field label="Account grant revision (0 for a new grant)" id="grant-revision"><TextInput type="number" step={1} min={0} value={grantRevision} onChange={(e) => setGrantRevision(e.target.value)} /></Field>
+            <Field label="Household version number" hint="Shown when you load the household." id="household-revision"><TextInput type="number" step={1} min={0} value={houseRevision} onChange={(e) => setHouseRevision(e.target.value)} /></Field>
+            <Field label="Sharing version number (0 if you haven't shared yet)" id="grant-revision"><TextInput type="number" step={1} min={0} value={grantRevision} onChange={(e) => setGrantRevision(e.target.value)} /></Field>
           </div>
         </Card>
 
@@ -124,7 +130,7 @@ export function HouseholdBody() {
             setResults(<Banner kind="info">{`Created ${data.label} • ID: ${data.id} • UNVERIFIED adult declaration • ${data.adult_declared_at} • statement: ${data.adult_statement_version}`}</Banner>);
           }} />
 
-        <ActionCard title="Create invitation" defs={[{ key: "member_id", label: "Invitee user ID", type: "number" }, adult]}
+        <ActionCard title="Create invitation" defs={[{ key: "member_id", label: "Their Advisor user number", type: "number" }, adult]}
           onSubmit={(values) => api("/households/" + enc(houseId) + "/invites", { method: "POST", body: { ...values, expected_revision: asRevision(houseRevision) } })}
           onSuccess={(data) => {
             setHouseRevision(String(data.household_revision));

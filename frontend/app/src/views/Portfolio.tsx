@@ -117,7 +117,7 @@ export function Portfolio() {
           <InvestmentResults inv={inv} snap={snap} sim={sim} start={Number(profile.existing_investments) || 0} headline={hero} taxEstimate={taxEstimate} />
         )}
 
-        <ObservedHoldings />
+        <ObservedHoldings declared={Number(profile.existing_investments) || 0} />
         <CurrentValues />
         <Disclaimer />
       </div>
@@ -156,7 +156,7 @@ const STATUS_SENTENCE: Record<string, string> = {
 const MISSING_WORD: Record<string, string> = { price: "price", price_paise: "price", price_date: "price date", price_source: "price source", price_version: "price version", price_expires: "price expiry date", price_expiry: "price expiry date", currency: "currency", currency_mismatch: "currency does not match", future_price: "price dated in the future", expired_price: "price has expired" };
 const missingWords = (codes: unknown): string => (Array.isArray(codes) ? codes : []).map((c) => MISSING_WORD[String(c)] ?? String(c).replace(/_/g, " ")).join(", ");
 
-export function ObservedHoldings() {
+export function ObservedHoldings({ declared = 0 }: { declared?: number } = {}) {
   const [v, setV] = useState<any>(null);
   const [fail, setFail] = useState<{ status: number; error: string | null } | null>(null);
   const [ready, setReady] = useState(false);
@@ -197,7 +197,7 @@ export function ObservedHoldings() {
   let body: ReactNode;
   if (!ready) body = <div aria-busy="true" className="pf-obs-wait">Loading holdings…</div>;
   else if (fail?.status === 404 && fail.error === "Portfolio resource not found.") {
-    body = <div className="pf-obs-empty"><p><strong>No holdings recorded yet.</strong></p><p>Total value: unknown. Add holdings to see a valuation.</p></div>;
+    body = <div className="pf-obs-empty"><p><strong>No holdings recorded yet.</strong></p>{declared > 0 ? <p>Your profile says you have {formatINR(declared)} invested in total, and the health score counts it. Add each fund or stock below to see what it is worth today.</p> : null}<p>Total value: unknown. Add holdings to see a valuation.</p></div>;
   } else if (fail) {
     body = [404, 503].includes(fail.status)
       ? <Banner kind="info">This feature is not available yet, or the resource is missing or not shared with you.</Banner>
@@ -215,6 +215,7 @@ export function ObservedHoldings() {
     body = none ? (
       <div className="pf-obs-empty">
         <p><strong>No holdings recorded yet.</strong></p>
+        {declared > 0 ? <p>Your profile says you have {formatINR(declared)} invested in total, and the health score counts it. Add each fund or stock below to see what it is worth today.</p> : null}
         <p>Valuation status: {v.status}. Total value: unknown. We show a value only for holdings you have declared with a price and a date, and we never turn a missing number into zero.</p>
       </div>
     ) : (

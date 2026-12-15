@@ -39,6 +39,52 @@ export const RISK_LABEL: Record<string, string> = { low: "Low", moderate: "Moder
 export const HORIZON_LABEL: Record<string, string> = { short: "Short (under 3 years)", medium: "Medium (3 to 7 years)", long: "Long (7+ years)" };
 export const HORIZON_WORD: Record<string, string> = { short: "short", medium: "medium", long: "long" };
 
+// "aim for Switch to direct plans" reads wrong: lower the first letter unless it starts an acronym.
+const midSentence = (v: unknown): string => {
+  const t = String(v).trim();
+  return /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
+};
+
+const STEP_THEMES: [string, RegExp][] = [
+  ["emergency", /\b(emergency|reserve|rainy[- ]day)\b/i],
+  ["deficit", /\b(monthly gap|shortfall|deficit|exceed)\b/i],
+  ["debt", /\b(emi|loan|debt)\b/i],
+  ["invest", /\b(sip|invest(ing|ment)?|safe to invest)\b/i],
+  ["insurance", /\b(insurance|cover|term plan)\b/i],
+  ["spending", /\b(subscriptions?|spending|expenses?|budget|fees)\b/i],
+  ["credit", /\b(credit score|credit report|cibil)\b/i],
+  ["goals", /\bgoals?\b/i],
+];
+
+/** One theme per step (the theme named first), so the same advice is not listed twice in other words. */
+export const stepTheme = (text: string): string => {
+  let best: [number, string] | null = null;
+  for (const [name, rx] of STEP_THEMES) {
+    const m = rx.exec(text);
+    if (m && (best === null || m.index < best[0])) best = [m.index, name];
+  }
+  return best ? best[1] : text.toLowerCase().replace(/[^a-z]+/g, " ").trim().slice(0, 40);
+};
+
+/** Keeps the first step of each theme, in order. */
+export const uniqueSteps = (texts: string[]): string[] => {
+  const seen = new Set<string>();
+  return texts.filter((t) => {
+    const k = stepTheme(t);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+};
+
+const PROJECTION_INPUT: Record<string, string> = {
+  retirement_age: "the age you plan to retire", retirement_monthly_expenses: "your monthly spending in retirement",
+  inflation_rate: "an inflation rate", withdrawal_rate: "how much you'd withdraw each year", projection_annual_return: "an expected yearly return",
+};
+
+/** The one standard market-risk line (older saved results had a stocks-only version). */
+const MARKET_RISK = "Mutual fund and stock investments are subject to market risks. Read all scheme-related documents carefully before investing.";
+
 export const textOf = (x: unknown): string => {
   if (typeof x === "string") return tidy(x);
   if (x && typeof x === "object") {
@@ -48,7 +94,7 @@ export const textOf = (x: unknown): string => {
       const now = o.current ?? o.current_state;
       const aim = o.target ?? o.optimized_state;
       const steps = ((o.action_steps ?? o.steps) as unknown[] | undefined || []).filter((s) => typeof s === "string" && s).map((s) => String(s).replace(/\.$/, ""));
-      return tidy(o.area + (now ? ": now " + String(now) : "") + (aim ? "; aim for " + String(aim) : "") + "." + (steps.length ? " " + steps.join(". ") + "." : ""));
+      return tidy(o.area + (now ? ": now " + midSentence(now) : "") + (aim ? "; aim for " + midSentence(aim) : "") + "." + (steps.length ? " " + steps.join(". ") + "." : ""));
     }
     const t = o.title ?? o.action ?? o.text ?? o.description;
     if (typeof t === "string") return tidy(t);
@@ -134,7 +180,7 @@ export function SourceConflicts({ snap }: { snap: any }) {
         const used = r.used_source === "ledger" ? "your account entries" : "the figure you declared";
         return (
           <Banner key={r.metric} kind="warn" lead={`${CONFLICT_METRIC[r.metric]} differs between two sources.`}>
-            You declared {formatPaiseExact(r.profile_paise, { missing: "unknown" })}; your account entries{month ? ` for ${month}` : ""} show {formatPaiseExact(r.ledger_paise, { missing: "unknown" })}. We use {used}. The two are never added together.
+            You declared {formatPaiseExact(r.profile_paise, { decimals: "none", missing: "unknown" })}; your account entries{month ? ` for ${month}` : ""} show {formatPaiseExact(r.ledger_paise, { decimals: "none", missing: "unknown" })}. We use {used}. The two are never added together.
           </Banner>
         );
       })}
@@ -410,7 +456,9 @@ export function SplitBlock({ inv, safe }: { inv: any; safe: number | null }) {
 export function ProjectionUnavailable({ sim }: { sim: any }) {
   const projection = sim?.projection || {};
   const missing = Array.isArray(projection.missing_inputs) ? projection.missing_inputs.filter((item: unknown) => typeof item === "string") : [];
-  return <div><p>Projection not available. {tidy(projection.reason || "More information is needed.")}</p>{missing.length ? <p>Missing inputs: {missing.map((item: string) => item.replace(/_/g, " ")).join(", ")}.</p> : null}</div>;
+  // Plain names; the internal assumptions-version field is not something a person supplies.
+  const shownMissing = missing.filter((m: string) => m !== "projection_assumption_version").map((m: string) => PROJECTION_INPUT[m] ?? m.replace(/_/g, " "));
+  return <div><p>Projection not available. {tidy(projection.reason || "More information is needed.")}</p>{shownMissing.length ? <p>It would need: {shownMissing.join(", ")}.</p> : null}</div>;
 }
 
 export function ProjectionBlock({ sim, start, hideTable }: { sim: any; start?: number; hideTable?: boolean }) {
@@ -510,7 +558,7 @@ export function InvestmentResults({ inv, snap, sim, start, headline, taxEstimate
             : <p>Estimated annual tax saved: {formatINR(tax.total_tax_saved_annually)}</p>}
       </Card> : null}
       {!none && !withheld && !gated && inv.key_advice ? <Card title="Key advice"><p>{tidy(inv.key_advice)}</p></Card> : null}
-      {!none && inv.disclaimer ? <p className="an-disclaimer">{tidy(inv.disclaimer)}</p> : null}
+      {!none && inv.disclaimer ? <p className="an-disclaimer">{/market risk/i.test(String(inv.disclaimer)) ? MARKET_RISK : tidy(inv.disclaimer)}</p> : null}
     </>
   );
 }

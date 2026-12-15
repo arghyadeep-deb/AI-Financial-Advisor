@@ -439,7 +439,8 @@ def test_summary_never_promises_a_goal_is_reachable():
     assert "ready to buy" not in out["personalized_message"]
     assert "retirement" not in out["personalized_message"]
     assert out["personalized_message"]  # replaced with the checked rules wording, not left blank
-    assert out["executive_summary"] == "You keep about ₹33,000 a month after everyday costs."
+    assert out["executive_summary"] == ("You keep about ₹33,000 a month after everyday costs. "
+                                        "That is before your ₹8,000 EMI; after it, about ₹25,000 is left.")
 
 
 def test_goal_names_without_promises_are_kept():

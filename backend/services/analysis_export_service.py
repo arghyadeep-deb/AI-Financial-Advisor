@@ -82,6 +82,12 @@ def _rupee(text: str) -> str:
     return re.sub(r'\bRs\.? ?(?=-?\d)', '₹', text)
 
 
+def _mid_sentence(v: Any) -> str:
+    """Lower a leading capital ("Switch" -> "switch") so it reads inside a sentence; acronyms stay."""
+    t = str(v).strip()
+    return t[0].lower() + t[1:] if len(t) > 1 and t[0].isupper() and t[1].islower() else t
+
+
 def _text(item: Any) -> str:
     if isinstance(item, str):
         return _rupee(item)
@@ -90,7 +96,7 @@ def _text(item: Any) -> str:
             # An improvement area or a saving opportunity: say what it is, where you are, where to aim, how.
             now = item.get('current') or item.get('current_state')
             aim = item.get('target') or item.get('optimized_state')
-            text = item['area'] + (': now ' + str(now) if now else '') + ('; aim for ' + str(aim) if aim else '') + '.'
+            text = item['area'] + (': now ' + _mid_sentence(now) if now else '') + ('; aim for ' + _mid_sentence(aim) if aim else '') + '.'
             steps = [str(x).rstrip('.') for x in (item.get('action_steps') or item.get('steps') or []) if x]
             if steps:
                 text += ' ' + '. '.join(steps) + '.'
@@ -224,12 +230,15 @@ def render(last: dict, profile: Any, tax: dict | None) -> bytes:
                  'debt payments, so investment suggestions are left out.')
         else:
             line(s.get('executive_summary'))
-            if s.get('quick_wins'):
-                line('Quick wins', sub)
-                bullets(s.get('quick_wins'))
-            if s.get('top_priorities'):
+            from backend.services.output_guard import dedupe_steps
+            steps = {'top_priorities': list(s.get('top_priorities') or []), 'quick_wins': list(s.get('quick_wins') or [])}
+            dedupe_steps(steps)  # older saved analyses may still repeat a priority as a quick win
+            if steps['top_priorities']:
                 line('Top priorities', sub)
-                bullets(s.get('top_priorities'))
+                bullets(steps['top_priorities'])
+            if steps['quick_wins']:
+                line('Quick wins', sub)
+                bullets(steps['quick_wins'])
     else:
         line('No summary in the last saved analysis.', muted)
 

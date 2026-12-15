@@ -15,7 +15,9 @@ export function SessionsCard() {
     const r = await api("/sessions");
     if (!r.ok) { setProblem(r.error); setRows([]); return; }
     setProblem(null);
-    setRows((r.data || []).filter((s: Row) => !s.revoked_at));
+    // Ended sign-ins (signed out or past their expiry) are not "where you are signed in".
+    const now = Date.now();
+    setRows((r.data || []).filter((s: Row) => !s.revoked_at && (s.current || !s.expires_at || new Date(s.expires_at).getTime() > now)));
   }, []);
   useEffect(() => { void load(); }, [load]);
 

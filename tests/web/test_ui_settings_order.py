@@ -8,7 +8,7 @@ def test_settings_appearance_first_and_destructive_last(page, live_url):
     page.evaluate("location.hash = '#/settings'")
     expect(page.get_by_role('heading', name='Settings', exact=True).first).to_be_visible()
     cards = page.locator('.set-grid > *')
-    expect(cards.first).to_contain_text('Appearance')
+    expect(cards.first).to_contain_text('Theme')
     expect(cards.last).to_contain_text('Delete your account')
 
 

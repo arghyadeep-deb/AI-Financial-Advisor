@@ -21,7 +21,7 @@ function AppearanceCard() {
   const [pref, setPref] = useState<ThemePreference>(themePreference());
   useEffect(() => subscribeTheme(() => setPref(themePreference())), []);
   return (
-    <Card title="Appearance">
+    <Card title="Theme">
       <fieldset className="ui-theme-choice">
         <legend className="sr-only">Theme</legend>
         {THEME_CHOICES.map((o) => (
@@ -44,7 +44,13 @@ function jump(id: string) {
   if (!heading) return;
   heading.tabIndex = -1;
   heading.focus({ preventScroll: true });
-  heading.scrollIntoView({ block: "start" });
+  // Scroll the window itself, below the sticky top bar on phones; the section's own top is the target.
+  const section = heading.closest("section") ?? heading;
+  const bar = document.querySelector(".ui-topbar");
+  const barHeight = bar && getComputedStyle(bar).position === "sticky" ? bar.getBoundingClientRect().height : 0;
+  const top = section.getBoundingClientRect().top + window.scrollY - barHeight - 16;
+  window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  section.classList.remove("set-flash"); void (section as HTMLElement).offsetWidth; section.classList.add("set-flash");
 }
 
 export function Settings() {

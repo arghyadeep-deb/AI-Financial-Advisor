@@ -28,7 +28,8 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
 const rupees = (paise: unknown): string | null => {
   if (typeof paise !== "number" || !Number.isSafeInteger(paise)) return null;
   const value = BigInt(paise);
-  return `${value / 100n}.${String(value % 100n).padStart(2, "0")}`;
+  // Whole rupees show as "85000" (no ".00"); a figure with paise keeps them exactly.
+  return value % 100n === 0n ? `${value / 100n}` : `${value / 100n}.${String(value % 100n).padStart(2, "0")}`;
 };
 function ProfileMoney({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
   // Indian grouping for the whole-rupee part (1,20,000.00); the decimals stay exactly as typed.

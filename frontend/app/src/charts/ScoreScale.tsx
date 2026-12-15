@@ -32,6 +32,7 @@ export function ScoreScale({ score, grade, className }: ScoreScaleProps) {
     ? `Health score ${Math.round(s)} of 100, grade ${g}. Bands: D under 50, C 50 to 59, B 60 to 69, B plus 70 to 79, A 80 to 89, A plus 90 and above.`
     : "Health score not available. Bands: D under 50, C 50 to 59, B 60 to 69, B plus 70 to 79, A 80 to 89, A plus 90 and above.";
   return (
+    <div className="ch-scale-box">
     <svg className={"ch-svg ch-scale" + (className ? " " + className : "")} width="100%" height="112" role="img" aria-label={label}>
       {SCORE_BANDS.map((b) => {
         const next = b.grade === "A" ? 100 : b.to + 1;
@@ -46,7 +47,7 @@ export function ScoreScale({ score, grade, className }: ScoreScaleProps) {
         );
       })}
       {[[0, "0", "start"], [50, "50", "middle"], [60, "60", "middle"], [70, "70", "middle"], [80, "80", "middle"], [90, "90", "middle"], [100, "100", "end"]].map(([at, t, a]) => (
-        <text key={String(t)} x={at + "%"} y="102" textAnchor={a as "start" | "middle" | "end"} className={"ch-t ch-t-muted" + (at === 100 ? " ch-hide-narrow" : "")}>{t}</text>
+        <text key={String(t)} x={at + "%"} y="102" textAnchor={a as "start" | "middle" | "end"} className={"ch-t ch-t-muted" + (at === 100 ? " ch-hide-narrow" : "") + (at === 90 ? " ch-t-90" : "")}>{t}</text>
       ))}
       {known ? (
         <g>
@@ -55,5 +56,6 @@ export function ScoreScale({ score, grade, className }: ScoreScaleProps) {
         </g>
       ) : null}
     </svg>
+    </div>
   );
 }

@@ -111,7 +111,15 @@ function BudgetTools({ row, onSaved }: { row: Row; onSaved: (r: Row) => void }) 
     setBusy(false);
     if (!r.ok) { setMsg(failure(r)); return; }
     const b = r.data.snapshot?.budget;
-    if (b?.budget?.id !== row.id || !b.lines) { setMsg(<Banner kind="info">That month's report does not include this budget.</Banner>); return; }
+    if (b?.budget?.id !== row.id || !b.lines) {
+      // Not a dead end: say why and what to do next.
+      const budgetMonth = typeof row.data?.month === "string" ? row.data.month : "";
+      const why = budgetMonth && budgetMonth !== r.data.month
+        ? `This budget is for ${budgetMonth}, and that report is for ${r.data.month}.`
+        : `The ${r.data.month} report was made before this budget was saved, so it doesn't include it.`;
+      setMsg(<Banner kind="info" lead="Nothing to compare yet.">{why} Create a new monthly report for {budgetMonth || "the budget's month"} on <a href="#/monthly">Monthly report</a>, then compare again.</Banner>);
+      return;
+    }
     setMsg(<p className="mn-note-2">Report for {r.data.month}, using version {b.budget.revision} of this budget. These numbers are frozen at the report date{r.data.stale ? ", and the report is now out of date" : ""}{r.data.snapshot.selected_scope_complete ? "" : ". It covers only part of your statements"}. A budget is not investment capacity.</p>);
     setLines(Object.entries<any>(b.lines).map(([c, v]) => `${categoryLabel(c)}: allocated ${exact(v.allocated_paise)}, actual ${exact(v.actual_paise)}, overspend ${exact(v.overspend_paise)}.`));
   }

@@ -96,7 +96,7 @@ def test_budget_goal_debt_create_and_edit(page, live_url, tracker, synthetic):
         if kind == 'budgets':
             expect(detail.get_by_text('₹100.01', exact=True).first).to_be_visible()
         if kind == 'debts':
-            expect(detail.get_by_label('Annual rate (basis points; blank means unknown)', exact=True)).to_have_value('')
+            expect(detail.get_by_label('Yearly rate, in hundredths of a percent (blank if unknown)', exact=True)).to_have_value('')
         detail.locator('[id$="' + edit_key + '"]').fill(edit_value)
         detail.get_by_label('Why are you changing this?').fill('Synthetic correction')
         detail.get_by_role('button', name='Save changes').click()

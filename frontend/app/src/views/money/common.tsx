@@ -31,6 +31,26 @@ export function exact(paise: unknown): string {
   return formatPaiseExact(paise);
 }
 
+/** Whole rupees for totals and summary lines (₹42,165); bank rows keep exact(). */
+export function whole(paise: unknown): string {
+  return formatPaiseExact(paise, { decimals: "none" });
+}
+
+/** "Net: INR 85000.00." in a rules-written note, read as "Net: ₹85,000." */
+export function readableInr(text: string): string {
+  return text.replace(/INR (-?)(\d+)\.(\d{2})/g, (_m, sign: string, r: string, p: string) =>
+    whole((sign ? -1 : 1) * (Number(r) * 100 + Number(p))));
+}
+
+const ENTRY_CATEGORY: Record<string, string> = {
+  unknown: "Not sure yet", income: "Income", purchase: "Purchase", fee: "Bank fee", interest: "Interest", loan_principal: "Loan repayment",
+  borrowing: "Borrowed money", investment: "Investment", disposal: "Sale of an asset", withdrawal: "Cash withdrawal", transfer: "Transfer between my own accounts",
+  card_settlement: "Card bill payment", refund: "Refund", reimbursement: "Reimbursement", unsplit_debt: "Debt payment (not split)",
+};
+
+/** An account entry's category as people read it: "card_settlement" -> "Card bill payment". */
+export const entryCategoryLabel = (value: string): string => ENTRY_CATEGORY[value] ?? categoryLabel(String(value || "unknown"));
+
 /** A budget category key as people read it: "dining_out" -> "Dining Out". */
 export const categoryLabel = (value: string): string => value.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 export const toPaise = (rupees: number | null): number | null => (rupees === null ? null : Math.round(rupees * 100));

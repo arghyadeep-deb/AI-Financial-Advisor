@@ -417,3 +417,19 @@ def test_legal_hold_expiry_resumes_without_false_backup_erasure(db_engine, tmp_p
         run_once(db, journal)
         receipt = journal.receipt(result['receipt_token'])
         assert receipt['status'] == 'live_complete' and receipt['backup_status'] == 'expiry_unapproved'
+
+
+def test_reminder_notice_names_the_goal_in_app(tmp_path):
+    """In-app notices say which goal a reminder is about; email copy stays generic."""
+    from datetime import date
+    from types import SimpleNamespace
+    from unittest import mock
+    from backend.services import notification_service as notices
+    item = SimpleNamespace(data={'label': 'Bike fund', 'target_date': date(2027, 3, 1)})
+    with mock.patch('backend.services.planning_service.get', return_value=item):
+        assert notices.reminder_detail(None, 'u1', 'goal:g1:2') == 'Goal “Bike fund”: target date 1 Mar 2027.'
+    item = SimpleNamespace(data={'label': 'Rent', 'due_date': '2027-01-05'})
+    with mock.patch('backend.services.planning_service.get', return_value=item):
+        assert notices.reminder_detail(None, 'u1', 'o1:3') == 'Bill “Rent” is due on 5 Jan 2027.'
+    assert notices.reminder_detail(None, 'u1', 'synthetic-notice') is None
+    assert notices.COPY['reminder'] == 'You have a reminder to review.'

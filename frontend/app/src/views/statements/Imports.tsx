@@ -11,6 +11,21 @@ const STATE: Record<string, [string, Status]> = {
   queued: ["Waiting to be read", "neutral"], needs_review: ["Needs your review", "warn"], completed: ["Imported", "ok"], cancelled: ["Cancelled", "neutral"],
   quarantined: ["Stopped for safety", "bad"], reversed: ["Undone", "neutral"], failed: ["Failed", "bad"],
 };
+/** A row's title: its date range, or plain words when the dates were never read (a stopped or failed upload). */
+function importTitle(job: any): string {
+  if (job.start_date && job.end_date) return formatDate(job.start_date) + " to " + formatDate(job.end_date);
+  if (job.start_date || job.end_date) return "Statement from " + formatDate(job.start_date || job.end_date);
+  const when = job.created_at ? " uploaded " + formatDate(String(job.created_at).slice(0, 10)) : "";
+  return "Statement" + when + " (dates not read)";
+}
+
+/** Once a statement is imported or undone, "Review before accepting" no longer applies; keep only the finding. */
+function importNote(job: any): string {
+  const text = String(job.error_message || "This file could not be read.");
+  if (job.state === "completed" || job.state === "reversed") return text.replace(/\s*Review before accepting\.?\s*$/i, "").trim() + (job.state === "completed" ? " You accepted it after checking the rows." : "");
+  return text;
+}
+
 // What each category is called on screen. Which ones fit money in or out mirrors the server's rule; the server still checks it.
 const CATEGORY: Record<string, string> = {
   unknown: "Not sure yet", income: "Income", purchase: "Purchase", fee: "Bank fee", interest: "Interest", loan_principal: "Loan repayment",
@@ -164,8 +179,8 @@ export function Imports({ tick, onChange }: { tick: number; onChange: () => void
             return (
               <li key={job.id}>
                 <div className="mn-list-row">
-                  <div className="mn-list-main"><div className="mn-list-name">{job.start_date ? formatDate(job.start_date) : "?"} to {job.end_date ? formatDate(job.end_date) : "?"}</div>
-                    {job.error_code ? <div className="mn-list-sub">{job.error_code === "unsupported_pdf" ? "PDF statements are not supported yet. " : ""}{job.error_message || "(" + job.error_code + ")"}</div> : null}</div>
+                  <div className="mn-list-main"><div className="mn-list-name">{importTitle(job)}</div>
+                    {job.error_code ? <div className="mn-list-sub">{job.error_code === "unsupported_pdf" ? "PDF statements are not supported yet. " : ""}{importNote(job)}</div> : null}</div>
                   <StatusDot status={st}>{label}</StatusDot>
                 </div>
                 {job.state === "needs_review" ? <div className="mn-disc-body"><Review job={job} onChange={onChange} /></div> : null}

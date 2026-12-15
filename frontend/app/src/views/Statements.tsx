@@ -90,7 +90,7 @@ export function Statements() {
             <div className="mn-actions"><Button type="submit">Add account</Button></div>
           </form>
         </Section>
-        <Section id="st-upload" title="Upload a statement" hint={pdf ? "Only the documented sample format works here. For any other bank, use the CSV or PDF option below. Photos and scanned files are not supported yet." : "Only the documented sample format works here. For any other bank, use the CSV option below. PDFs, photos and scanned files are not supported yet."}>
+        <Section id="st-upload" title="Upload a sample-format file" hint={pdf ? "This box is only for Advisor's own sample file layout. For your bank's statement, use \"Upload a CSV or PDF from any bank\" just below." : "This box is only for Advisor's own sample file layout. For your bank's statement, use \"Upload a CSV from any bank\" just below."}>
           {!rows.length ? <p className="mn-note-2">Add an account first.</p> : (
             <form className="mn-form" onSubmit={upload} noValidate aria-label="Upload a statement">
               <div className="mn-grid">
