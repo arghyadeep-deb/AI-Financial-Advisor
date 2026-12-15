@@ -55,7 +55,7 @@ def test_bad_amounts_rejected_not_rounded(amount):
 
 def test_dates_explicit_format_and_no_future():
     assert parse('h,n,r,a\n2025-10-01,x,r,5\n')['errors'][0]['code'] == 'invalid_date'   # wrong format, not guessed
-    tomorrow = (date.today() + timedelta(days=1)).strftime('%d/%m/%Y')
+    tomorrow = (mapped.india_today() + timedelta(days=1)).strftime('%d/%m/%Y')  # importer uses India's date
     assert parse(f'h,n,r,a\n{tomorrow},x,r,5\n')['errors'][0]['code'] == 'future_date'
 
 
