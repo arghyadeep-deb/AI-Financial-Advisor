@@ -116,6 +116,8 @@ class AnalysisService:
                 results, errors, snapshot, agent_profile, engine_health)
             if not is_scenario:
                 results = output_guard.apply_goal_tracking(results, self._goal_tracking(user_id))
+                if self._no_plan_goals(user_id):
+                    results = output_guard.apply_no_plan_goals(results)
             log.info("analysis id=%s status=%s sections=%s", record.id, status, section_summary(section_status))
         except Exception as exc:                              # never leave a run "running"
             log.exception("analysis failed id=%s", record.id)
@@ -201,6 +203,8 @@ class AnalysisService:
         self._sync_summary_score(merged, meta)
         # Goals can change after a run: the view follows the current goal check (stored record unchanged).
         merged = output_guard.apply_goal_tracking(merged, self._goal_tracking(user_id))
+        if self._no_plan_goals(user_id):
+            merged = output_guard.apply_no_plan_goals(merged)
         newest = rows[0]
         return {
             "results": merged,
@@ -214,6 +218,11 @@ class AnalysisService:
             "by_kind": by_kind,
             "snapshot": newest.snapshot or {},
         }
+
+    def _no_plan_goals(self, user_id: int) -> bool:
+        """Goal tracking is on and no goal is saved in Plan, so the summary must not speak of goals as set up."""
+        from backend.services import goal_tracking_service
+        return goal_tracking_service.no_saved_goals(self.db, user_id)
 
     def _goal_tracking(self, user_id: int):
         """The checked goal tracking while it is switched on (pilot preview), else None."""

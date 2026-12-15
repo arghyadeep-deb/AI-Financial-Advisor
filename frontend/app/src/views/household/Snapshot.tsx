@@ -19,6 +19,12 @@ function ProfileEstimate({ profile }: { profile: any }) {
   );
 }
 
+// Plain words for the missing-input codes the net-worth snapshot returns.
+const MISSING_WORDS: Record<string, string> = {
+  declared_observations: "your accounts and holdings",
+  verified_account_inventory: "accounts checked against bank or broker records",
+};
+
 type Obs = { reference: string; kind: string; valued_on: string; source: string; ownership_fraction: unknown; value_paise: unknown; allocated_paise: unknown; unallocated_paise: unknown; unallocated_share: unknown };
 
 /** A net-worth snapshot: totals, then each observation with its date, source and share, so nothing is hidden behind a total. */
@@ -29,7 +35,7 @@ export function Snapshot({ title, data, profile }: { title: string; data: any; p
     <Card title={title}>
       <div className="hh-stack">
         <Banner kind="warn" lead="Unverified.">You typed these values and they are only partly complete. Dates and coverage may differ. They are not added to your bank or portfolio totals.</Banner>
-        <Ledger caption="Assets, liabilities and net worth from the declared observations" rows={[
+        <Ledger caption="Assets, liabilities and net worth from the accounts and holdings you entered" rows={[
           { label: "Assets", value: paiseText(data?.assets_paise) },
           { label: "Liabilities", op: "−", value: paiseText(data?.liabilities_paise) },
           { label: "Net worth", op: "=", kind: "total", value: paiseText(data?.net_worth_paise) },
@@ -45,8 +51,8 @@ export function Snapshot({ title, data, profile }: { title: string; data: any; p
               </li>
             ))}
           </ul>
-        ) : <p className="hh-obs-line">Unavailable: no declared observations.</p>}
-        {missing.length ? <p className="hh-obs-line">Missing inputs: {missing.map((m) => m.replace(/_/g, " ")).join(", ")}</p> : null}
+        ) : <p className="hh-obs-line">Nothing to show yet: no accounts or holdings entered.</p>}
+        {missing.length ? <p className="hh-obs-line">Not added yet: {missing.map((m) => MISSING_WORDS[m] ?? m.replace(/_/g, " ")).join(", ")}</p> : null}
         <p className="hh-obs-line">Shared items here are not counted as money you can spend or invest.</p>
       </div>
     </Card>

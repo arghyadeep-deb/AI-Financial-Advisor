@@ -1642,6 +1642,49 @@ def apply_goal_tracking(results: Dict[str, Any], tracking: Optional[Dict[str, An
     return out
 
 
+NO_PLAN_GOALS_SENTENCE = ("Your profile lists goals, but none are added in Plan yet, "
+                          "so Advisor has not checked them.")
+_GOAL_WORD = re.compile(r"\bgoals?\b", re.IGNORECASE)
+
+
+def _without_goal_mentions(text: Any) -> Tuple[Any, bool]:
+    """The text without sentences that mention goals; and whether any went. Unchanged text is returned as is."""
+    if not isinstance(text, str) or not _GOAL_WORD.search(text):
+        return text, False
+    kept = [x for x in _SENTENCE_SPLIT.split(text.strip())
+            if not _GOAL_WORD.search(x) or x.startswith(NO_PLAN_GOALS_SENTENCE[:30])]
+    return " ".join(kept).strip(), True
+
+
+def apply_no_plan_goals(results: Dict[str, Any]) -> Dict[str, Any]:
+    """Summary text may not speak of goals as if they were set up when Plan has none (pilot preview).
+
+    The profile can list goals (a car, retirement) while the Plan tab has no saved goal, so nothing about
+    them is checked. Sentences in the summary's own text that mention goals are dropped, and one plain
+    sentence says they are not added in Plan yet. Applying it again changes nothing more.
+    """
+    if not isinstance(results, dict) or not isinstance(results.get("summary"), dict):
+        return results
+    section = dict(results["summary"])
+    dropped = False
+    for key in ("executive_summary", "personalized_message"):
+        text, went = _without_goal_mentions(section.get(key))
+        if went:
+            dropped = True
+            section[key] = text
+            log.warning("summary %s: goal sentence dropped, no goals saved in Plan", key)
+    if not dropped:
+        return results
+    message = (section.get("personalized_message") or "").strip()
+    if NO_PLAN_GOALS_SENTENCE not in message:
+        section["personalized_message"] = f"{message} {NO_PLAN_GOALS_SENTENCE}".strip()
+    if not (section.get("executive_summary") or "").strip():
+        section["executive_summary"] = results["summary"].get("executive_summary")  # never leave it empty
+    out = dict(results)
+    out["summary"] = section
+    return out
+
+
 # ── public entry ───────────────────────────────────────────────────────────
 
 def guard_allocation(canonical: Dict[str, Any], model_output: Any = None) -> Dict[str, Any]:

@@ -98,3 +98,12 @@ test('matches the old Imports formatter for bigint and null', () => {
 test('matches the old Dashboard rupees() on whole-rupee headline figures', () => {
   for (const n of safe) assert.equal(formatPaiseExact(n, { decimals: 'none', missing: '—' }), oldDashboard(n), String(n));
 });
+
+test('test_indianize_text_turns_lowercase_rs_into_rupee_sign', () => {
+  const { indianizeText } = mod.exports;
+  assert.equal(indianizeText('aim for rs 2,099 a month'), 'aim for ₹2,099 a month');
+  assert.equal(indianizeText('now rs 150000 invested'), 'now ₹1,50,000 invested');
+  assert.equal(indianizeText('Rs 1,50,000'), '₹1,50,000');
+  assert.equal(indianizeText('hours 5'), 'hours 5');
+  assert.equal(indianizeText('cars 2'), 'cars 2');
+});

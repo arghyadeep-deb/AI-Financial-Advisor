@@ -56,7 +56,7 @@ export function HouseholdBody() {
 
   async function saved(ordinal: number | null) {
     const r = await api("/networth");
-    if (!r.ok) { setWarn(<><Banner kind="warn">Saved, but the latest inventory could not be loaded. Reload to review it.</Banner>{failureBanner(r)}</>); return; }
+    if (!r.ok) { setWarn(<><Banner kind="warn">Saved, but the latest list could not be loaded. Reload to review it.</Banner>{failureBanner(r)}</>); return; }
     setWarn(null);
     setBook(r.data);
     setNonce((n) => (ordinal === null ? { ...n, add: (n.add || 0) + 1 } : { ...n, ["o" + ordinal]: (n["o" + ordinal] || 0) + 1 }));
@@ -82,10 +82,10 @@ export function HouseholdBody() {
   if (phase === "missing" || !book) {
     return (
       <>
-        <EmptyState illustration="apartment" title="No household inventory yet"
-          actions={<Button variant="primary" loading={startBusy} loadingLabel="Starting…" onClick={() => void start()}>Start a test inventory</Button>}>
-          <p>No personal inventory has been created on this account.</p>
-          <p>A test inventory is a preview. You type in assets and liabilities by hand, and nothing is checked against a real account.</p>
+        <EmptyState illustration="apartment" title="No accounts or holdings added yet"
+          actions={<Button variant="primary" loading={startBusy} loadingLabel="Starting…" onClick={() => void start()}>Start a test list</Button>}>
+          <p>You have not added any accounts or holdings on this account yet.</p>
+          <p>A test list is a preview. You type in assets and liabilities by hand, and nothing is checked against a real account.</p>
         </EmptyState>
         {startNote ? <div className="hh-after">{startNote}</div> : null}
       </>
@@ -100,7 +100,7 @@ export function HouseholdBody() {
       {warn}
       <div className="hh-stack">
         <Snapshot title="Personal net worth — your observations only" data={book.snapshot} profile={profile} />
-        <p className="hh-rev">{"Saved version " + book.revision}</p>
+        <p className="hh-rev">{book.revision === 1 ? "Saved once" : "Saved " + book.revision + " times"}</p>
         <div className="hh-list">
           {observations.map((o, i) => (
             <Disclosure key={`${i}-${nonce["o" + i] || 0}`} summary={"Edit " + o.reference}>
@@ -127,7 +127,7 @@ export function HouseholdBody() {
           onSubmit={(values) => api("/households", { method: "POST", body: values })}
           onSuccess={(data) => {
             setHouseId(String(data.id)); setHouseRevision(String(data.revision));
-            setResults(<Banner kind="info">{`Created ${data.label} • ID: ${data.id} • UNVERIFIED adult declaration • ${data.adult_declared_at} • statement: ${data.adult_statement_version}`}</Banner>);
+            setResults(<Banner kind="info">{`Created ${data.label}. Household ID: ${data.id}. You declared you are 18 or older on ${String(data.adult_declared_at).slice(0, 10)}; Advisor does not check this.`}</Banner>);
           }} />
 
         <ActionCard title="Create invitation" defs={[{ key: "member_id", label: "Their Advisor user number", type: "number" }, adult]}
@@ -141,17 +141,17 @@ export function HouseholdBody() {
           onSubmit={({ identity, ...values }) => api("/household-invites/" + enc(identity) + "/accept", { method: "POST", body: values })}
           onSuccess={(data, ctl) => {
             setHouseId(String(data.household_id));
-            setResults(<Banner kind="info">Membership accepted. Adult self-declaration UNVERIFIED. No accounts are shared until separately granted.</Banner>);
+            setResults(<Banner kind="info">You joined the household. Advisor does not check your age declaration. Nothing is shared until someone chooses to share an account.</Banner>);
             ctl.set("token", "");
           }} />
 
         <ActionCard title="Save account permissions"
           defs={[
             { key: "member_id", label: "Recipient user ID", type: "number" },
-            { key: "view", label: "Inventory", type: ["networth", "protection"], names: { networth: "Net worth", protection: "Insurance policies" } },
-            { key: "resource", label: "Account / holding reference to share" },
+            { key: "view", label: "What to share", type: ["networth", "protection"], names: { networth: "Net worth", protection: "Insurance policies" } },
+            { key: "resource", label: "Account or holding name to share" },
             ...["summaries", "transactions", "documents", "exports"].map((p): Def => ({ key: p, label: "Allow " + p, type: "checkbox" })),
-            { key: "granted", label: "Grant enabled (uncheck to revoke)", type: "checkbox", initial: true },
+            { key: "granted", label: "Share this (untick to stop sharing)", type: "checkbox", initial: true },
           ]}
           onSubmit={(values) => {
             const { member_id, view, resource, granted } = values;

@@ -42,6 +42,8 @@ export const HORIZON_WORD: Record<string, string> = { short: "short", medium: "m
 // "aim for Switch to direct plans" reads wrong: lower the first letter unless it starts an acronym.
 const midSentence = (v: unknown): string => {
   const t = String(v).trim();
+  // "Rs 2,099" is an amount, not a word: lowering it gave "rs 2,099", which the rupee format then missed.
+  if (/^Rs\.?\s?\d/.test(t)) return t;
   return /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
 };
 

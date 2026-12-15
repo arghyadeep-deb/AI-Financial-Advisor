@@ -40,4 +40,4 @@ export function newKey(): string {
   return Array.from(a, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export const adultLabel = "I declare that I am at least 18 years old (UNVERIFIED)";
+export const adultLabel = "I declare that I am at least 18 years old (Advisor does not check this)";

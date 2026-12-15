@@ -81,3 +81,13 @@ def checked_summary(db, owner):
     except Exception:
         return None
     return result if result['goals'] else None
+
+
+def no_saved_goals(db, owner):
+    """True only while goal tracking is on and the owner has no goal saved in Plan; False on any error."""
+    if not active():
+        return False
+    try:
+        return not _goals(db, owner)
+    except Exception:
+        return False

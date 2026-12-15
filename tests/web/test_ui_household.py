@@ -17,20 +17,20 @@ def section(page, title):
 def initialize(page):
     page.get_by_text('More areas', exact=True).click()
     page.get_by_role('link', name='Household', exact=True).click()
-    page.get_by_role('button', name='Start a test inventory').click()
+    page.get_by_role('button', name='Start a test list').click()
     expect(page.get_by_role('heading', name='Personal net worth — your observations only')).to_be_visible()
 
 
 def add_observation(page, reference='synthetic_cash', share='33.333333333333333333'):
     page.get_by_text('Add asset or liability', exact=True).click()
     form = section(page, 'Add observation')
-    form.get_by_label('Account / holding reference', exact=True).fill(reference)
+    form.get_by_label('Account or holding name', exact=True).fill(reference)
     form.get_by_label('Whole observed value (₹)').fill('100.01')
     form.get_by_label('Exact ownership percentage').fill(share)
     form.get_by_label('Valuation date').fill('2026-11-01')
     form.get_by_label('Reason for inventory change').fill('Synthetic observation')
     form.get_by_role('button', name='Add observation', exact=True).click()
-    expect(page.get_by_text('Saved version 2', exact=True)).to_be_visible()
+    expect(page.get_by_text('Saved 2 times', exact=True)).to_be_visible()
 
 
 def test_networth_exact_share_provenance_edit_and_conflict(page, live_url, tracker, households_enabled):
@@ -39,7 +39,7 @@ def test_networth_exact_share_provenance_edit_and_conflict(page, live_url, track
     add_observation(page)
     # Leave another form's draft open while editing this observation.
     draft = section(page, 'Add observation')
-    draft.get_by_label('Account / holding reference', exact=True).fill('Keep_unsaved_observation')
+    draft.get_by_label('Account or holding name', exact=True).fill('Keep_unsaved_observation')
     personal = section(page, 'Personal net worth — your observations only')
     expect(personal).to_contain_text('2026-11-01 • source: entered by you')
     expect(personal).to_contain_text('owned value: ₹33.34')
@@ -51,8 +51,8 @@ def test_networth_exact_share_provenance_edit_and_conflict(page, live_url, track
     form.get_by_label('Whole observed value (₹)').fill('200.01')
     form.get_by_label('Reason for inventory change').fill('Synthetic correction')
     form.get_by_role('button', name='Save observation synthetic_cash').click()
-    expect(page.get_by_text('Saved version 3', exact=True)).to_be_visible()
-    expect(draft.get_by_label('Account / holding reference', exact=True)).to_have_value('Keep_unsaved_observation')
+    expect(page.get_by_text('Saved 3 times', exact=True)).to_be_visible()
+    expect(draft.get_by_label('Account or holding name', exact=True)).to_have_value('Keep_unsaved_observation')
     page.get_by_text('Edit synthetic_cash', exact=True).click()
     headers = {'Authorization': 'Bearer ' + tracker['token']}
     row = page.request.get(live_url + '/networth', headers=headers).json()
@@ -81,13 +81,13 @@ def test_household_invite_accept_account_grants_and_revoke(page, context, live_u
     create.get_by_label('Household label').fill('Synthetic family')
     create.get_by_role('button', name='Create household').click()
     expect(create.get_by_role('alert')).to_be_visible()  # explicit adult confirmation required
-    create.get_by_label('I declare that I am at least 18 years old (UNVERIFIED)', exact=True).check()
+    create.get_by_label('I declare that I am at least 18 years old (Advisor does not check this)', exact=True).check()
     create.get_by_role('button', name='Create household').click()
     expect(page.get_by_text('Created Synthetic family', exact=False)).to_be_visible()
     house_id = page.get_by_label('Household ID', exact=True).input_value()
     invite = section(page, 'Create invitation')
     invite.get_by_label('Their Advisor user number').fill(str(other_id))
-    invite.get_by_label('I declare that I am at least 18 years old (UNVERIFIED)', exact=True).check()
+    invite.get_by_label('I declare that I am at least 18 years old (Advisor does not check this)', exact=True).check()
     with page.expect_response(lambda r: '/invites' in r.url and r.request.method == 'POST') as response:
         invite.get_by_role('button', name='Create invitation').click()
     invitation = response.value.json()
@@ -95,18 +95,18 @@ def test_household_invite_accept_account_grants_and_revoke(page, context, live_u
     accept = section(other, 'Accept invitation')
     accept.get_by_label('Invitation ID', exact=True).fill(invitation['id'])
     accept.get_by_label('Invitation token', exact=True).fill(invitation['token'])
-    accept.get_by_label('I declare that I am at least 18 years old (UNVERIFIED)', exact=True).check()
+    accept.get_by_label('I declare that I am at least 18 years old (Advisor does not check this)', exact=True).check()
     accept.get_by_role('button', name='Accept invitation').click()
     expect(other.get_by_text('Membership accepted.', exact=False)).to_be_visible()
     other.get_by_role('button', name='Refresh shared snapshot').click()
     shared = section(other, 'Household consolidated — personal plus explicitly shared observations')
-    expect(shared).to_contain_text('Unavailable: no declared observations.')
+    expect(shared).to_contain_text('Nothing to show yet: no accounts or holdings entered.')
     assert shared.get_by_text('synthetic_cash', exact=False).count() == 0
     grant = section(page, 'Save account permissions')
     grant.get_by_label('Recipient user ID').fill(str(other_id))
-    grant.get_by_label('Account / holding reference to share').fill('synthetic_cash')
+    grant.get_by_label('Account or holding name to share').fill('synthetic_cash')
     grant.get_by_label('Allow summaries', exact=True).check()
-    grant.get_by_label('Grant enabled (uncheck to revoke)', exact=True).check()
+    grant.get_by_label('Share this (untick to stop sharing)', exact=True).check()
     grant.get_by_role('button', name='Save account permissions').click()
     expect(page.get_by_text('Account synthetic_cash • grant revision 1', exact=False)).to_be_visible()
     other.get_by_role('button', name='Refresh shared snapshot').click()
@@ -115,11 +115,11 @@ def test_household_invite_accept_account_grants_and_revoke(page, context, live_u
     # Summaries permission does not grant exports/documents/transactions.
     headers = {'Authorization': 'Bearer ' + tracker['token']}
     assert page.request.get(live_url + '/households/' + house_id + '/snapshot', headers=headers).status == 200
-    grant.get_by_label('Grant enabled (uncheck to revoke)', exact=True).uncheck()
+    grant.get_by_label('Share this (untick to stop sharing)', exact=True).uncheck()
     grant.get_by_role('button', name='Save account permissions').click()
     expect(page.get_by_text('Account synthetic_cash • grant revision 2', exact=False)).to_be_visible()
     other.get_by_role('button', name='Refresh shared snapshot').click()
-    expect(shared).to_contain_text('Unavailable: no declared observations.')
+    expect(shared).to_contain_text('Nothing to show yet: no accounts or holdings entered.')
     other.close()
     other_context.close()
 
@@ -132,7 +132,7 @@ def test_household_disabled_notice(page, live_url, monkeypatch):
     page.get_by_role('link', name='Household', exact=True).click()
     # Disabled is its own state: no creation action and no start button, even though the page exists.
     expect(page.get_by_role('heading', name='Household is not available in this build')).to_be_visible()
-    assert page.get_by_role('button', name='Start a test inventory', exact=True).count() == 0
+    assert page.get_by_role('button', name='Start a test list', exact=True).count() == 0
     assert page.get_by_role('button', name='Create household', exact=True).count() == 0
 
 # Protection capability: disabled offers no creation; empty offers a test inventory; a failed write is an error.
@@ -142,7 +142,7 @@ def test_protection_disabled_offers_no_creation(page, live_url):
         status=200, json={'feature': 'protection', 'state': 'disabled'}))
     page.goto(f'{live_url}/app/#/protection')
     expect(page.get_by_role('heading', name='Protection is not available in this build')).to_be_visible()
-    assert page.get_by_role('button', name='Start a test inventory', exact=True).count() == 0
+    assert page.get_by_role('button', name='Start a test list', exact=True).count() == 0
     assert page.get_by_role('button', name='Add policy', exact=True).count() == 0
 
 
@@ -154,8 +154,8 @@ def test_protection_write_failure_shows_message_and_no_policy_form(page, live_ur
     page.route('**/policies', lambda route: route.fulfill(status=status, json={'detail': 'Unavailable'})
                if route.request.method == 'POST' else route.fulfill(status=status, json={'detail': 'Unavailable'}))
     page.goto(f'{live_url}/app/#/protection')
-    expect(page.get_by_text('No protection inventory has been created on this account.', exact=True)).to_be_visible()
-    page.get_by_role('button', name='Start a test inventory', exact=True).click()
+    expect(page.get_by_text('You have not added any insurance policies on this account yet.', exact=True)).to_be_visible()
+    page.get_by_role('button', name='Start a test list', exact=True).click()
     expect(page.get_by_text('This feature is not available yet, or the resource is missing or not shared with you.', exact=True)).to_be_visible()
     assert page.get_by_role('button', name='Add policy', exact=True).count() == 0
 
@@ -164,15 +164,15 @@ def test_policy_unknown_edit_checklists_reminder_opt_in_and_isolation(page, live
     from backend.models.models import WorkItem
     signup(page, live_url)
     page.goto(f'{live_url}/app/#/protection')
-    page.get_by_role('button', name='Start a test inventory').click()
-    expect(page.get_by_text('Saved version 1', exact=True)).to_be_visible()
+    page.get_by_role('button', name='Start a test list').click()
+    expect(page.get_by_text('Saved once', exact=True)).to_be_visible()
     page.get_by_text('Add insurance policy', exact=True).click()
     form = page.locator('main form').last
     form.get_by_label('Policy reference', exact=True).fill('synthetic-policy')
     form.get_by_label('Reason for policy change').fill('Synthetic initial inventory')
     expect(form.get_by_label('Opt in to in-app renewal reminder')).not_to_be_checked()
     form.get_by_role('button', name='Add policy', exact=True).click()
-    expect(page.get_by_text('Saved version 2', exact=True)).to_be_visible()
+    expect(page.get_by_text('Saved 2 times', exact=True)).to_be_visible()
     with Session(db_engine) as db:
         assert db.query(WorkItem).filter_by(kind='notification').count() == 0
     page.get_by_text('Policy synthetic-policy', exact=True).click()
@@ -191,7 +191,7 @@ def test_policy_unknown_edit_checklists_reminder_opt_in_and_isolation(page, live
     detail.get_by_label('Emergency document location checklist complete', exact=True).check()
     detail.get_by_label('Opt in to in-app renewal reminder', exact=True).check()
     detail.get_by_role('button', name='Save policy').click()
-    expect(page.get_by_text('Saved version 3', exact=True)).to_be_visible()
+    expect(page.get_by_text('Saved 3 times', exact=True)).to_be_visible()
     page.get_by_text('Policy synthetic-policy', exact=True).click()
     expect(page.get_by_text('Coverage (₹): ₹1,234.56 • evidence: Synthetic declaration section 1', exact=True)).to_be_visible()
     expect(page.get_by_label('Nominee checklist complete', exact=True).first).to_be_checked()
@@ -205,7 +205,7 @@ def test_policy_unknown_edit_checklists_reminder_opt_in_and_isolation(page, live
     expect(page.get_by_role('heading', name='Welcome back')).to_be_visible()
     signup(page, live_url)
     page.goto(f'{live_url}/app/#/protection')
-    expect(page.get_by_role('button', name='Start a test inventory')).to_be_visible()
+    expect(page.get_by_role('button', name='Start a test list')).to_be_visible()
     assert page.get_by_text('Policy synthetic-policy', exact=True).count() == 0
     assert page.request.get(live_url + '/policies?revision=3', headers={'Authorization': 'Bearer ' + tracker['token']}).status == 404
 
@@ -216,8 +216,8 @@ def test_household_capability_error_offers_no_creation(page, live_url, household
     page.route('**/capabilities/household', lambda route: route.fulfill(status=500, json={'detail': 'Unavailable'}))
     page.get_by_text('More areas', exact=True).click()
     page.get_by_role('link', name='Household', exact=True).click()
-    expect(page.get_by_text('No household inventory yet', exact=True)).to_have_count(0)
-    assert page.get_by_role('button', name='Start a test inventory', exact=True).count() == 0
+    expect(page.get_by_text('No accounts or holdings added yet', exact=True)).to_have_count(0)
+    assert page.get_by_role('button', name='Start a test list', exact=True).count() == 0
     assert page.get_by_role('button', name='Create household', exact=True).count() == 0
 
 
@@ -225,14 +225,14 @@ def test_protection_amount_must_be_rupees(page, live_url, households_enabled):
     """A bad amount is explained in place and nothing is sent."""
     signup(page, live_url)
     page.goto(f'{live_url}/app/#/protection')
-    page.get_by_role('button', name='Start a test inventory').click()
+    page.get_by_role('button', name='Start a test list').click()
     page.get_by_text('Add insurance policy', exact=True).click()
     form = page.locator('main form').last
     form.get_by_label('Policy reference', exact=True).fill('synthetic-policy')
     form.get_by_label('Premium (\u20b9) (blank means unknown)', exact=True).fill('12.345')
     form.get_by_role('button', name='Add policy', exact=True).click()
     expect(form.get_by_role('alert')).to_contain_text('up to two decimal places')
-    expect(page.get_by_text('Saved version 1', exact=True)).to_be_visible()
+    expect(page.get_by_text('Saved once', exact=True)).to_be_visible()
 
 
 @pytest.mark.parametrize('width', [320, 1280])

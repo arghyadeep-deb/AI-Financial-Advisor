@@ -187,6 +187,8 @@ def describe(job):
     out = {key: getattr(job, key) for key in ('id', 'account_id', 'document_id', 'work_id', 'generation',
         'revision', 'state', 'checkpoint', 'parser_version', 'error_code', 'start_date', 'end_date',
         'opening_paise', 'closing_paise', 'difference_paise', 'business_commit_id')}
+    # When it was uploaded, so a file whose dates were never read can still be told apart ("uploaded 15 Dec").
+    out['created_at'] = job.created_at.isoformat() if getattr(job, 'created_at', None) else None
     from backend.finance.importers.registry import pdf_active
     if job.error_code == 'unsupported_pdf' and pdf_active():
         out['error_message'] = PDF_USE_PDF_IMPORT

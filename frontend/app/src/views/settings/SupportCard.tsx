@@ -3,7 +3,13 @@ import { api } from "../../lib";
 import { Banner, Button, Card, Field, Select, SkeletonRows, StatusDot } from "../../ui";
 import { whenText, whenDate } from "./when";
 
-type Doc = { document_id: string; start_date?: string | null; end_date?: string | null };
+type Doc = { document_id: string; start_date?: string | null; end_date?: string | null; created_at?: string | null };
+/** A file's name in the list: its date range, or plain words when the dates were never read (not "? to ?"). */
+function docLabel(j: Doc): string {
+  if (j.start_date && j.end_date) return whenDate(j.start_date) + " to " + whenDate(j.end_date);
+  if (j.start_date || j.end_date) return "Statement from " + whenDate((j.start_date || j.end_date)!);
+  return "Statement" + (j.created_at ? " uploaded " + whenDate(String(j.created_at).slice(0, 10)) : "") + " (dates not read)";
+}
 type Look = { outcome: string; action: string; reason: string; at: string };
 const HOURS = [{ value: "1", label: "1 hour" }, { value: "24", label: "1 day" }, { value: "72", label: "3 days" }];
 const words = (s: string) => s.replace(/_/g, " ");
@@ -45,7 +51,7 @@ export function SupportCard() {
     </>);
   }
 
-  const options = (docs ?? []).map((j) => ({ value: j.document_id, label: (j.start_date ? whenDate(j.start_date) : "?") + " to " + (j.end_date ? whenDate(j.end_date) : "?") }));
+  const options = (docs ?? []).map((j) => ({ value: j.document_id, label: docLabel(j) }));
 
   return (
     <Card title="Support access">

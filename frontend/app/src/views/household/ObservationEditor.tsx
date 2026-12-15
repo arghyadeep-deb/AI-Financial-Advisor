@@ -14,13 +14,13 @@ export function ObservationEditor({ book, item, ordinal, onSaved }: { book: Book
   const base = useRef({ revision: book.revision, observations: book.data.observations });
   const pending = useRef<{ signature: string; key: string } | null>(null);
   const defs: Def[] = [
-    { key: "reference", label: "Account / holding reference", initial: item?.reference },
+    { key: "reference", label: "Account or holding name", initial: item?.reference },
     { key: "kind", label: "Asset or liability", type: ["asset", "liability"], names: { asset: "Asset (something you own)", liability: "Liability (something you owe)" }, initial: item?.kind || "asset" },
     { key: "value_paise", label: "Whole observed value (₹)", type: "money", initial: item?.value_paise },
     { key: "share_percent", label: "Exact ownership percentage", initial: shareText(item) },
     { key: "valued_on", label: "Valuation date", type: "date", initial: item?.valued_on },
     { key: "liquidity", label: "Liquidity", type: ["unknown", "liquid", "illiquid"], names: { unknown: "Not sure", liquid: "Easy to turn into cash", illiquid: "Hard to turn into cash" }, initial: item?.liquidity || "unknown" },
-    { key: "reason", label: "Reason for inventory change" },
+    { key: "reason", label: "Reason for this change" },
   ];
   return (
     <ActionCard
@@ -35,7 +35,7 @@ export function ObservationEditor({ book, item, ordinal, onSaved }: { book: Book
         if (!pending.current || pending.current.signature !== signature) pending.current = { signature, key: newKey() };
         return api("/networth", { method: "POST", body: { expected_revision: base.current.revision, reason, idempotency_key: pending.current.key, data: { observations, coverage: "partial" } } });
       }}
-      onSuccess={async () => { toast("Inventory saved."); await onSaved(item && ordinal !== undefined ? ordinal : null); }}
+      onSuccess={async () => { toast("Saved."); await onSaved(item && ordinal !== undefined ? ordinal : null); }}
     />
   );
 }
