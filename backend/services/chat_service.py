@@ -199,7 +199,7 @@ def topic_facts(snap: FinanceSnapshot, question: Optional[str]):
                     text += " Start once your monthly gap is closed, since spending is above income right now."
                 elif snap.reserve_funding_paise:
                     months = months_to_close(gap, snap.reserve_funding_paise)
-                    text += (f" Setting aside {format_inr(snap.reserve_funding_paise)} a month closes it in about "
+                    text += (f" Setting aside {format_inr_whole(snap.reserve_funding_paise)} a month closes it in about "
                              + ("1 month." if months == 1 else f"{months} months."))
             else:
                 text += f" Your savings of {format_inr(saved)} already cover it."
@@ -654,6 +654,37 @@ Plain text only: no Markdown headings or tables. Short "- " lists are fine, one 
                         + (f"Relevant knowledge base context:\n{kb_context}" if kb_context else ""))
         return system_prompt, user_message
 
+    def _amount_extras(self, user_id: int) -> dict:
+        """Figures worked out outside the snapshot that chat may quote: the saved tax estimate,
+        checked goal tracking and the analysis's own numbers. Never raises."""
+        def leaves(obj):
+            out = set()
+            try:
+                for v in output_guard._numeric_leaves(obj):
+                    out.add(int(round(v)))
+            except Exception:
+                pass
+            return out
+        extra = {"tax": set(), "goal": set(), "any": set()}
+        try:
+            from backend.services import tax_suggestions_service
+            extra["tax"] = leaves(tax_suggestions_service.saved_estimate(self.db, user_id))
+        except Exception:
+            log.info("tax estimate not available for chat checks")
+        try:
+            from backend.services import goal_tracking_service
+            extra["goal"] = leaves(goal_tracking_service.checked_summary(self.db, user_id))
+        except Exception:
+            log.info("goal tracking not available for chat checks")
+        try:
+            last = AnalysisService(self.db).get_last(user_id) or {}
+            res = last.get("results", {}) or {}
+            extra["tax"] |= leaves((res.get("investment") or {}).get("tax_saving_plan"))
+            extra["debt"] = leaves((res.get("health") or {}).get("raw_metrics"))
+        except Exception:
+            log.info("analysis figures not available for chat checks")
+        return extra
+
     def _validate(self, reply: str, snap: Optional[FinanceSnapshot]) -> Optional[str]:
         product_violation = output_guard.named_product_violation(reply)
         if product_violation:
@@ -722,7 +753,7 @@ Plain text only: no Markdown headings or tables. Short "- " lists are fine, one 
                 reply, status = deterministic_reply(user_name, snap, message, reason="checks", health=self._last_health(user_id)), "degraded"
                 source = "rules_checks"
             else:
-                reply = output_guard.align_invest_sentences(reply, snap)
+                reply = output_guard.align_amount_sentences(reply, snap, self._amount_extras(user_id), message)
         except Exception as exc:                      # provider outage, timeout, bad key...
             log.warning("chat model unavailable: %s", type(exc).__name__)
             reply, status = deterministic_reply(user_name, snap, message, health=self._last_health(user_id)), "degraded"
@@ -795,7 +826,7 @@ Plain text only: no Markdown headings or tables. Short "- " lists are fine, one 
             buffer, status = deterministic_reply(user_name, snap, message, reason="checks", health=self._last_health(user_id)), "degraded"
             source = "rules_checks"
         else:
-            aligned = output_guard.align_invest_sentences(buffer, snap)
+            aligned = output_guard.align_amount_sentences(buffer, snap, self._amount_extras(user_id), message)
             if aligned != buffer:
                 buffer, chunks = aligned, [aligned]
         stored = self.finish_turn(thread_id, buffer, status, client_message_id, reply_source=source)

@@ -96,6 +96,22 @@ def run_summary_agent(profile: dict, all_results: dict) -> dict:
     emergency_gap = (seen_investment.get("emergency_fund_status") or {}).get("gap_amount", 0)
     tax_line      = (_money(tax_saved) if tax_saved is not None
                      else "not estimated here; do not give a tax saving amount")
+    # The checked safe-to-invest amount stands in when the plan carries no total, so the
+    # model never reads "unavailable" and tells the user their contribution is unavailable.
+    snap = snapshot_from_profile(profile)
+    safe_paise = snap.available_contribution_paise if snap is not None else None
+    if total_sip is None and safe_paise is not None:
+        total_sip = Decimal(safe_paise) / 100
+    if total_sip is None:
+        sip_line = "not worked out yet; do not mention an investing amount or say it is unavailable"
+    else:
+        sip_line = f"{_money(Decimal(int(Decimal(str(total_sip)))))} (the amount Advisor works out as safe to invest)"
+    topup_line = ""
+    if snap is not None and snap.reserve_funding_paise:
+        from backend.core.money import months_to_close
+        months = months_to_close(snap.emergency_gap_paise, snap.reserve_funding_paise)
+        topup_line = (f"\n- Emergency Top-up: {_money(Decimal(round(snap.reserve_funding_paise / 100)))} a month"
+                      + (f" for about {months} months" if months else ""))
 
     top_card = ""
     if seen_credit.get("recommendations"):
@@ -121,10 +137,10 @@ HEALTH SUMMARY:
 - Priority Actions: {seen_health.get('priority_actions', [])}
 
 INVESTMENT SUMMARY:
-- Monthly SIP     : {_money(total_sip)}
+- Monthly SIP     : {sip_line}
 - Projection      : unavailable; inputs and validated assumptions required
 - Annual Tax Saved: {tax_line}
-- Emergency Gap   : {_money(emergency_gap)}
+- Emergency Gap   : {_money(emergency_gap)}{topup_line}
 
 CREDIT SUMMARY:
 - Top Card        : {top_card}

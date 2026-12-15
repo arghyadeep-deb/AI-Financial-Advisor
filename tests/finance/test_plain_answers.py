@@ -31,7 +31,9 @@ def test_health_score_uses_emi_ratio_not_total_loan():
 
 def test_emergency_question_gets_the_target_gap_and_monthly_amount():
     facts, step = topic_facts(snap(), "How much should I keep as an emergency fund?")
-    assert "Rs 3,12,000" in facts and "Rs 2,72,000" in facts and "Rs 22,666.67" in facts
+    # Whole rupees, the same Rs 22,667 top-up the Plan and Health pages show (Dec 15: no paise in chat).
+    assert "Rs 3,12,000" in facts and "Rs 2,72,000" in facts and "Rs 22,667" in facts
+    assert "22,666.67" not in facts
     assert "Rs 3,60,000" in facts  # with EMIs covered too
 
 

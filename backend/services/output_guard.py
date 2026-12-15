@@ -454,6 +454,34 @@ def emergency_text_matches(text: Any, snap: FinanceSnapshot) -> bool:
     return all(int(m.group(1)) in months for m in _WHOLE_MONTHS.finditer(text))
 
 
+def _fill_emergency_area(h: Dict[str, Any], snap: FinanceSnapshot) -> None:
+    """The emergency card reads "Now X, target Y": fill a blank side from the rules, never a dash."""
+    for area in (h.get("improvement_areas") or []):
+        if not isinstance(area, dict) or not _EMERGENCY_WORD.search(str(area.get("area") or "")):
+            continue
+        if not str(area.get("current") or "").strip():
+            area["current"] = f"{format_inr(snap.savings_paise or 0)} saved"
+        if not str(area.get("target") or "").strip():
+            area["target"] = f"{format_inr(snap.emergency_target_paise)} (6 months of expenses)"
+
+
+def _one_emergency_action(actions: List[Any], snap: FinanceSnapshot) -> List[Any]:
+    """Keep one priority action for the emergency-fund top-up: later ones quoting the same
+    top-up amount say the same thing again ("₹22,667 a month" twice in a list of five)."""
+    top = _rs(snap.reserve_funding_paise)
+    out, seen = [], False
+    for a in actions:
+        text = a.get("action") if isinstance(a, dict) else a
+        if isinstance(text, str) and _EMERGENCY_WORD.search(text) and top and any(
+                abs(_amount_to_rupees(m.group(1), m.group(2)) - top) <= 1 for m in _AMOUNT.finditer(text)):
+            if seen:
+                log.info("health priority action dropped: repeats the emergency-fund top-up")
+                continue
+            seen = True
+        out.append(a)
+    return out
+
+
 def _align_emergency_advice(h: Dict[str, Any], snap: FinanceSnapshot) -> None:
     """Model-written emergency-fund steps must use the same top-up and timeline as the rules."""
     line = emergency_fund_line(snap)
@@ -466,7 +494,7 @@ def _align_emergency_advice(h: Dict[str, Any], snap: FinanceSnapshot) -> None:
             elif line and not placed:
                 fixed.append(line)
                 placed = True
-        h["priority_actions"] = fixed
+        h["priority_actions"] = _one_emergency_action(fixed, snap)
     for area in (h.get("improvement_areas") or []):
         if not isinstance(area, dict):
             continue
@@ -495,7 +523,8 @@ def invest_line(snap: FinanceSnapshot) -> str:
             "after your EMIs and the emergency-fund top-up.")
 
 
-def clean_tip_text(text: Any, snap: FinanceSnapshot, allowed: Optional[Set[int]]) -> Tuple[Any, bool, bool]:
+def clean_tip_text(text: Any, snap: FinanceSnapshot, allowed: Optional[Set[int]],
+                   extra: Optional[Dict[str, Set[int]]] = None) -> Tuple[Any, bool, bool]:
     """Drop the sentences of a model-written tip that the app's figures do not back.
 
     A sentence goes when it tells the user to invest something other than the safe-to-invest
@@ -504,12 +533,17 @@ def clean_tip_text(text: Any, snap: FinanceSnapshot, allowed: Optional[Set[int]]
     """
     if not isinstance(text, str) or not text.strip():
         return text, False, False
+    if extra is None and allowed is not None:
+        # Tax and goal figures in tips come from the analysis itself (tax plan, goal rows).
+        extra = {"tax": allowed, "goal": allowed}
     kept, changed, investing = [], False, False
     for sentence in _SENTENCE_SPLIT.split(text.strip()):
         wrong = _wrong_invest_amount(sentence, snap)
         untraced = _unsupported_amounts(sentence, allowed) if allowed is not None else []
-        if wrong or untraced or _unchecked_claim(sentence):
-            log.warning("tip sentence dropped: investing %s, untraced %s", wrong, untraced)
+        off_topic = [] if sentence.strip() in (invest_line(snap), emergency_fund_line(snap)) \
+            else wrong_role_amounts(sentence, snap, extra)
+        if wrong or untraced or off_topic or _unchecked_claim(sentence):
+            log.warning("tip sentence dropped: investing %s, untraced %s, topic %s", wrong, untraced, off_topic)
             changed = True
             investing = investing or bool(wrong)
             continue
@@ -550,6 +584,162 @@ def align_invest_sentences(text: Any, snap: Optional[FinanceSnapshot]) -> Any:
     out = "\n".join(lines).strip()
     if dropped:
         out = (out + ("\n\n" if out else "") + invest_line(snap)).strip()
+    return out
+
+
+# ── every kind of amount (Dec 15) ──────────────────────────────────────────
+# A sentence about the emergency fund, EMIs, goals, tax, the budget split or the savings rate may
+# only quote that topic's own figures (or the core facts everyone sees). "Put ₹1,200 a month into
+# a liquid account for the emergency fund" goes when the rules' top-up is ₹22,667.
+_ROLE_WORDS = {
+    "emergency": re.compile(r"\bemergenc(?:y|ies)\b|\bliquid\b|\brainy[- ]day\b|\bcontingency\b|\bsafety net\b", re.I),
+    "debt": re.compile(r"\bemis?\b|\bloans?\b|\bdebts?\b|\brepay\w*|\boutstanding\b", re.I),
+    "goal": re.compile(r"\bgoals?\b", re.I),
+    "tax": re.compile(r"\btax\w*|\b80c\b|\b80d\b|\b80ccd\w*|\belss\b|\bnps\b|\bdeduction\w*|\bregime\b|\bhra\b", re.I),
+    "budget": re.compile(r"\bneeds\b|\bwants\b|50\s*[/:-]\s*(?:30|20)\s*[/:-]\s*(?:20|30)", re.I),
+}
+# Fixed limits from the Income Tax Act that tax text may always quote (80C, 80D, 80CCD(1B),
+# standard deduction old/new, 87A rebate limits).
+_TAX_LIMITS = {150_000, 25_000, 50_000, 75_000, 100_000, 12_500, 60_000, 700_000, 1_200_000, 300_000, 400_000}
+_PERCENT = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d+)?)\s*(?:%|per\s*cent|percent)", re.I)
+_RATE_WORDS = {
+    "savings": re.compile(r"\bsav(?:e|es|ed|ing|ings)\b|\bleft (?:over )?after\b|\bsurplus\b", re.I),
+    "debt": re.compile(r"\bemis?\b|\bdebt[- ]to[- ]income\b|\bloan payments?\b", re.I),
+}
+_UNAVAILABLE_CLAIM = re.compile(
+    r"\b(?:investment|investing|contribution|sip|amount to invest)\b[^.!?]{0,60}\b(?:unavailable|not available|unknown)\b"
+    r"|\b(?:unavailable|not available|unknown)\b[^.!?]{0,40}\b(?:investment|investing|contribution|sip)\b", re.I)
+
+
+def _rs(p: Optional[int]) -> Optional[int]:
+    return int(round(p / 100)) if isinstance(p, int) else None
+
+
+def _core_rupees(snap: FinanceSnapshot) -> Set[int]:
+    emi = snap.monthly_debt_payment_paise or 0
+    vals = [snap.income_paise, snap.expenses_paise, snap.surplus_paise, snap.shortfall_paise, snap.savings_paise,
+            snap.investments_paise, snap.available_contribution_paise, snap.reserve_funding_paise,
+            snap.emergency_gap_paise, snap.emergency_target_paise, emi or None, snap.debt_balance_paise,
+            max(0, snap.surplus_paise - emi) if emi else None]
+    out = {_rs(v) for v in vals if isinstance(v, int) and v > 0}
+    safe = snap.available_contribution_paise
+    if isinstance(safe, int) and safe > 0:
+        out.add(int(safe // 100))
+    return {v for v in out if v}
+
+
+def _role_rupees(role: str, snap: FinanceSnapshot, extra: Dict[str, Set[int]]) -> Set[int]:
+    if role == "emergency":
+        out = set()
+        if snap.expenses_paise:
+            out |= {_rs(snap.expenses_paise * k) for k in range(1, 13)}
+        return out | extra.get("emergency", set())
+    if role == "debt":
+        return extra.get("debt", set())
+    if role == "goal":
+        return extra.get("goal", set())
+    if role == "tax":
+        return _TAX_LIMITS | extra.get("tax", set())
+    if role == "budget":
+        inc = snap.income_paise or 0
+        return {_rs(inc * k // 100) for k in (20, 30, 50, 70, 80)} | extra.get("budget", set())
+    return set()
+
+
+def _percents_ok(sentence: str, snap: FinanceSnapshot) -> bool:
+    """A savings-rate or EMI share quoted as a percent must match the app's own figure (±0.5 point)."""
+    pcts = [Decimal(m.group(1)) for m in _PERCENT.finditer(sentence)]
+    if not pcts or not snap.income_paise:
+        return True
+    inc = Decimal(snap.income_paise)
+    emi = Decimal(snap.monthly_debt_payment_paise or 0)
+    targets = {Decimal(x) for x in (5, 10, 15, 20, 25, 30, 35, 40, 50, 60, 70, 80, 100)}
+    checks = []
+    if _RATE_WORDS["savings"].search(sentence):
+        checks.append({(Decimal(snap.surplus_paise) - emi) / inc * 100, Decimal(snap.surplus_paise) / inc * 100})
+    if _RATE_WORDS["debt"].search(sentence) and emi:
+        checks.append({emi / inc * 100})
+    if not checks:
+        return True
+    real = set().union(*checks)
+    return all(p in targets or any(abs(p - r) <= Decimal("0.5") for r in real) for p in pcts)
+
+
+def wrong_role_amounts(sentence: Any, snap: FinanceSnapshot, extra: Optional[Dict[str, Set[int]]] = None,
+                       also: Optional[Set[int]] = None) -> List[Any]:
+    """Amounts (or percents) a sentence quotes for a topic that are not that topic's figures.
+
+    ``extra`` maps a topic to figures worked out elsewhere (tax estimate, goal tracking);
+    ``also`` holds figures every topic may quote (amounts from the user's own question).
+    """
+    if not isinstance(sentence, str) or not sentence.strip():
+        return []
+    extra = extra or {}
+    roles = [r for r, rx in _ROLE_WORDS.items() if rx.search(sentence)]
+    bad: List[Any] = []
+    if roles:
+        ok = _core_rupees(snap) | (also or set()) | extra.get("any", set())
+        for r in roles:
+            ok |= _role_rupees(r, snap, extra)
+        for m in _AMOUNT.finditer(sentence):
+            amt = _amount_to_rupees(m.group(1), m.group(2))
+            if amt not in (0, 1) and not any(abs(amt - a) <= 1 for a in ok):
+                bad.append(amt)
+    if not _percents_ok(sentence, snap):
+        bad.append("percent")
+    safe = snap.available_contribution_paise
+    if safe is not None and safe > 0 and _UNAVAILABLE_CLAIM.search(sentence):
+        bad.append("says investing amount unavailable")
+    return bad
+
+
+def _amounts_in(text: Any) -> Set[int]:
+    if not isinstance(text, str):
+        return set()
+    return {_amount_to_rupees(m.group(1), m.group(2)) for m in _AMOUNT.finditer(text)} | {
+        int(n.replace(",", "")) for n in re.findall(r"(?<![\d.])(\d{1,3}(?:,\d{2,3})+|\d{3,})(?![\d.])", text)}
+
+
+def align_amount_sentences(text: Any, snap: Optional[FinanceSnapshot],
+                           extra: Optional[Dict[str, Set[int]]] = None, question: Any = None) -> Any:
+    """Chat: drop sentences whose amounts do not match the app's figures for their topic.
+
+    Covers investing (any amount other than safe-to-invest), the emergency fund, EMIs, goals,
+    tax, the budget split and the savings rate. Line breaks and list items are kept. When an
+    investing or emergency sentence goes, the app's own line for it is added once at the end.
+    """
+    if not isinstance(text, str) or snap is None:
+        return text
+    text = align_invest_sentences(text, snap)
+    also = _amounts_in(question)
+    lines, add_emergency = [], False
+    for line in text.split("\n"):
+        prefix = re.match(r"\s*(?:[-*•]|\d+[.)])\s+", line)
+        lead = prefix.group(0) if prefix else ""
+        body = line[len(lead):].strip()
+        if not body:
+            lines.append(line)
+            continue
+        kept = []
+        for sentence in _SENTENCE_SPLIT.split(body):
+            bad = wrong_role_amounts(sentence, snap, extra, also)
+            if bad and sentence.strip() == invest_line(snap):
+                bad = []
+            if bad:
+                log.warning("chat sentence dropped: amount(s) %s differ from the app's figures for its topic", bad)
+                add_emergency = add_emergency or bool(_ROLE_WORDS["emergency"].search(sentence))
+                continue
+            kept.append(sentence)
+        if kept:
+            lines.append(lead + " ".join(kept))
+    out = "\n".join(lines).strip()
+    eline = emergency_fund_line(snap)
+    if add_emergency and eline and eline not in out:
+        parts = out.rsplit("\n\n", 1)
+        if len(parts) == 2 and parts[1] == invest_line(snap):
+            out = f"{parts[0]}\n\n{eline}\n\n{parts[1]}"
+        else:
+            out = (out + ("\n\n" if out else "") + eline).strip()
     return out
 
 
@@ -615,6 +805,9 @@ def _guard_health(h: Dict[str, Any], engine_result: Dict[str, Any], snap: Financ
     _align_emergency_advice(h, snap)
     _align_health_tips(h, engine_result, snap, allowed if allowed is not None
                        else allowed_amounts(snap, [engine_result], {}))
+    _fill_emergency_area(h, snap)
+    if isinstance(h.get("priority_actions"), list):
+        h["priority_actions"] = _one_emergency_action(h["priority_actions"], snap)
     for k in ("overall_score", "grade", "score_basis", "component_scores"):
         if k in engine_result:
             h[k] = engine_result[k]
@@ -820,13 +1013,28 @@ def drop_wrong_invest_amount_sentences(text: Any, snap: FinanceSnapshot) -> Any:
     return " ".join(kept).strip() or None
 
 
+def drop_wrong_role_sentences(text: Any, snap: FinanceSnapshot, allowed: Set[int]) -> Any:
+    """Summary text: drop sentences quoting a topic amount (emergency, EMI, budget, rate) the rules don't use."""
+    if not isinstance(text, str):
+        return text
+    kept = []
+    for sentence in _SENTENCE_SPLIT.split(text.strip()):
+        bad = wrong_role_amounts(sentence, snap, {"tax": allowed, "goal": allowed})
+        if bad:
+            log.warning("summary sentence dropped: topic amount(s) %s differ from the app's figures", bad)
+            continue
+        kept.append(sentence)
+    return " ".join(kept).strip() or None
+
+
 def _trim_unsupported_amounts(s: Dict[str, Any], allowed: Set[int], snap: FinanceSnapshot) -> int:
     """Drop only the sentences or list items that quote an untraceable amount. Returns how many."""
     dropped = 0
     for key in ("executive_summary", "personalized_message"):
         before = s.get(key)
-        after = drop_wrong_invest_amount_sentences(
-            drop_goal_promise_sentences(drop_unsupported_amount_sentences(before, allowed, snap)), snap)
+        after = drop_wrong_role_sentences(drop_wrong_invest_amount_sentences(
+            drop_goal_promise_sentences(drop_unsupported_amount_sentences(before, allowed, snap)), snap),
+            snap, allowed)
         if after != before:
             dropped += 1
             if after is None:
@@ -848,6 +1056,11 @@ def _trim_unsupported_amounts(s: Dict[str, Any], allowed: Set[int], snap: Financ
             if isinstance(text, str) and _wrong_invest_amount(text, snap):
                 log.warning("summary %s item dropped: investing amount(s) %s differ from safe-to-invest", key,
                             _wrong_invest_amount(text, snap))
+                dropped += 1
+                continue
+            if isinstance(text, str) and wrong_role_amounts(text, snap, {"tax": allowed, "goal": allowed}):
+                log.warning("summary %s item dropped: topic amount(s) %s differ from the app's figures", key,
+                            wrong_role_amounts(text, snap, {"tax": allowed, "goal": allowed}))
                 dropped += 1
                 continue
             if isinstance(text, str) and _unchecked_claim(text):
