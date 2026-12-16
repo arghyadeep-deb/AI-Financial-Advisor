@@ -105,7 +105,7 @@ def run_summary_agent(profile: dict, all_results: dict) -> dict:
     if total_sip is None:
         sip_line = "not worked out yet; do not mention an investing amount or say it is unavailable"
     else:
-        sip_line = f"{_money(Decimal(int(Decimal(str(total_sip)))))} (the amount Advisor works out as safe to invest)"
+        sip_line = f"{_money(Decimal(int(Decimal(str(total_sip)))))} (the estimated amount left for investing after your commitments)"
     topup_line = ""
     if snap is not None and snap.reserve_funding_paise:
         from backend.core.money import months_to_close
