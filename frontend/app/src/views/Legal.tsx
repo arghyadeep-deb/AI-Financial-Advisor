@@ -27,7 +27,7 @@ const PRIVACY: Section[] = [
       <li>Monthly income, expenses, debt payments, card spend, savings, investments, debts: to work out surplus and your health score.</li>
       <li>Credit score, date and source that you type in: to show a dated score. We do not check it with a credit bureau.</li>
       <li>Goals and spending categories you type in: to guide the plan.</li>
-      <li>Statement files (CSV or text) and the rows you confirm: to build monthly reports.</li>
+      <li>Statement files (CSV or text-based PDF) and the rows you confirm: to build monthly reports.</li>
       <li>Budgets, bills, goals, debts: to plan and compare with what you spent.</li>
       <li>Chat messages: to answer questions about your own figures.</li>
       <li>Your consent choices, with date and notice version: to respect your choices.</li>
@@ -37,7 +37,8 @@ const PRIVACY: Section[] = [
       <li>Login-attempt counters (a digest of the address, not the raw address): to stop abuse.</li>
       <li>Technical details of a request (request ID, page route, status, time). No amounts: to fix errors.</li>
     </ul>
-    <p>If you leave a number out, we show it as unknown. We do not guess. We do not collect identity documents. We do not link to your bank. We do not read scanned pages or photos.</p></> },
+    <p>If you leave a number out, we show it as unknown. We do not guess. We do not collect identity documents. We do not link to your bank. We do not read scanned pages or photos.</p>
+    <p>Advisor can read text-based PDF statements you upload. CSV is the most reliable format. Scanned or password-protected PDFs are not supported, and some layouts may not read. The uploaded file is processed to extract the rows you review and confirm. The original file is kept for up to 30 days (see section 7).</p></> },
   { title: "4. Where your data is kept", body: <ul>
     <li>Main database: your profile, plan, rows, reports, chat and choices. It is a Supabase database (free plan) in Singapore. The app itself runs on Render (free plan), also in Singapore. This means your data is stored outside India.</li>
     <li>Encrypted private file store: your original statement files and your download file. On the free plan these sit on the app server's temporary storage, not on a lasting disk. They are wiped whenever the app restarts or is redeployed, so a statement file may be gone before its 30 days are up. The rows you confirmed stay in the main database.</li>
@@ -79,7 +80,7 @@ const PRIVACY: Section[] = [
     <li>It does not file taxes or send anything to a tax authority.</li>
     <li>It does not move money, buy, sell or trade.</li>
     <li>It does not give named investment recommendations. Allocation scenarios are not shown publicly. Card matches are held back.</li>
-    <li>It does not read scanned pages, photos or PDF statements.</li>
+    <li>It does not read scanned pages or photos.</li>
     <li>It does not train any model on your data. (No such use is authorised.)</li>
     <li>It gives educational estimates. It is not licensed investment, tax or credit advice.</li></ul> },
   { title: "9. Security", body: <p>Passwords are stored as hashes. Statement files and download files are encrypted. Each account can only see its own data. Sign-in has attempt limits. Optional second-step sign-in is available. No system is perfectly safe.<Pending>real key custody, backup encryption and security review status</Pending></p> },
@@ -96,7 +97,7 @@ const TERMS: Section[] = [
     <p>Use fictional figures only. Do not enter real financial or identity information.<Pending>replace this when real-data use is approved</Pending></p></> },
   { title: "3. What the service does", body: <ul>
     <li>Lets you enter profile figures and see surplus, a health score and a plan.</li>
-    <li>Lets you upload CSV or text statements, check every row, and confirm them. Only confirmed rows count.<Pending>whether statement upload is switched on</Pending></li>
+    <li>Lets you upload CSV statements or text-based PDF statements, check every row, and confirm them. Only confirmed rows count. CSV is the most reliable format. Scanned or password-protected PDFs are not supported.</li>
     <li>Builds monthly reports from confirmed rows, and lets you export CSV or PDF.</li>
     <li>Lets you set budgets, bills, goals and debts.</li>
     <li>Answers questions about your own figures. Replies and report summaries come from fixed rules, or from an AI model only if you allow it. The AI explains numbers. It cannot change them.</li>
@@ -106,7 +107,7 @@ const TERMS: Section[] = [
     <li>It does not file taxes or act for you with any authority.</li>
     <li>It does not move money, place orders, buy or sell.</li>
     <li>It does not give named investment recommendations or promise returns.</li>
-    <li>It does not read scanned pages, photos or PDF statements.</li>
+    <li>It does not read scanned pages or photos.</li>
     <li>It does not check your credit score with a bureau. A score is what you type in.</li></ul> },
   { title: "5. Not advice", body: <p>Output is educational estimates from the figures you give. It is not licensed investment, tax, legal or credit advice. Unknown inputs stay unknown. Results may be wrong or out of date. Talk to a qualified professional before a real money decision.<Pending>lawyer to confirm wording and whether any registration is relevant</Pending></p> },
   { title: "6. Your account", body: <ul>

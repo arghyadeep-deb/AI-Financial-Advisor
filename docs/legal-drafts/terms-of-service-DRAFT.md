@@ -38,8 +38,9 @@ Use fictional figures only. Do not enter real financial or identity information.
 ## 3. What the service does
 
 - Lets you enter profile figures and see surplus, a health score and a plan.
-- Lets you upload CSV or text statements, check every row, and confirm them.
-  Only confirmed rows count. `[UNRESOLVED: whether statement upload is switched on]`
+- Lets you upload CSV statements or text-based PDF statements, check every row, and
+  confirm them. Only confirmed rows count. CSV is the most reliable format. Scanned or
+  password-protected PDFs are not supported.
 - Builds monthly reports from confirmed rows, and lets you export CSV or PDF.
 - Lets you set budgets, bills, goals and debts.
 - Answers questions about your own figures. Replies come from fixed rules, or from an
@@ -52,7 +53,7 @@ Use fictional figures only. Do not enter real financial or identity information.
 - It does not file taxes or act for you with any authority.
 - It does not move money, place orders, buy or sell.
 - It does not give named investment recommendations or promise returns.
-- It does not read scanned pages, photos or PDF statements.
+- It does not read scanned pages or photos.
 - It does not check your credit score with a bureau. A score is what you type in.
 
 ## 5. Not advice
