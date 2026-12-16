@@ -39,6 +39,12 @@ class ConfigError(RuntimeError):
     """Raised when configuration is unsafe for the selected APP_ENV."""
 
 
+def _key_list(base: str, count: int = 3) -> list:
+    """NAME, NAME_1 .. NAME_<count> from the environment: non-empty, de-duplicated, in order."""
+    names = [base] + [f"{base}_{i}" for i in range(1, count + 1)]
+    return list(dict.fromkeys(v.strip() for v in (os.getenv(n) or "" for n in names) if v.strip()))
+
+
 def _int(name: str, default: int) -> int:
     try:
         return int(os.getenv(name, default))
@@ -187,6 +193,19 @@ class Config:
     GOOGLE_KEYS = [k for k in GOOGLE_KEYS if k]
 
     OPENROUTER_KEY = os.getenv("OPENROUTER_API_KEY")
+
+    # Optional OpenAI-compatible free-tier providers, used after Groq and Gemini
+    # (see utils/llm_brain.EXTRA_PROVIDERS). Each: NAME, NAME_1 .. NAME_3.
+    OPENROUTER_KEYS = _key_list("OPENROUTER_API_KEY")
+    CEREBRAS_KEYS   = _key_list("CEREBRAS_API_KEY")
+    MISTRAL_KEYS    = _key_list("MISTRAL_API_KEY")
+    SAMBANOVA_KEYS  = _key_list("SAMBANOVA_API_KEY")
+    NVIDIA_KEYS     = _key_list("NVIDIA_API_KEY")
+    CLOUDFLARE_KEYS = _key_list("CLOUDFLARE_API_TOKEN") if os.getenv("CLOUDFLARE_ACCOUNT_ID") else []
+    COHERE_KEYS     = _key_list("COHERE_API_KEY")
+    HF_KEYS         = _key_list("HF_TOKEN")
+    ZAI_KEYS        = _key_list("ZAI_API_KEY")
+    MODELSCOPE_KEYS = _key_list("MODELSCOPE_API_KEY")
 
     # Hard bound on one model call (seconds) so a cold/unavailable provider
     # cannot hang a request indefinitely.

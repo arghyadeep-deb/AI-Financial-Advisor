@@ -35,3 +35,45 @@ services:
       - { key: SOURCE_RETENTION_DAYS, value: "30" }
       - { key: BACKUP_RETENTION_DAYS, value: "30" }
       - { key: EXPORT_TTL_SECONDS, value: "300" }
+      # Optional model providers (free tiers), tried after Groq and Gemini. Set values in the Render dashboard.
+      - { key: OPENROUTER_API_KEY, sync: false }
+      - { key: OPENROUTER_API_KEY_1, sync: false }
+      - { key: OPENROUTER_API_KEY_2, sync: false }
+      - { key: OPENROUTER_API_KEY_3, sync: false }
+      - { key: CEREBRAS_API_KEY, sync: false }
+      - { key: CEREBRAS_API_KEY_1, sync: false }
+      - { key: CEREBRAS_API_KEY_2, sync: false }
+      - { key: CEREBRAS_API_KEY_3, sync: false }
+      - { key: MISTRAL_API_KEY, sync: false }
+      - { key: MISTRAL_API_KEY_1, sync: false }
+      - { key: MISTRAL_API_KEY_2, sync: false }
+      - { key: MISTRAL_API_KEY_3, sync: false }
+      - { key: SAMBANOVA_API_KEY, sync: false }
+      - { key: SAMBANOVA_API_KEY_1, sync: false }
+      - { key: SAMBANOVA_API_KEY_2, sync: false }
+      - { key: SAMBANOVA_API_KEY_3, sync: false }
+      - { key: NVIDIA_API_KEY, sync: false }
+      - { key: NVIDIA_API_KEY_1, sync: false }
+      - { key: NVIDIA_API_KEY_2, sync: false }
+      - { key: NVIDIA_API_KEY_3, sync: false }
+      - { key: CLOUDFLARE_ACCOUNT_ID, sync: false }
+      - { key: CLOUDFLARE_API_TOKEN, sync: false }
+      - { key: CLOUDFLARE_API_TOKEN_1, sync: false }
+      - { key: CLOUDFLARE_API_TOKEN_2, sync: false }
+      - { key: CLOUDFLARE_API_TOKEN_3, sync: false }
+      - { key: COHERE_API_KEY, sync: false }
+      - { key: COHERE_API_KEY_1, sync: false }
+      - { key: COHERE_API_KEY_2, sync: false }
+      - { key: COHERE_API_KEY_3, sync: false }
+      - { key: HF_TOKEN, sync: false }
+      - { key: HF_TOKEN_1, sync: false }
+      - { key: HF_TOKEN_2, sync: false }
+      - { key: HF_TOKEN_3, sync: false }
+      - { key: ZAI_API_KEY, sync: false }
+      - { key: ZAI_API_KEY_1, sync: false }
+      - { key: ZAI_API_KEY_2, sync: false }
+      - { key: ZAI_API_KEY_3, sync: false }
+      - { key: MODELSCOPE_API_KEY, sync: false }
+      - { key: MODELSCOPE_API_KEY_1, sync: false }
+      - { key: MODELSCOPE_API_KEY_2, sync: false }
+      - { key: MODELSCOPE_API_KEY_3, sync: false }
