@@ -39,6 +39,9 @@ def ai_providers():
         found.append({"name": "Groq", "country": "United States"})
     if llm_brain.GOOGLE_KEYS:
         found.append({"name": "Google Gemini", "country": None})
+    for spec in llm_brain.EXTRA_PROVIDERS:
+        if spec.active():
+            found.append({"name": spec.name, "country": spec.country})
     return found
 
 
