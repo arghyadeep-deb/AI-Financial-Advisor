@@ -1,4 +1,4 @@
-"""Goal tracking for the owner's invite-only pilot (``config.pilot_preview_active``).
+"""Goal tracking (``config.goal_tracking_active``; not tied to the invite list).
 
 Reads the user's active planning goals and the canonical cash-flow snapshot, and checks each goal
 with ``engines.goal_tracking``. Nothing is stored: the check is recomputed on every read, so a
@@ -20,7 +20,7 @@ LEDGER_NEXT_STEP = ("Your income and spending now come from an imported bank mon
 
 
 def active():
-    return bool(config.pilot_preview_active)
+    return bool(config.goal_tracking_active)
 
 
 def enabled():

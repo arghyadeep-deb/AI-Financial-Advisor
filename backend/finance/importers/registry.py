@@ -10,8 +10,8 @@ DEBIT = frozenset({'purchase', 'fee', 'interest', 'loan_principal', 'investment'
 
 
 def pdf_active():
-    """Text-PDF statements: only while the owner's pilot preview is on (like tax suggestions). Off: refused as before."""
-    return bool(config.pilot_preview_active)
+    """Text-PDF statements: on while config.pdf_statements_active (not tied to the invite list). Off: refused as before."""
+    return bool(config.pdf_statements_active)
 
 
 def limits():
