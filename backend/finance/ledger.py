@@ -544,7 +544,12 @@ def metrics(entries, links=()):
     for value in result.values():
         check_paise(value)
     surplus = check_paise(result['income_paise'] - result['spending_paise'])
-    return {**result, 'recognized_surplus_paise': surplus, 'shortfall_paise': max(0, -surplus),
+    # Debt payments (EMIs: loan principal and unsplit EMI debits) are real cash out even
+    # though they are not consumption spending. Interest/fees already sit in spending.
+    debt = check_paise(result['principal_paise'] + result['unsplit_debt_paise'])
+    remaining = check_paise(surplus - debt)
+    return {**result, 'debt_payment_paise': debt, 'cash_remaining_paise': remaining,
+        'recognized_surplus_paise': surplus, 'shortfall_paise': max(0, -surplus),
         'classification_complete': complete, 'eligible_contribution_paise': 0 if surplus < 0 else None,
         'affordability_status': 'deficit' if surplus < 0 else 'unavailable',
         'affordability_reason': 'prospective_flow_liquidity_and_obligations_not_verified'}

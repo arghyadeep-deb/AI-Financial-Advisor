@@ -14,6 +14,18 @@ from backend.services.statement_service import owned
 RULE_VERSION = 'ledger.v2'
 
 
+def debt_payments(facts):
+    """EMIs and loan repayments paid out (positive paise). Older snapshots lack the key."""
+    if facts.get('debt_payment_paise') is not None:
+        return facts['debt_payment_paise']
+    return (facts.get('principal_paise') or 0) + (facts.get('unsplit_debt_paise') or 0)
+
+
+def cash_remaining(facts):
+    """Money in minus spending minus debt payments: what was actually left."""
+    return facts['income_paise'] - facts['spending_paise'] - debt_payments(facts)
+
+
 def vector(db, owner):
     return {a.id: [a.revision, a.link_revision] for a in db.query(StatementAccount).filter_by(user_id=owner).order_by(StatementAccount.id)}
 
@@ -94,6 +106,7 @@ def create(db, owner, payload):
                                     'evidence': [{'import_id': e.import_id, 'row_id': e.row_id} for e in
                                         db.query(LedgerEvidence).filter_by(user_id=owner, entry_id=right.id, active=True)]}})
         facts['recognized_surplus_paise'] = facts['income_paise']-facts['spending_paise']
+        facts['cash_remaining_paise'] = cash_remaining(facts)
         facts['shortfall_paise'] = max(0, -facts['recognized_surplus_paise'])
         facts['eligible_contribution_paise'] = 0 if facts['shortfall_paise'] else None
         facts['affordability_status'] = 'deficit' if facts['shortfall_paise'] else 'unavailable'
@@ -293,6 +306,12 @@ def export_pdf(db, owner, report_id):
              f"{scope['unverified_days']} unverified days")
         line('Missing verified dates: ' + (', '.join(scope['missing_verified_dates']) or 'None'))
 
+    facts = snapshot['metrics']
+    line('Cash summary', heading)
+    line(f"Money in: {pdf_money(facts['income_paise'])}")
+    line(f"Spending: {pdf_money(facts['spending_paise'])}")
+    line(f"Debt payments (EMIs): {pdf_money(debt_payments(facts))}")
+    line(f"Cash remaining: {pdf_money(cash_remaining(facts))}")
     line('Totals', heading)
     for name, value in sorted(snapshot['metrics'].items()):
         label = name.removesuffix('_paise').replace('_', ' ').capitalize()

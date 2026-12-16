@@ -5,7 +5,7 @@ import { Banner, Card, Icon, SkeletonRows } from "../../ui";
 const NOTICE_VERSION = "v1";
 type Purpose = "model_inference" | "tracing";
 const CHOICES: { purpose: Purpose; title: string; text: string }[] = [
-  { purpose: "model_inference", title: "Use an AI model to explain my numbers", text: "Without it you get rules-based replies only. The numbers do not change." },
+  { purpose: "model_inference", title: "Use an AI model to explain my numbers", text: "Covers chat answers and the written summaries in your analysis reports (health, investment, credit, optimizer, rebalance and overall summary). If allowed, your question, first name and a summary of your saved figures go to the providers listed below; statement files never do. Without it you get rules-based wording only. The numbers do not change either way." },
   { purpose: "tracing", title: "Share diagnostic traces", text: "Metadata only, never your financial figures or messages." },
 ];
 
@@ -14,6 +14,7 @@ export function ConsentCard() {
   const [current, setCurrent] = useState<Partial<Record<Purpose, boolean>> | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<React.ReactNode>(null);
+  const [providers, setProviders] = useState<{ name: string; country?: string | null }[]>([]);
   const [busy, setBusy] = useState<Purpose | null>(null);
 
   useEffect(() => {
@@ -22,6 +23,7 @@ export function ConsentCard() {
       const r = await api("/privacy/consents");
       if (alive) { if (r.ok) {
         const data = r.data || {};
+        if (Array.isArray(data.providers)) setProviders(data.providers);
         const choices = data.choices;
         setCurrent(choices ? Object.fromEntries(CHOICES.map(({ purpose }) => [purpose, choices[purpose]?.granted])) : data);
       } else setProblem(r.error || "Could not load your choices."); }
@@ -67,6 +69,8 @@ export function ConsentCard() {
           );
         })}
       </ul>}
+      <p className="set-choice-text"><strong>Providers that may receive this data if you allow it:</strong>{" "}
+        {providers.length ? providers.map((p) => p.name + (p.country ? " (" + p.country + ")" : "")).join(", ") : "none are configured on this server right now"}. Which one answers depends on availability. Reading the full <a href="#/privacy">Privacy Policy</a> (pilot draft) explains more.</p>
     </Card>
   );
 }

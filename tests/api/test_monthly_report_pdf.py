@@ -102,3 +102,21 @@ def test_pdf_draft_snapshot_refused(client):
 def test_pdf_money_uses_exact_paise_and_indian_grouping(paise, expected):
     from backend.services.monthly_report_service import pdf_money
     assert pdf_money(paise) == expected
+
+
+def test_pdf_cash_summary_shows_spending_debt_and_cash_remaining_separately(client):
+    headers, _, view = finalized(client)
+    facts = view['snapshot']['metrics']
+    debt = facts['debt_payment_paise']
+    assert debt == facts['principal_paise'] + facts['unsplit_debt_paise']
+    assert facts['cash_remaining_paise'] == facts['income_paise'] - facts['spending_paise'] - debt
+    text = pdf_text(client.get(f"/monthly-reports/{view['id']}/export.pdf", headers=headers))
+    from backend.services.monthly_report_service import pdf_money
+    assert 'Cash summary' in text
+    assert f"Spending: {pdf_money(facts['spending_paise'])}" in text
+    assert f"Debt payments (EMIs): {pdf_money(debt)}" in text
+    assert f"Cash remaining: {pdf_money(facts['cash_remaining_paise'])}" in text
+    _, rows = csv_rows(client, headers, view['id'])
+    receipt = {row['metric']: row['value'] for row in rows if row['row_type'] == 'metric'}
+    assert receipt['debt_payment_paise'] == str(debt)
+    assert receipt['cash_remaining_paise'] == str(facts['cash_remaining_paise'])

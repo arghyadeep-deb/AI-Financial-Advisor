@@ -68,6 +68,7 @@ export function Settings() {
           <Card title="Notifications">
             <NotificationPrefs where="settings" />
             <p className="set-card-note">Your notices are on the <a href="#/reminders">Reminders</a> page.</p>
+            <p className="set-card-note">Read the <a href="#/privacy">Privacy Policy</a> and <a href="#/terms">Terms of Service</a> (pilot drafts).</p>
           </Card></div></section>
       <section className="set-group" aria-labelledby="set-help"><h2 id="set-help" className="set-group-h">Help and your data</h2>
         <div className="set-grid"><SupportCard /><ExportCard /></div></section>

@@ -13,6 +13,11 @@ const FACTS: [string, string, "text" | "money" | "date" | string[]][] = [
   ["renewal_date", "Renewal date", "date"], ["exclusions", "Exclusions", "text"], ["waiting_period", "Waiting period", "text"], ["dependent_coverage", "Dependent coverage", "text"],
 ];
 const TYPE_NAMES: Record<string, string> = { unknown: "Not sure", life: "Life", health: "Health", property: "Property", other: "Other" };
+/** Friendly wording for a policy fact entered without its evidence or declaration reference. */
+function missingEvidenceText(label: string | null): string {
+  return label ? `Add the ${label.toLowerCase()} document reference to continue.` : "Add the policy document reference to continue.";
+}
+
 const CHECKS: [string, string][] = [
   ["nominee_check_complete", "Nominee checklist complete"], ["emergency_location_check_complete", "Emergency document location checklist complete"],
   ["reminder_opt_in", "Opt in to in-app renewal reminder"], ["archived", "Archived"],
@@ -39,6 +44,10 @@ function PolicyEditor({ book, item, index, onSaved }: { book: Book; item?: Polic
       policy[key] = value === "" ? null : type === "money" ? rupeesToPaise(value) : value;
       if (value !== "" && policy[key] === null) { setMsg(<Banner kind="bad">{label + ": " + badAmount}</Banner>); return; }
       if (evidence[key].trim()) policy.evidence[key] = evidence[key].trim();
+      if (value !== "" && value !== "unknown" && !evidence[key].trim()) {
+        setMsg(<Banner kind="bad">{missingEvidenceText(label)}</Banner>);
+        return;
+      }
     }
     for (const [key] of CHECKS) policy[key] = flags[key];
     const policies = [...base.current.data.policies];
@@ -48,7 +57,7 @@ function PolicyEditor({ book, item, index, onSaved }: { book: Book; item?: Polic
     setBusy(true);
     const r = await api("/policies", { method: "POST", body: { expected_revision: base.current.revision, idempotency_key: pending.current.key, reason: reason.trim(), data: { policies } } });
     setBusy(false);
-    if (!r.ok) { setMsg(failureBanner(r)); return; }
+    if (!r.ok) { setMsg(/evidence reference/i.test(r.error ?? "") ? <Banner kind="bad">{missingEvidenceText(null)}</Banner> : failureBanner(r)); return; }
     onSaved(r.data, item && index !== undefined ? index : null);
   }
 

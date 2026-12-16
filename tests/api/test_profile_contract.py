@@ -74,24 +74,33 @@ def test_optional_balances_and_score_can_be_unknown_without_zero_defaults(client
         assert saved.json()[field] is None
         assert saved.json()[field + "_paise"] is None
     assert saved.json()["credit_score"] is None
-    blocked = client.post("/analysis", headers=headers, json={"analysis_type": "investment"})
-    assert blocked.status_code == 422, blocked.text
-    assert blocked.json()["code"] == "profile_incomplete"
+    # Blank optional balances stay unknown in storage but no longer block analysis:
+    # they are counted as 0 for the run and disclosed with what each affects.
+    assert saved.json()["needs_reentry"] == []
+    assert {n["field"] for n in saved.json()["assumed_zero_inputs"]} == {
+        "existing_savings", "existing_investments", "existing_debts"}
+    ran = client.post("/analysis", headers=headers, json={"analysis_type": "investment"})
+    assert ran.status_code == 200, ran.text
+    assert {n["field"] for n in ran.json()["assumed_zero_inputs"]} == {
+        "existing_savings", "existing_investments", "existing_debts"}
     with client.session_factory() as db:
         row = db.query(FinancialProfile).filter_by(user_id=owner).one()
         assert row.existing_savings is None and row.existing_debts is None
 
 
-def test_unknown_investments_never_become_zero_in_calculation(client):
+def test_blank_investments_are_a_disclosed_zero_not_a_stored_zero(client):
     headers, owner = account(client)
     saved = client.post("/profile", headers=headers, json={**BASE, "existing_investments": None})
     assert saved.status_code == 200, saved.text
     with client.session_factory() as db:
         row = db.query(FinancialProfile).filter_by(user_id=owner).one()
-        assert profile_money(row)["investments_paise"] is None
+        assert row.existing_investments_paise is None          # stored as unknown
+        assert profile_money(row)["investments_paise"] == 0    # counted as 0 for analysis
     result = client.post("/analysis", headers=headers, json={"analysis_type": "health"})
-    assert result.status_code == 422, result.text
-    assert "existing_investments" in result.json()["fields"]
+    assert result.status_code == 200, result.text
+    notes = result.json()["assumed_zero_inputs"]
+    assert [n["field"] for n in notes] == ["existing_investments"]
+    assert notes[0]["assumed"] == "0" and notes[0]["effect"]
 
 
 def test_credit_analysis_with_unknown_spend_withholds_reward_estimates(client):
@@ -260,7 +269,7 @@ def test_profile_creation_still_requires_preferences_after_draft_save(client, fi
 
 @pytest.mark.parametrize("draft", [
     {"monthly_income": 65000.23}, {"monthly_income": 65000},
-    {"monthly_income": True}, {"monthly_income": "0"},
+    {"monthly_income": True}, {"monthly_income": "-1"},
     {"monthly_expenses": "-1"}, {"existing_savings": "1.001"},
     {"monthly_reserve_funding": "NaN"}, {"existing_debts": "100000000001"},
     {"reserve_months": 6.5}, {"reserve_months": True}, {"reserve_months": 37},

@@ -1,6 +1,7 @@
 from typing import List, Optional
 from decimal import Decimal, ROUND_FLOOR
 from engines.advice import contribution_eligibility, unsupported_allocation_assets
+from engines.product_limits import SECTION_80C_LIMIT, cap_monthly
 from rag.kb_loader import (
     get_portfolio_allocation_by_age,
     get_risk_profile_allocation,
@@ -244,7 +245,8 @@ class InvestmentEngine:
         # ── Equity SIP ────────────────────────────────────────────────────
         if equity_sip > 0:
             elss_amt, nifty_amt, midcap_amt = apportion_rupees(equity_sip, [35, 40, 25])
-            overflow = max(0, elss_amt - 12500)
+            # ELSS has no deposit cap; the 80C deduction share is kept to the PPF-equivalent monthly amount.
+            overflow = max(0, elss_amt - SECTION_80C_LIMIT // 12)
             elss_amt -= overflow
             extra_nifty, extra_midcap = apportion_rupees(overflow, [40, 25])
             nifty_amt += extra_nifty
@@ -279,8 +281,7 @@ class InvestmentEngine:
         # ── Debt SIP ──────────────────────────────────────────────────────
         if debt_sip > 0:
             ppf_amt, liquid_amt = apportion_rupees(debt_sip, [60, 40])
-            overflow = max(0, ppf_amt - 12500)
-            ppf_amt -= overflow
+            ppf_amt, overflow = cap_monthly("ppf", ppf_amt)   # PPF: Rs 1,50,000 a year (engines/product_limits.py)
             liquid_amt += overflow
 
             sip_plan.append({
@@ -312,10 +313,10 @@ class InvestmentEngine:
             })
 
         # ── Tax Plan ──────────────────────────────────────────────────────
-        running_80c  = min(running_80c, 150000)
+        running_80c  = min(running_80c, SECTION_80C_LIMIT)
         tax_plan["section_80C"]["instrument"]      = "ELSS + PPF"
         tax_plan["section_80C"]["amount"]          = round(running_80c)
-        tax_plan["section_80C"]["remaining_limit"] = max(0, 150000 - round(running_80c))
+        tax_plan["section_80C"]["remaining_limit"] = max(0, SECTION_80C_LIMIT - round(running_80c))
 
         tax_saved_80c   = round(running_80c * tax_bracket)
         tax_saved_nps   = tax_plan["section_80CCD_1B"]["tax_saved"]

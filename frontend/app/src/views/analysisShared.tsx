@@ -215,7 +215,7 @@ export function ledgerRows(snap: any): LedgerRow[] {
     const avail = isNum(snap.available_contribution_paise) ? snap.available_contribution_paise - (snap.available_contribution_paise % 100) : null;
     if (isNum(avail) && flow > 0 && flow - avail > 0) rows.push({ op: "−", label: "Kept back as buffer", value: formatPaise(flow - avail) });
   }
-  if (isNum(snap.available_contribution_paise)) rows.push({ op: "=", label: "Safe to invest", value: formatPaise(snap.available_contribution_paise - (snap.available_contribution_paise % 100)), kind: "total" });
+  if (isNum(snap.available_contribution_paise)) rows.push({ op: "=", label: "Estimated amount left", value: formatPaise(snap.available_contribution_paise - (snap.available_contribution_paise % 100)), kind: "total" });
   return rows;
 }
 

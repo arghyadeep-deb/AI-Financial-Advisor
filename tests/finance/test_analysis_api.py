@@ -72,7 +72,7 @@ def test_optimistic_concurrency_conflict_returns_409(client):
 
 
 @pytest.mark.parametrize("field,value", [
-    ("monthly_income", 0), ("monthly_income", -5), ("monthly_expenses", -1), ("monthly_income", 12.345),
+    ("monthly_income", -5), ("monthly_expenses", -1), ("monthly_income", 12.345),
     ("monthly_income", 1e30), ("existing_savings", "abc"), ("existing_debts", 10 ** 15),
     ("credit_score", 299), ("credit_score", 901), ("monthly_debt_payment", -1),
 ])

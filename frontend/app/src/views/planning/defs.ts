@@ -1,5 +1,5 @@
 export type Kind = "budgets" | "obligations" | "goals" | "debts";
-export type Ctl = "text" | "month" | "date" | "money" | "int" | "optint" | "select" | "check";
+export type Ctl = "text" | "month" | "date" | "money" | "int" | "optint" | "select" | "check" | "account";
 export type Def = { key: string; label: string; ctl: Ctl; options?: { value: string; label: string }[]; fallback?: number; hint?: string; list?: "accounts" | "obligations" };
 
 const cadence = [{ value: "once", label: "Once" }, { value: "monthly", label: "Monthly" }, { value: "annual", label: "Every year" }];
@@ -27,7 +27,7 @@ export const DEFS: Record<Kind, Def[]> = {
     { key: "value_basis", label: "Value basis", ctl: "select", options: [{ value: "future", label: "Future rupees" }, { value: "present", label: "Today's rupees" }] },
     { key: "inflation_bps", label: "Yearly inflation, in hundredths of a percent", ctl: "int", fallback: 0, hint: "Type 600 for 6%." },
     { key: "priority", label: "Priority", ctl: "int", fallback: 1, hint: "1 to 100. Lower numbers come first." },
-    { key: "funding_account_id", label: "Account that pays for this goal", ctl: "text", list: "accounts", hint: "Pick one of your accounts from Statements." },
+    { key: "funding_account_id", label: "Account that pays for this goal (optional)", ctl: "account", list: "accounts", hint: "Optional. Choose one of your statement accounts, or leave it blank." },
     { key: "reminder_opt_in", label: "In-app reminder", ctl: "check" },
   ],
   debts: [

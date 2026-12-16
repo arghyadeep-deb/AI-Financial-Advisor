@@ -27,7 +27,7 @@ class OnboardingDraftEssentials(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     age: Optional[int] = Field(default=None, strict=True, ge=18, le=80)
-    employment_type: Optional[Literal["salaried", "self_employed", "business"]] = None
+    employment_type: Optional[Literal["salaried", "self_employed", "business", "student", "retired", "other"]] = None
     monthly_income: Optional[DraftMoney] = None
     monthly_expenses: Optional[DraftMoney] = None
     existing_savings: Optional[DraftMoney] = None
@@ -49,9 +49,10 @@ class OnboardingDraftEssentials(BaseModel):
 
     @field_validator("monthly_income")
     @classmethod
-    def income_is_positive_when_known(cls, value):
-        if value is not None and Decimal(value) <= 0:
-            raise ValueError("Monthly income must be greater than zero when supplied.")
+    def income_is_not_negative_when_known(cls, value):
+        # Zero is a valid declared income (e.g. a student); only negatives are refused.
+        if value is not None and Decimal(value) < 0:
+            raise ValueError("Monthly income cannot be negative.")
         return value
 
 

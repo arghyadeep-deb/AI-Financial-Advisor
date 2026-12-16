@@ -8,7 +8,9 @@ from backend.core.money import check_paise
 METRICS = {
     'income_paise': 'Recognized income',
     'spending_paise': 'Net spending',
-    'recognized_surplus_paise': 'Recognized surplus',
+    'debt_payment_paise': 'Debt payments (EMIs)',
+    'cash_remaining_paise': 'Cash remaining',
+    'recognized_surplus_paise': 'Recognized surplus before debt payments',
     'shortfall_paise': 'Shortfall',
 }
 

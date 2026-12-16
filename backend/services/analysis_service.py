@@ -23,7 +23,8 @@ from agents.graph_executor import GraphExecutor
 from backend.core.money import paise_to_float
 from backend.models.models import Analysis, FinancialProfile, FinancialState
 from backend.services import output_guard
-from backend.services.profile_service import ProfileService, snapshot_for, to_agent_dict
+from backend.services.profile_service import (ProfileService, assumed_zero_inputs, input_notes,
+                                              snapshot_for, to_agent_dict)
 from engines.cashflow import RULE_VERSION
 from engines.advice import contribution_eligibility, saved_contribution_eligibility
 from engines.financial_health_engine import FinancialHealthEngine
@@ -103,12 +104,17 @@ class AnalysisService:
                  record.id, analysis_type, started_revision, is_scenario)
 
         try:
-            if analysis_type == "full":
-                output = self.executor.execute_full_analysis(agent_profile)
-            elif analysis_type == "quick":
-                output = self.executor.execute_quick_analysis(agent_profile)
-            else:
-                output = self.executor.execute_single(analysis_type, agent_profile)
+            # Model-written wording leaves the app only with the user's model_inference choice;
+            # otherwise every agent uses its rules-based fallback. The numbers are the same either way.
+            from agents._llm_json import model_consent
+            from backend.services.consent_service import allowed as consent_allowed
+            with model_consent(consent_allowed(self.db, user_id, "model_inference")):
+                if analysis_type == "full":
+                    output = self.executor.execute_full_analysis(agent_profile)
+                elif analysis_type == "quick":
+                    output = self.executor.execute_quick_analysis(agent_profile)
+                else:
+                    output = self.executor.execute_single(analysis_type, agent_profile)
             results = output.get("results", {})
             errors = output.get("errors", {})
             engine_health = FinancialHealthEngine().calculate(agent_profile) if "health" in results else None
@@ -158,6 +164,8 @@ class AnalysisService:
             "stale": stale,
             "section_status": section_status,
             "snapshot": snapshot.to_dict(),
+            # Blank optional balances counted as 0 for this run, and what each affects.
+            "assumed_zero_inputs": input_notes(assumed_zero_inputs(profile, overrides)),
         }
 
     # ── read ──────────────────────────────────────────────────────────────
@@ -217,6 +225,7 @@ class AnalysisService:
             "section_status": {**sect_status, "_meta": meta},
             "by_kind": by_kind,
             "snapshot": newest.snapshot or {},
+            "assumed_zero_inputs": input_notes(assumed_zero_inputs(profile)) if profile else [],
         }
 
     def _no_plan_goals(self, user_id: int) -> bool:

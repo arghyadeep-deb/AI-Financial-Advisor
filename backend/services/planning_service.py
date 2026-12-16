@@ -152,7 +152,10 @@ def validate(db, owner, kind, data, identity, before):
         if received > data['due_paise']:
             raise HTTPException(422, 'Due amount is below confirmed receipts.')
     elif kind == 'goal':
-        owned(db, StatementAccount, owner, data['funding_account_id'])
+        account_id = data.get('funding_account_id')
+        if account_id and db.query(StatementAccount).filter_by(user_id=owner, id=account_id).first() is None:
+            raise HTTPException(422, 'That account was not found among your statement accounts. Choose an account from the list, '
+                                     'or leave the account blank; a goal does not need one.')
         if data['allocated_paise'] > data['target_paise']:
             raise HTTPException(422, 'Allocated amount exceeds target.')
     elif kind == 'debt':

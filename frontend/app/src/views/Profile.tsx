@@ -18,7 +18,7 @@ type Form = {
 
 type Loaded = { profile: any | null; latest: any | null; goals: any[] | null };
 
-const EMPLOYMENT = [{ value: "", label: "Choose one" }, { value: "salaried", label: "Salaried" }, { value: "self_employed", label: "Self-employed" }, { value: "business", label: "Business" }];
+const EMPLOYMENT = [{ value: "", label: "Choose one" }, { value: "salaried", label: "Salaried" }, { value: "self_employed", label: "Self-employed" }, { value: "business", label: "Business" }, { value: "student", label: "Student" }, { value: "retired", label: "Retired" }, { value: "other", label: "Other" }];
 const RISK = [{ value: "", label: "Choose one" }, { value: "low", label: "Low" }, { value: "moderate", label: "Moderate" }, { value: "high", label: "High" }, { value: "very_high", label: "Very high" }];
 const HORIZON = [{ value: "", label: "Choose one" }, { value: "short", label: "Short (under 3 years)" }, { value: "medium", label: "Medium (3 to 7 years)" }, { value: "long", label: "Long (7+ years)" }];
 const SOURCES = ["Bank app", "Credit bureau website", "Card statement", "Other"];
@@ -125,7 +125,7 @@ export function Profile() {
     if (!form.employment) e.employment_type = "Choose one.";
     if (!form.risk) e.risk_tolerance = "Choose how much risk you are comfortable with.";
     if (!form.horizon) e.investment_horizon = "Choose how long you plan to invest.";
-    if (form.income === null || Number(form.income) <= 0) e.monthly_income = "Enter your monthly income.";
+    if (form.income === null || Number(form.income) < 0) e.monthly_income = "Enter your monthly income (0 if you have none).";
     if (form.expenses === null) e.monthly_expenses = "Enter your monthly expenses. Use 0 if there are none.";
     for (const [k, v] of [["monthly_income", form.income], ["monthly_expenses", form.expenses], ["existing_savings", form.savings], ["existing_investments", form.investments],
       ["existing_debts", form.debts], ["monthly_debt_payment", form.debtPay], ["monthly_credit_spend", form.creditSpend]] as const) {
@@ -325,6 +325,12 @@ export function Profile() {
                 </Field>
               </div>
               <p className="mn-note">Loans you want to pay down on a schedule are listed one by one on the <a href="#/planning">Plan page</a>. That list does not change this total.</p>
+              <p className="mn-note">A blank balance is counted as 0 when your analysis runs. Enter 0 if you have none.</p>
+              {p && Array.isArray(p.assumed_zero_inputs) && p.assumed_zero_inputs.length > 0 ? (
+                <ul className="mn-note" aria-label="Balances counted as 0">
+                  {p.assumed_zero_inputs.map((n: any) => <li key={n.field}>{n.effect}</li>)}
+                </ul>
+              ) : null}
             </Section>
 
             <Section id="s-credit" title="Credit score" hint="Self-reported, from the source you name. An unknown score stays unknown.">

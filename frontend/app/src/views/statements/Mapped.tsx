@@ -10,7 +10,7 @@ import { exact } from "../money/common";
 const PROBLEM: Record<string, string> = {
   invalid_date: "The date does not match the date format you chose.",
   future_date: "The date is in the future.",
-  invalid_amount: "The amount is not a valid number with at most 2 decimals. It may be zero, empty, negative in a debit or credit column (use a positive number there), or both debit and credit may be filled.",
+  invalid_amount: "The amount is not a valid number with at most 2 decimals. It may be empty, zero in a single amount column, negative in a debit or credit column (use a positive number there), or both debit and credit may have an amount. A 0 or 0.00 in the unused debit or credit column is fine.",
   invalid_description: "The description is empty or too long.",
   duplicate_reference: "This reference number appears more than once.",
   missing_columns: "This row has fewer columns than the mapping needs.",
@@ -74,7 +74,7 @@ export function guessMapping(text: string, delimiter: string) {
   };
 }
 
-type Problem = { line: number; code: string; other_line?: number };
+type Problem = { line: number; code: string; other_line?: number; message?: string; column?: string };
 
 function Problems({ list, kind, pdf }: { list: Problem[]; kind: "bad" | "warn"; pdf?: boolean }) {
   if (!list.length) return null;
@@ -83,7 +83,7 @@ function Problems({ list, kind, pdf }: { list: Problem[]; kind: "bad" | "warn"; 
       <Banner kind={kind} lead={kind === "bad" ? "Fix these before importing." : "Please check."}>{kind === "bad" ? "The file cannot be imported as it is." : "These rows can still be imported."}</Banner>
       <Table caption="Rows to look at" captionHidden minWidth={420} columns={[
         { key: "line", header: pdf ? "Row" : "Line", rowHeader: true, render: (p: Problem) => String(p.line) },
-        { key: "problem", header: "Problem", render: (p: Problem) => ((pdf && PDF_PROBLEM[p.code]) || PROBLEM[p.code] || p.code) + (p.other_line ? (pdf ? " (row " : " (line ") + p.other_line + ")" : "") },
+        { key: "problem", header: "Problem", render: (p: Problem) => (p.message && !pdf ? p.message : (pdf && PDF_PROBLEM[p.code]) || PROBLEM[p.code] || p.code) + (p.other_line ? (pdf ? " (row " : " (line ") + p.other_line + ")" : "") },
       ]} rows={list.slice(0, 50)} getKey={(p, i) => p.line + ":" + p.code + ":" + i} />
     </div>
   );
@@ -202,6 +202,7 @@ export function Mapped({ accounts, onChange, pdf }: { accounts: { id: string; la
 
   return (
     <div className="mn-stack">
+      <p className="mn-note">Tested formats: CSV with Date, Description, Debit, Credit and Balance columns, and text-based statements. PDFs from some layouts may not read; CSV is the reliable route.</p>
       <p className="mn-note-2">Tell us which column is which. You see every row checked before anything is saved, then you review it again before it counts.</p>
       {pdf ? <p className="mn-note">You can also choose the statement PDF you downloaded from your bank's net banking (up to {pdf.maxPages} pages and {sizeLabel(pdf.maxBytes)}). Advisor reads its transaction table, so there are no columns to pick. Scanned or photographed pages and password-protected PDFs cannot be read, and no password is ever asked for.</p> : null}
       <div className="mn-grid">

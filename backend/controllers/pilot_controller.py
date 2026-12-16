@@ -16,7 +16,7 @@ from backend.finance.importers.registry import pdf_active, pdf_message
 from engines.credit_bands import STALE_AFTER_DAYS
 from backend.models.models import ManualCreditEntry, StatementAccount, User
 from backend.services import statement_service as service
-from backend.services.credit import CreditEntry, credit_view, india_today, describe as _describe, details as credit_details
+from backend.services.credit import CreditEntry, credit_view, india_today, details as credit_details, saved_entry
 
 router = APIRouter(tags=['Free pilot'])
 CREDIT_STALE_DAYS = STALE_AFTER_DAYS      # one rule, in engines/credit_bands.py
@@ -154,7 +154,8 @@ def credit_add(payload: CreditEntry, user: User = Depends(get_current_user), db:
                             details=credit_details(payload))
     db.add(row)
     db.commit()
-    return _describe(row)
+    # Says whether the entry is backdated, so a client never moves the current score to an older one.
+    return saved_entry(db, user.id, row)
 
 
 @router.get('/credit/manual')

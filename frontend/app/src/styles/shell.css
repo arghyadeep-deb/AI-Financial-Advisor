@@ -25,6 +25,7 @@
 .ui-nav-item:hover { background: var(--raised); color: var(--ink); }
 .ui-nav-item[aria-current="page"] { background: var(--raised); color: var(--ink); font-weight: 500; }
 .ui-nav-item[aria-current="page"] svg { color: var(--accent); }
+.ui-nav-ask { color: var(--ink); font-weight: 500; }
 .ui-soon { margin-left: auto; font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 400; color: var(--muted); }
 .ui-side-foot { padding-top: var(--s-4); }
 .ui-ai-line { display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-3) var(--s-3); font-size: var(--fs-small); line-height: var(--lh-small); color: var(--ink-2); }

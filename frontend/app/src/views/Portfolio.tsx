@@ -77,7 +77,7 @@ export function Portfolio() {
     <section className="ui-card pf-hero" aria-label="Monthly amount you can invest">
       <div className="ui-card-body pf-hero-body">
         <div className="pf-hero-fig">
-          <div className="pf-hero-label">{scenario ? "What-if, not saved: safe to invest with these preferences" : "Safe to invest, from your saved profile"}</div>
+          <div className="pf-hero-label">{scenario ? "What-if, not saved: estimated amount left with these preferences" : "Estimated amount left, from your saved profile"}</div>
           <p className="pf-hero-num"><span className="pf-hero-big">{safe !== null ? formatINR(safe) : "—"}</span><span className="pf-hero-unit">a month</span></p>
           <p className="pf-hero-note">An estimate from your declared numbers. Fixed rules set it. It is never above what is left after bills.</p>
         </div>

@@ -60,7 +60,10 @@ class RiskEngine:
         employment_scores = {
             "salaried":      15,
             "business":      10,
-            "self_employed":  8
+            "self_employed":  8,
+            "student":        4,
+            "retired":        6,
+            "other":          8
         }
         score += employment_scores.get(employment, 8)
 

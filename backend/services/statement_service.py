@@ -17,7 +17,7 @@ ERROR_MESSAGES_UNSUPPORTED = ('Scanned documents and photos are not supported ye
                              'This pilot accepts fictional data only; no real bank layout is approved.')
 
 PDF_USE_PDF_IMPORT = ('This upload box takes the sample text format only. To import a PDF statement, use '
-                      '"Upload a CSV or PDF from any bank" on this page.')
+                      '"Upload a CSV or PDF (tested formats)" on this page.')
 
 # API presentation belongs here; parser error codes remain stable and never expose
 # raw file contents, exception text, filesystem paths or provider details.

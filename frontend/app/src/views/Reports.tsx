@@ -157,7 +157,7 @@ function SummaryTab({ s, snap, nothing, taxText }: { s: any; snap: any; nothing:
     ...(Number.isSafeInteger(snap?.monthly_debt_payment_paise) && snap.monthly_debt_payment_paise > 0 && Number.isSafeInteger(snap?.surplus_paise)
       ? [{ label: "Left after expenses and EMIs", value: formatINR(Math.max(0, snap.surplus_paise - snap.monthly_debt_payment_paise) / 100) }] : []),
     { label: "Monthly shortfall", value: formatINR(k.monthly_shortfall) },
-    { label: "Safe to invest each month", value: safe !== null ? formatINR(safe) : "Not available" },
+    { label: "Estimated amount left each month", value: safe !== null ? formatINR(safe) : "Not available" },
     { label: "Emergency fund gap", value: formatINR(k.emergency_fund_gap) },
     { label: "Annual tax saving", value: taxText },
   ].filter(Boolean) as { label: string; value: string }[];

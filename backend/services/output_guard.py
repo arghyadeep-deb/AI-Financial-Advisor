@@ -283,6 +283,7 @@ _SAFE_CLAIM = re.compile(
     r"|\bcapital (?:is )?(?:protected|safe)\b"
     r"|(?<!\bnot )(?<!\bno )\bguarantee[sd]?\b(?!\s+(?:products?))", re.I)
 _NEGATED_GUARANTEE = re.compile(r"\b(?:not|no|never|isn'?t|aren'?t|cannot|can'?t)\b[^.!?]{0,25}\bguarantee", re.I)
+_NEGATED_IS_GUARANTEED = re.compile(r"\b(?:no|nothing|none)\b(?:\s+[\w-]+){0,2}\s+(?:is|are)\s+guaranteed\b", re.I)
 
 
 def _market_sentence(sentence: str) -> bool:
@@ -310,6 +311,8 @@ def _reword_safe_sentence(sentence: str) -> Optional[str]:
     out = _SAFE_NOUN.sub(noun, out)
     out = _SAFE_RETURNS.sub(lambda m: m.group(1) + " that can go up or down", out)
     claim = _SAFE_CLAIM.search(out)
+    if claim and "guarantee" in claim.group(0).lower() and _NEGATED_IS_GUARANTEED.search(out):
+        claim = _SAFE_CLAIM.search(_NEGATED_IS_GUARANTEED.sub("", out))   # "No investment is guaranteed."
     if claim and not (claim.group(0).lower().startswith("guarantee") and _NEGATED_GUARANTEE.search(out)):
         return None
     return out
@@ -840,6 +843,105 @@ def align_invest_sentences(text: Any, snap: Optional[FinanceSnapshot]) -> Any:
     if dropped:
         out = (out + ("\n\n" if out else "") + invest_line(snap)).strip()
     return out
+
+
+# ── product limits (Dec 16) ────────────────────────────────────────────────
+# A product can only take what its rules allow (engines/product_limits.py, the same table the
+# SIP plan uses). "Put ₹8,82,000 a month into PPF" goes: PPF takes at most ₹1,50,000 a year.
+# A stated tax limit that is larger than the law's (80C ₹1,50,000, 80CCD(1B) ₹50,000) goes too.
+_CAPPED_PRODUCT = {
+    "ppf": re.compile(r"\bppf\b|\bpublic provident fund\b", re.I),
+    "ssy": re.compile(r"\bssy\b|\bsukanya\b", re.I),
+}
+_DEPOSIT_INTO = re.compile(
+    r"\b(?:put|puts|putting|invest\w*|deposit\w*|park\w*|move|moving|send\w*|allocat\w*|add|adding|"
+    r"contribut\w*|direct\w*|channel\w*|sips?|transfer\w*|daal\w*|dal\w*|lagao|lagaa?\w*)\b", re.I)
+_LIMIT_TALK = re.compile(r"\b(?:cannot|can'?t|can only|at most|maximum|max|limit\w*|caps?|capped|"
+                         r"no more than|not more than)\b", re.I)
+_MONTHLY = re.compile(r"\b(?:a|per|every|each)\s+month\b|/\s*(?:month|mo)\b|\bmonthly\b|\bmahin[ae]\b|\bp\.?m\.?\b",
+                      re.I)
+_SEC_80C = re.compile(r"\b(?:section\s*)?80\s*c\b(?!\s*c)", re.I)
+_SEC_80CCD1B = re.compile(r"\b80\s*ccd\s*\(?\s*1\s*b\s*\)?", re.I)
+_DEDUCTION_TALK = re.compile(r"\b(?:limit|deduction|deduct\w*|cap|max\w*|up to|upto|allows?|claim)\b", re.I)
+
+
+def product_limit_problems(sentence: Any) -> List[str]:
+    """What in one sentence breaks a product's deposit limit or misstates a tax limit."""
+    from engines.product_limits import PRODUCT_LIMITS, SECTION_80C_LIMIT, SECTION_80CCD_1B_LIMIT
+    if not isinstance(sentence, str) or not sentence.strip():
+        return []
+    amounts = [_amount_to_rupees(m.group(1), m.group(2)) for m in _AMOUNT.finditer(sentence)]
+    if not amounts:
+        return []
+    problems: List[str] = []
+    for key, pattern in _CAPPED_PRODUCT.items():
+        item = PRODUCT_LIMITS[key]
+        if not pattern.search(sentence) or not _DEPOSIT_INTO.search(sentence) or _LIMIT_TALK.search(sentence):
+            continue
+        cap = item.monthly_max_rupees if _MONTHLY.search(sentence) else item.annual_max_rupees
+        over = [a for a in amounts if a > cap + 1]
+        if over:
+            problems.append(f"puts ₹{max(over):,} into {item.name}, above its limit of ₹{cap:,}"
+                            + (" a month" if _MONTHLY.search(sentence) else " a year"))
+    if _DEDUCTION_TALK.search(sentence):
+        both = _SEC_80C.search(sentence) and _SEC_80CCD1B.search(sentence)
+        if _SEC_80CCD1B.search(sentence) and not both:
+            over = [a for a in amounts if a > SECTION_80CCD_1B_LIMIT]
+            if over:
+                problems.append(f"states the 80CCD(1B) limit as ₹{max(over):,}, not ₹{SECTION_80CCD_1B_LIMIT:,}")
+        elif _SEC_80C.search(sentence) and not both:
+            over = [a for a in amounts if a > SECTION_80C_LIMIT]
+            if over:
+                problems.append(f"states the 80C limit as ₹{max(over):,}, not ₹{SECTION_80C_LIMIT:,}")
+        elif both:
+            over = [a for a in amounts if a > SECTION_80C_LIMIT + SECTION_80CCD_1B_LIMIT]
+            if over:
+                problems.append(f"states the combined 80C and 80CCD(1B) limit as ₹{max(over):,}")
+    return problems
+
+
+def product_limit_lines(text: Any) -> List[str]:
+    """The table's own limit sentence for each capped product or tax section the text names."""
+    from engines.product_limits import PRODUCT_LIMITS
+    if not isinstance(text, str):
+        return []
+    out = [PRODUCT_LIMITS[k].note for k, p in _CAPPED_PRODUCT.items() if p.search(text)]
+    if _SEC_80CCD1B.search(text) or re.search(r"\bnps\b", text, re.I):
+        out.append(PRODUCT_LIMITS["nps"].note)
+    if _SEC_80C.search(text) or re.search(r"\belss\b|\bepf\b", text, re.I):
+        out.append(PRODUCT_LIMITS["elss"].note)
+    return list(dict.fromkeys(out))
+
+
+def enforce_product_limits(text: Any, question: Any = None) -> Any:
+    """Chat: drop sentences that send more to a product than it can take or overstate a tax limit,
+    then state the correct limit once. Lines and list items are kept."""
+    if not isinstance(text, str):
+        return text
+    lines, dropped = [], []
+    for line in text.split("\n"):
+        prefix = re.match(r"\s*(?:[-*•]|\d+[.)])\s+", line)
+        lead = prefix.group(0) if prefix else ""
+        body = line[len(lead):].strip()
+        if not body:
+            lines.append(line)
+            continue
+        kept = []
+        for sentence in _SENTENCE_SPLIT.split(body):
+            problems = product_limit_problems(sentence)
+            if problems:
+                log.warning("chat sentence dropped: %s", "; ".join(problems))
+                dropped.append(sentence)
+                continue
+            kept.append(sentence)
+        if kept:
+            lines.append(lead + " ".join(kept))
+    out = "\n".join(lines).strip()
+    if not dropped:
+        return out
+    notes = [n for n in product_limit_lines(" ".join(dropped)) if n not in out]
+    tail = " ".join(notes + ["Anything above a product's limit has to go to a different option."])
+    return (out + ("\n\n" if out else "") + tail).strip()
 
 
 # ── every kind of amount (Dec 15) ──────────────────────────────────────────
