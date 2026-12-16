@@ -1,6 +1,6 @@
 """Current value of each declared holding, for the Portfolio page. Educational, not advice.
 
-On only while ``config.pilot_preview_active``, like the tax suggestions; otherwise the endpoints
+On only while ``config.current_values_active`` (PILOT_PREVIEW_FEATURES); otherwise the endpoints
 answer 404 and the Portfolio page looks exactly as before.
 
 Price basis, in order:
@@ -46,8 +46,8 @@ def capability():
     if not config.current_values_active:
         return {'feature': 'current_values', 'state': 'disabled',
                 'notice': 'Current values are not available in this build.'}
-    # Adding and removing holdings is still the owner-only preview; the page hides those controls without it.
-    return {'feature': 'current_values', 'state': 'enabled', 'holdings_edit': bool(config.pilot_preview_active)}
+    # Adding and removing holdings follow the same switch as the values (open to everyone with it on).
+    return {'feature': 'current_values', 'state': 'enabled', 'holdings_edit': True}
 
 
 def enabled():
@@ -56,8 +56,8 @@ def enabled():
 
 
 def edit_enabled():
-    """Add or remove a holding: owner-only preview (invite-only sign-up with an invite list)."""
-    if not config.pilot_preview_active:
+    """Add or remove a holding: follows the same switch as current values."""
+    if not config.current_values_active:
         raise HTTPException(404, 'Resource not found.')
 
 
