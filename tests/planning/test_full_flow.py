@@ -49,4 +49,4 @@ def test_goal_without_account_saves_and_unknown_account_is_friendly(db_engine, s
         assert row['data'].get('funding_account_id') is None
         with pytest.raises(HTTPException) as err:
             planning.write(db, owner.id, 'goal', write(p.GoalWrite, {**base, 'label': 'Trip 2', 'funding_account_id': 'My Savings'}))
-        assert err.value.status_code == 422 and 'leave the account blank' in err.value.detail
+        assert err.value.status_code == 404 and 'leave the account blank' in err.value.detail
