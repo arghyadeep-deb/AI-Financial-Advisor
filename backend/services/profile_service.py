@@ -51,13 +51,59 @@ def _paise(value) -> Optional[int]:
     return None if value is None else rupees_to_paise(value)
 
 
-def needs_reentry(profile: FinancialProfile) -> List[str]:
-    """Missing inputs required by the legacy aggregate calculation pipeline.
+# Income and expenses drive every figure and are required.  The balances below
+# are labelled optional in the UI: when the user left one blank it is treated as
+# 0 for analysis and reported back in ``assumed_zero_inputs``.
+REQUIRED_MONEY = ("monthly_income", "monthly_expenses")
+OPTIONAL_BALANCES = ("existing_savings", "existing_investments", "existing_debts")
 
+# Which results lean on each optional balance (shown to the user when a blank
+# balance was counted as 0, so they know what to add for a fuller answer).
+ASSUMED_ZERO_EFFECTS: Dict[str, str] = {
+    "existing_savings": "Emergency-fund gap and the monthly reserve top-up assume no savings.",
+    "existing_investments": "Net worth and current-portfolio checks assume no existing investments.",
+    "existing_debts": "Debt ratios and debt-payoff advice assume no outstanding debt.",
+}
+
+
+def _legacy_unverified(profile: FinancialProfile, field: str, col: str) -> bool:
+    """A migrated row whose legacy float could not be converted exactly: the
+    user DID give a value, we just cannot trust it, so it must be re-entered
+    instead of becoming 0.  A field the user left blank has no legacy float."""
+    return getattr(profile, col) is None and getattr(profile, field, None) is not None
+
+
+def needs_reentry(profile: FinancialProfile) -> List[str]:
+    """Inputs that must be (re-)entered before analysis can run.
+
+    Required income/expenses when unknown, and any optional balance whose
+    legacy value could not be verified.  A blank optional balance (never
+    supplied) does not block analysis; see ``assumed_zero_inputs``.
     Credit spending is optional and never blocks cash-flow calculations.
     """
     return [field for field, col in MONEY_FIELDS
-            if field != "monthly_credit_spend" and getattr(profile, col) is None]
+            if field != "monthly_credit_spend" and getattr(profile, col) is None
+            and (field in REQUIRED_MONEY or _legacy_unverified(profile, field, col))]
+
+
+def assumed_zero_inputs(profile: FinancialProfile,
+                        overrides: Optional[Dict[str, Any]] = None) -> List[str]:
+    """Optional balances that are blank and will be counted as 0 for analysis."""
+    ov = overrides or {}
+    out = []
+    for field, col in MONEY_FIELDS:
+        if field not in OPTIONAL_BALANCES:
+            continue
+        if field in ov:
+            if ov[field] is None:
+                out.append(field)
+        elif getattr(profile, col) is None and not _legacy_unverified(profile, field, col):
+            out.append(field)
+    return out
+
+
+def input_notes(fields: List[str]) -> List[Dict[str, str]]:
+    return [{"field": f, "assumed": "0", "effect": ASSUMED_ZERO_EFFECTS[f]} for f in fields]
 
 
 def revision_snapshot(profile: FinancialProfile) -> Dict[str, Any]:
@@ -168,16 +214,26 @@ def profile_money(profile: FinancialProfile,
     expenses = pick("monthly_expenses", "monthly_expenses_paise")
     savings = pick("existing_savings", "existing_savings_paise")
     debts = pick("existing_debts", "existing_debts_paise")
-    unknown = [f for f, v in (("monthly_income", income), ("monthly_expenses", expenses),
-                              ("existing_savings", savings), ("existing_debts", debts)) if v is None]
-    if unknown:      # unknown legacy money is never treated as zero when it drives affordability
+    investments = pick("existing_investments", "existing_investments_paise")
+    # Required money, and optional balances whose legacy value is unverified,
+    # are never treated as zero: the user must (re-)enter them.
+    unknown = [f for f, v in (("monthly_income", income), ("monthly_expenses", expenses)) if v is None]
+    unknown += [f for f, col in (("existing_savings", "existing_savings_paise"),
+                                 ("existing_debts", "existing_debts_paise"),
+                                 ("existing_investments", "existing_investments_paise"))
+                if f not in ov and _legacy_unverified(profile, f, col)]
+    if unknown:
         raise ProfileIncomplete(unknown)
+    # Blank optional balances count as 0 (disclosed via ``assumed_zero_inputs``).
+    savings = 0 if savings is None else savings
+    debts = 0 if debts is None else debts
+    investments = 0 if investments is None else investments
     payment = pick("monthly_debt_payment", "monthly_debt_payment_paise")
     return {
         "income_paise": income,
         "expenses_paise": expenses,
         "savings_paise": savings,
-        "investments_paise": pick("existing_investments", "existing_investments_paise"),
+        "investments_paise": investments,
         "debt_balance_paise": debts,
         "monthly_debt_payment_paise": payment,
         "credit_spend_paise": pick("monthly_credit_spend", "monthly_credit_spend_paise"),
@@ -187,10 +243,8 @@ def profile_money(profile: FinancialProfile,
 
 def snapshot_for(profile: FinancialProfile, overrides: Optional[Dict[str, Any]] = None) -> FinanceSnapshot:
     money = profile_money(profile, overrides)
-    # cashflow.v1 requires a known aggregate investment balance. Do not feed
-    # its legacy `or 0` fallback a missing value or invent a replacement rule.
-    if money["investments_paise"] is None:
-        raise ProfileIncomplete(["existing_investments"])
+    # Blank optional balances arrive here as an explicit, disclosed 0
+    # (see ``assumed_zero_inputs``); unverified legacy values raised above.
     return build_snapshot(money,
                           owner_id=profile.user_id, profile_revision=profile.revision)
 
@@ -246,5 +300,6 @@ def profile_to_response(profile: FinancialProfile) -> Dict[str, Any]:
         "monthly_credit_spend_paise": profile.monthly_credit_spend_paise,
         "top_spend_categories": profile.top_spend_categories or [],
         "needs_reentry": needs_reentry(profile),
+        "assumed_zero_inputs": input_notes(assumed_zero_inputs(profile)),
         "created_at": profile.created_at, "updated_at": profile.updated_at,
     }

@@ -115,6 +115,8 @@ export function Dashboard() {
   const ct = sim.current_trajectory, ot = sim.optimized_trajectory;
   const summaryText = !none && safe !== null && sum.executive_summary ? tidy(sum.executive_summary) : "";
   const reentry = (profile.needs_reentry || []).length > 0;
+  // Optional balances left blank are counted as 0; say which results that affects.
+  const assumedZero: any[] = Array.isArray(profile.assumed_zero_inputs) ? profile.assumed_zero_inputs : [];
 
   const action = (
     <Button variant={found ? "secondary" : "primary"} loading={busy} loadingLabel="Analysing…" onClick={run}>{found ? "Run analysis again" : "Run full analysis"}</Button>
@@ -126,6 +128,7 @@ export function Dashboard() {
       <div className="an-stack">
         {steps ? <Checklist steps={steps} /> : null}
         {reentry ? <Banner kind="warn" action={<a href="#/profile">Fix profile</a>}>Some saved values need to be re-entered before analysis can run.</Banner> : null}
+        {!reentry && assumedZero.length ? <Banner kind="info" lead="Estimated with 0 for blank balances." action={<a href="#/profile">Add amounts</a>}><ul>{assumedZero.map((n: any) => <li key={n.field}>{n.effect}</li>)}</ul>Other results use the amounts you entered.</Banner> : null}
         <div aria-live="polite">
           {err ? <Banner kind="bad">{err}</Banner> : null}
           {changed ? <Banner kind="info" lead="Your numbers changed." action={<Button size="sm" onClick={run}>Try again</Button>}>Something you saved moved the figures while this was running, so we reloaded them. Nothing was lost; run the analysis again to use the new numbers.</Banner> : null}
@@ -202,12 +205,15 @@ function Opening({ snap, safe, none, reason, summaryText, partial, priorities, w
   const steps = uniqueSteps([...priorities, ...wins].map(textOf).filter(Boolean));
   const [first, ...more] = steps;
   const asOf = snap.as_of ? formatDate(snap.as_of) : "";
+  // Deficit: spending and obligations exceed income. The headline leads with the shortfall, in INR.
+  const short = typeof snap.shortfall_paise === "number" && snap.shortfall_paise > 0 ? snap.shortfall_paise : 0;
   return (
     <section className="dash-open" aria-label="This month">
       <div className="ui-card dash-lead">
         <div className="ui-card-body">
           <p className="dash-eyebrow">{period ? <strong>{period}</strong> : null}{period ? " · " : ""}Declared figures{asOf ? `, as of ${asOf}` : ""}. Not verified against bank statements.</p>
-          <h2 id="hero-h" className="dash-h2">Safe to invest each month</h2>
+          {short > 0 ? <p className="dash-deficit" role="status">{`${rupees(short)} short this month`}</p> : null}
+          <h2 id="hero-h" className="dash-h2">Estimated amount left each month</h2>
           <p className={"dash-fig " + fitClass(safe !== null ? formatINR(safe) : "")}>{safe !== null ? formatINR(safe) : "—"}</p>
           {safe === null ? <p className="dash-unknown">Not worked out yet.</p> : null}
           <dl className="dash-steps" aria-label="From income to the safe amount">

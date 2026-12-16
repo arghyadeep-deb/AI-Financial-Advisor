@@ -146,7 +146,7 @@ test('test_safe_amount_is_cut_to_whole_rupees_never_rounded_up', () => {
   const rows = shared.ledgerRows({ income_paise: 6000000, expenses_paise: 3500000, reserve_funding_paise: 83334,
     flow_capacity_paise: 2416666, available_contribution_paise: 2174999 });
   const value = (label) => rows.find((r) => r.label === label).value;
-  assert.equal(value('Safe to invest'), '\u20B921,749');
+  assert.equal(value('Estimated amount left'), '\u20B921,749');
   // ₹24,167 left − ₹2,418 buffer = ₹21,749: the rows still add up.
   assert.equal(value('Left after debt payments and top-up'), '\u20B924,167');
   assert.equal(value('Kept back as buffer'), '\u20B92,418');
@@ -197,7 +197,7 @@ for (const [label, snap] of [['null', unknown], ['missing', missing]]) {
     setup(snap); const html = renderView('Portfolio'); assert.ok(html.includes(reason)); noInstructions(html); noZeroClaim(html);
   });
   test(`test_reports_summary_${label}_omits_safe_row_pending_owner_copy_fix`, () => {
-    setup(snap); const html = renderView('Reports'); assert.match(html, /Safe to invest each month/);
+    setup(snap); const html = renderView('Reports'); assert.match(html, /Estimated amount left each month/);
     assert.match(html, /Not available/); assert.ok(html.includes(reason));
     assert.doesNotMatch(html, /SUMMARY_SENTINEL/); assert.doesNotMatch(html, /STEPS_SENTINEL/);
   });

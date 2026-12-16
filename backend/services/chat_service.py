@@ -180,14 +180,66 @@ def tidy_reply(text: str) -> str:
 
 
 _EMERGENCY_Q = re.compile(r"emergency|rainy[- ]day|safety net|contingency", re.I)
-_INVEST_Q = re.compile(r"\binvest|\bsips?\b|mutual funds?", re.I)
-_DEBT_Q = re.compile(r"\bemis?\b|\bloans?\b|\bdebts?\b|prepay", re.I)
+# English and Hinglish ("paisa lagau", "nivesh", "invest karu") ways of asking about investing.
+_INVEST_Q = re.compile(r"\binvest|\bsips?\b|mutual funds?|\bnivesh\b|\bpaisa\s+laga\w*|\blaga(?:u|un|oon|na|ana)\b",
+                       re.I)
+_DEBT_Q = re.compile(r"\bemis?\b|\bloans?\b|\bdebts?\b|prepay|\bkarz\w*|\bqarz\w*|\bkisht\w*|\bkist\b", re.I)
+_CRYPTO_Q = re.compile(r"\bcrypto\w*|\bbitcoins?\b|\bbtc\b|\bethereum\b|\beth\b|\bdoge\w*|\bweb3\b|"
+                       r"\bnfts?\b|\b(?:usdt|altcoins?|memecoins?)\b", re.I)
+# "Guaranteed returns?", "risk-free", "pakka return", "loss nahi hoga", "fixed return chahiye".
+_GUARANTEE_Q = re.compile(r"\bguarant\w*|\bassured\b|\brisk[- ]?free\b|\bno[- ]risk\b|\bzero[- ]risk\b|"
+                          r"\bwithout (?:any )?risk\b|\bpakk[ai]\b|\bfixed returns?\b|\bsure[- ]?shot\b|"
+                          r"\bloss\s+(?:na|nahi|nahin)\b|\bcan'?t lose\b|\bwon'?t lose\b|\bnever lose\b", re.I)
+
+RISK_ANSWER = ("No investment is guaranteed. Fixed-income options such as PPF, NSC, post office schemes and "
+               "bank FDs pay a set or government-backed rate, but that rate can trail inflation, so the real "
+               "return is not guaranteed. Market-linked options such as SIPs, mutual funds and stocks can lose money.")
+CRYPTO_ANSWER = ("Crypto is not a regulated investment in India: prices can swing sharply and you could lose all "
+                 "of it, gains are taxed at a flat 30% with 1% TDS when you sell, and losses cannot be set off "
+                 "against other income. If you want any, keep it to a small amount you can afford to lose, and "
+                 "only after your EMIs and emergency fund are covered.")
+CRYPTO_VS_EMI = "Never skip or delay an EMI to buy crypto: keep paying every EMI on time."
+
+
+def asks_guarantee(question: Optional[str]) -> bool:
+    return bool(question and _GUARANTEE_Q.search(question))
+
+
+def lead_with_risk_answer(reply: str, question: Optional[str]) -> str:
+    """A question about guaranteed returns gets the risk answer first, before any SIP or amount."""
+    if not asks_guarantee(question) or not isinstance(reply, str):
+        return reply
+    body = reply.replace(RISK_ANSWER, "").strip()
+    return f"{RISK_ANSWER}\n\n{body}".strip() if body else RISK_ANSWER
 
 
 def topic_facts(snap: FinanceSnapshot, question: Optional[str]):
-    """Rules-only answers for the two questions people ask most, from the same snapshot figures."""
+    """Rules-only answers for every recognised part of the question (risk, crypto, emergency fund,
+    EMIs, investing), in English or Hinglish, from the same snapshot figures."""
     if not question:
         return None
+    parts, steps = [], []
+    if asks_guarantee(question):
+        parts.append(RISK_ANSWER)
+    if _CRYPTO_Q.search(question):
+        parts.append(CRYPTO_ANSWER)
+        if _DEBT_Q.search(question):
+            parts.append(CRYPTO_VS_EMI)
+    single = _single_topic_facts(snap, question)
+    if single:
+        parts.append(single[0])
+        steps.append(single[1])
+    elif parts and snap.shortfall_paise <= 0 and (_INVEST_Q.search(question) or asks_guarantee(question)):
+        parts.append(output_guard.invest_line(snap))
+    if not parts:
+        return None
+    if not steps:
+        steps.append("Next step: build your emergency fund and keep EMIs on time before any higher-risk investment.")
+    return " ".join(parts), steps[0]
+
+
+def _single_topic_facts(snap: FinanceSnapshot, question: str):
+    """The emergency-fund or EMI answer, plus investing where it was asked."""
     if _EMERGENCY_Q.search(question) and snap.emergency_target_paise:
         saved = snap.savings_paise
         gap = snap.emergency_gap_paise
@@ -227,14 +279,42 @@ def topic_facts(snap: FinanceSnapshot, question: Optional[str]):
                 "(lenders usually want EMIs under 40 to 50% of income).")
         if owed:
             text += f" You still owe {format_inr(owed)} in total."
+        if _INVEST_Q.search(question) and snap.shortfall_paise <= 0 and not _CRYPTO_Q.search(question):
+            text += " " + output_guard.invest_line(snap)
         return text, ("Next step: keep paying on time; prepaying makes sense only after your emergency fund is "
                       "built.")
     return None
 
 
+# Chat names the monthly amount "estimated amount left", never "safe to invest": nothing about an
+# investment is safe, and the figure is an estimate from the user's own numbers. Amounts are unchanged.
+_CHAT_WORDING = (
+    (re.compile(r"\bthe amount Advisor works out as safe\b"), "Advisor's estimated amount left"),
+    (re.compile(r"\bhow much is safe to invest\b", re.I), "your estimated amount left to invest"),
+    (re.compile(r"\b(is|are|looks|seems)\s+safe to invest\b", re.I), r"\1 the estimated amount left to invest"),
+    (re.compile(r"\b((?:the|your)\s+)?safe[- ]to[- ]invest amount\b", re.I),
+     lambda m: (m.group(1) or "the ") + "estimated amount left"),
+    (re.compile(r"\bSafe[- ]to[- ]invest\b"), "Estimated amount left"),
+    (re.compile(r"\bsafe[- ]to[- ]invest\b", re.I), "estimated amount left"),
+)
+
+
+def chat_wording(text: Any) -> Any:
+    if not isinstance(text, str):
+        return text
+    for pattern, repl in _CHAT_WORDING:
+        text = pattern.sub(repl, text)
+    return text
+
+
 def deterministic_reply(user_name: str, snap: Optional[FinanceSnapshot], question: Optional[str] = None,
                         reason: str = "provider", health: Optional[dict] = None) -> str:
     """Rules-only reply. ``reason`` says why the model was not used: 'consent_off' or 'provider'."""
+    return chat_wording(_deterministic_reply(user_name, snap, question, reason, health))
+
+
+def _deterministic_reply(user_name: str, snap: Optional[FinanceSnapshot], question: Optional[str] = None,
+                         reason: str = "provider", health: Optional[dict] = None) -> str:
     if (question and snap is not None and not snap.coverage.startswith('observed_ledger')
             and _BEFORE_RESERVES_Q.search(question)):
         return before_reserves_reply(user_name, snap, reason)
@@ -248,6 +328,10 @@ def deterministic_reply(user_name: str, snap: Optional[FinanceSnapshot], questio
                  + f'{snap.contribution_reason} '
                  'Before making a plan, check that every account for that month is imported and that any '
                  'upcoming bills or EMIs are in your profile.')
+        extra = [RISK_ANSWER] if asks_guarantee(question) else []
+        if question and _CRYPTO_Q.search(question):
+            extra += [CRYPTO_ANSWER] + ([CRYPTO_VS_EMI] if _DEBT_Q.search(question) else [])
+        reply = " ".join(extra + [reply])
         return f"{score} {reply}".strip() if score else reply
     if snap is None:
         return (f"I can't reach my analysis models right now, {user_name}, and your profile isn't complete yet. "
@@ -260,8 +344,9 @@ def deterministic_reply(user_name: str, snap: Optional[FinanceSnapshot], questio
                  "nothing to invest right now.")
         step = "Next step: list your three biggest expenses today and pick one to reduce this week."
     elif snap.available_contribution_paise:
-        facts = (f"Based on your profile, roughly {format_inr_down(snap.available_contribution_paise)} a month looks "
-                 "available to invest after obligations and your emergency-fund top-up.")
+        facts = (f"Based on your profile, your estimated amount left is roughly "
+                 f"{format_inr_down(snap.available_contribution_paise)} a month after obligations and your "
+                 "emergency-fund top-up.")
         step = "Next step: check that figure against your real bank statement before you commit to anything."
     elif snap.contribution_status == "unavailable":
         facts = snap.contribution_reason
@@ -331,8 +416,8 @@ def goal_tracking_reply(user_name: str, tracking: Dict[str, Any], question: str 
 
     Each amount comes first in its sentence and the goal's own label sits in a sentence of its
     own, so a label such as "Retirement" never reads as a projected retirement figure. The
-    safe-to-invest amount is called "the checked monthly amount" here: the words "safe to invest"
-    would read as an instruction to invest when that amount is zero, and fail the checks.
+    monthly amount (available_contribution_paise) is called "the estimated amount left" here: the
+    words "safe to invest" would read as an instruction to invest when that amount is zero.
     """
     from engines.goal_tracking import inr, DATE_PASSED, NEEDS_MORE, ON_TRACK
     saved = tracking.get("goals") or []
@@ -342,11 +427,11 @@ def goal_tracking_reply(user_name: str, tracking: Dict[str, Any], question: str 
         # Say first that no goal by that name is saved, then list the goals that are.
         lines = [f"You have no saved goal called \u201c{asked}\u201d in Plan, {user_name}.",
                  "Here is how the goals you have saved stand, worked out by fixed rules from your goals and the "
-                 "amount Advisor's checks show as safe to set aside each month."]
+                 "estimated amount left each month after Advisor's checks."]
         goals = saved
     else:
         lines = [f"Here is how your saved goals in Plan stand, {user_name}, worked out by fixed rules "
-                 "from your goals and the amount Advisor's checks show as safe to set aside each month."]
+                 "from your goals and the estimated amount left each month after Advisor's checks."]
         goals = _mentioned_goals(saved, question)
     for g in goals[:5]:
         label = "\u201c" + g["label"] + "\u201d"
@@ -357,12 +442,12 @@ def goal_tracking_reply(user_name: str, tracking: Dict[str, Any], question: str 
         elif g["status"] == ON_TRACK:
             lines.append(f"{inr(g['required_monthly_paise'])} a month for {months} "
                          f"{'month' if months == 1 else 'months'} is needed, and that fits within the "
-                         "checked monthly amount left for it.")
+                         "estimated amount left for it.")
         elif g["status"] == NEEDS_MORE:
             share = g["required_monthly_paise"] - g["more_needed_monthly_paise"]
             lines.append(f"{inr(g['required_monthly_paise'])} a month for {months} "
                          f"{'month' if months == 1 else 'months'} is needed, and {inr(share)} a month of the "
-                         f"checked monthly amount is left for it: a gap of {inr(g['more_needed_monthly_paise'])} a month.")
+                         f"estimated amount left is free for it: a gap of {inr(g['more_needed_monthly_paise'])} a month.")
         elif g["status"] == DATE_PASSED:
             lines.append(f"{inr(g['remaining_paise'])} is still to set aside. A new target date would give a monthly amount.")
         elif g.get("reason") == "monthly_room_unknown":
@@ -377,7 +462,7 @@ def goal_tracking_reply(user_name: str, tracking: Dict[str, Any], question: str 
     if room is not None and combined and len(tracking.get("goals") or []) > 1:
         gap = tracking.get("combined_gap_monthly_paise")
         lines.append(f"{inr(combined)} a month is what all your goals need together, against {inr(room)} a month "
-                     "checked as safe to set aside" + (f": a gap of {inr(gap)} a month." if gap else ".")
+                     "estimated as left to set aside" + (f": a gap of {inr(gap)} a month." if gap else ".")
                      + " Goals share it in priority order, priority 1 first.")
     lines.append("No growth is assumed (0% return). This is an educational estimate, not a promise.")
     lines.append("Open Plan, Goals, to see the maths for each goal.")
@@ -492,6 +577,7 @@ class ChatService:
 
     def finish_turn(self, thread_id: int, reply: str, status: str, client_message_id: Optional[str],
                     reply_source: Optional[str] = None) -> str:
+        reply = chat_wording(reply)
         figures = [f for f in getattr(self, "_figures", [])
                    if status != "degraded" or f["source"] != "stored_analysis"]
         source = reply_source or ("rules_only" if status == "degraded" else "ai")
@@ -634,13 +720,18 @@ class ChatService:
         history_text = "".join(
             f"{user_name if m['role'] == 'user' else 'AI Advisor'}: {m['content']}\n\n" for m in history[-8:])
 
-        money_lines = "\n".join(f"- {x}" for x in output_guard.money_answer_lines(snap)) or "- none"
+        money_lines = "\n".join(f"- {chat_wording(x)}" for x in output_guard.money_answer_lines(snap)) or "- none"
+        from engines.product_limits import PRODUCT_LIMITS
+        limits_text = " ".join(PRODUCT_LIMITS[k].note for k in ("ppf", "ssy", "elss", "nps"))
         system_prompt = f"""You are a warm, careful AI financial assistant for Indian users, speaking with {user_name}.
 Use ONLY the verified facts below for any number about this user. Never invent or alter them.
 If AVAILABLE TO INVEST is UNAVAILABLE or zero, do not recommend any SIP or investment amount.
 If there is a shortfall, never describe a surplus. If the credit score is UNKNOWN, say it is unknown.
 Describe the credit score only with the band given in the facts ({CREDIT_BANDS_LINE}; usual Indian 300 to 900 range). It is the number the user typed; Advisor never checks it with a credit bureau. Never call 800+ ideal or a target, and never say a score guarantees a loan or card. If it is out of date, suggest adding a newer one on the Credit page.
-Never call a SIP, fund, stock or any investment safe, secure, guaranteed or risk-free, and never promise returns: investments can lose value. "Safe to invest" only names the monthly amount the budget allows.
+Never call a SIP, fund, stock or any investment safe, secure, guaranteed or risk-free, and never promise returns: investments can lose value. Call the monthly amount the budget allows "the estimated amount left", never "safe to invest".
+If the user asks about guaranteed, assured or risk-free returns, answer that first, before any SIP or amount: no investment is guaranteed; fixed-income options (PPF, NSC, FDs) pay a set or government-backed rate but the real return after inflation is not guaranteed; market-linked options can lose money.
+Answer every part of a multi-part question, including questions written in Hinglish (for example crypto and EMIs together).
+Product limits (never suggest more): {limits_text}
 Do not name specific stocks or funds. Keep replies to 3-6 sentences and end with one concrete next step.
 When you explain the health score, cover every part listed in the score breakdown, with its points.
 Use only the aims given in the breakdown; never invent ranges or benchmarks.
@@ -738,6 +829,7 @@ For any question about the emergency fund or how much to save or invest each mon
                     "publication": {"status": "withheld", "reason": "safe_investment_claim",
                                     "guard_version": output_guard.GUARD_VERSION,
                                     "stored_record_unchanged": True}}
+        reworded = chat_wording(reworded)
         publication = {"status": "checked", "guard_version": output_guard.GUARD_VERSION,
                        "stored_record_unchanged": True}
         if reworded != content:
@@ -792,7 +884,9 @@ For any question about the emergency fund or how much to save or invest each mon
                 reply = output_guard.drop_safe_claims(reply, snap) or deterministic_reply(
                     user_name, snap, message, reason="checks", health=self._last_health(user_id))
                 reply = output_guard.align_amount_sentences(reply, snap, self._amount_extras(user_id), message)
+                reply = output_guard.enforce_product_limits(reply, message)
                 reply, ok = self._money_check(reply, snap, message, user_id, user_name, raw)
+                reply = lead_with_risk_answer(reply, message)
                 if not ok:
                     status, source = "degraded", "rules_checks"
         except Exception as exc:                      # provider outage, timeout, bad key...
@@ -870,7 +964,9 @@ For any question about the emergency fund or how much to save or invest each mon
             unsafe_free = output_guard.drop_safe_claims(buffer, snap) or deterministic_reply(
                 user_name, snap, message, reason="checks", health=self._last_health(user_id))
             aligned = output_guard.align_amount_sentences(unsafe_free, snap, self._amount_extras(user_id), message)
+            aligned = output_guard.enforce_product_limits(aligned, message)
             aligned, ok = self._money_check(aligned, snap, message, user_id, user_name, buffer)
+            aligned = lead_with_risk_answer(aligned, message)
             if not ok:
                 status, source = "degraded", "rules_checks"
             if aligned != buffer:

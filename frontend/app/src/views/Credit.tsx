@@ -37,6 +37,11 @@ async function syncProfileScore(p: any, score: number | null): Promise<"saved" |
   return "saved";
 }
 
+/** True when the chosen date is before the latest dated entry: such an entry is history, not the current score. */
+export function isBackdated(asOf: string, latest: any): boolean {
+  return !!(asOf && latest?.as_of && asOf < String(latest.as_of));
+}
+
 function BulletList({ items }: { items: string[] }) {
   if (!items.length) return null;
   return <ul className="mn-bullets">{items.map((x, i) => <li key={i}>{plain(x)}</li>)}</ul>;
@@ -82,6 +87,8 @@ export function Credit() {
   const [scoreErr, setScoreErr] = useState<Record<string, string>>({});
   const [msMsg, setMsMsg] = useState<{ kind: "ok" | "bad" | "warn"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  // An entry dated before the latest one is history only, unless the user explicitly asks to use it as the current score.
+  const [useAsCurrent, setUseAsCurrent] = useState(false);
 
   // card finder
   const [spend, setSpend] = useState<number | null>(null);
@@ -139,15 +146,21 @@ export function Credit() {
     if (!mounted.current) return;
     if (!r.ok) { setSaving(false); setMsMsg({ kind: "bad", text: r.error || "The entry could not be saved." }); return; }
     const usual = lo === 300 && hi === 900;   // the profile and the health score take 300 to 900 scores only
-    const sync = !unk && !usual ? "other_scale" : await syncProfileScore(p, unk ? null : n);
+    // The server says whether a newer-dated entry exists; a backdated entry never replaces the current score by default.
+    const backdated = typeof r.data?.backdated === "boolean" ? r.data.backdated : isBackdated(when, manual?.latest);
+    const keepCurrent = backdated && !useAsCurrent;
+    const sync = keepCurrent ? "backdated" : !unk && !usual ? "other_scale" : await syncProfileScore(p, unk ? null : n);
     await loadManual();
     if (sync === "saved") { const fresh = await loadProfile(true); if (mounted.current) setP(fresh); }
     if (!mounted.current) return;
     setSaving(false);
-    if (!unk) { setCcScore(String(n)); setCcUnk(false); } else { setCcScore(""); setCcUnk(true); }
-    setScore(""); setUnk(false); setLabel(""); setEvidence(blankEvidence());
+    if (!keepCurrent) { if (!unk) { setCcScore(String(n)); setCcUnk(false); } else { setCcScore(""); setCcUnk(true); } }
+    setScore(""); setUnk(false); setLabel(""); setEvidence(blankEvidence()); setUseAsCurrent(false);
     toast("Credit entry saved.");
-    setMsMsg(sync === "saved"
+    const newer = r.data?.latest_dated;
+    setMsMsg(sync === "backdated"
+      ? { kind: "ok", text: "Saved to your history. It is dated before your latest entry" + (newer?.as_of ? " (" + formatDate(newer.as_of) + ")" : "") + ", so your current score and Health stay as they are." }
+      : sync === "saved"
       ? { kind: "ok", text: "Saved, and your profile now carries this score. Run your analysis again to see it on Health." }
       : sync === "unchanged" ? { kind: "ok", text: "Saved." }
       : sync === "other_scale" ? { kind: "warn", text: "Saved here. It is on another scale, so your profile and Advisor's health score keep their 300 to 900 score." }
@@ -268,6 +281,12 @@ export function Credit() {
               <div className="mn-span">
                 <Checkbox id="ms_unknown" label="I don't know it" checked={unk} onChange={(e) => setUnk(e.target.checked)} />
               </div>
+              {isBackdated(when, latest) ? (
+                <div className="mn-span">
+                  <Checkbox id="ms_use_current" label="Also use this as my current score" checked={useAsCurrent} onChange={(e) => setUseAsCurrent(e.target.checked)} />
+                  <p className="mn-note">This date is before your latest entry, so by default it is saved to your history only. Your current score and Health keep using the latest-dated entry.</p>
+                </div>
+              ) : null}
             </div>
             <EvidenceFields value={evidence} onChange={setEvidence} />
             <div className="mn-actions">

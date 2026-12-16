@@ -123,10 +123,15 @@ export function HouseholdBody() {
       <div className="hh-tools">
         <Card title="Open a household">
           <div className="hh-form">
-            <p>To join a household, ask its owner for the household ID and type it below. Load the shared household view first so the update numbers below are current. A file you download stays on your device and can't be taken back later.</p>
+            <p>To join a household, ask its owner for the household ID and type it below. A file you download stays on your device and can't be taken back later.</p>
             <Field label="Household ID" id="household-id"><TextInput value={houseId} onChange={(e) => setHouseId(e.target.value)} /></Field>
-            <Field label="Household update number" hint="Advisor fills this in when you load or change the household." id="household-revision"><TextInput type="number" step={1} min={0} value={houseRevision} onChange={(e) => setHouseRevision(e.target.value)} /></Field>
-            <Field label="Sharing update number (0 if you haven't shared yet)" hint="Advisor fills this in each time you save sharing." id="grant-revision"><TextInput type="number" step={1} min={0} value={grantRevision} onChange={(e) => setGrantRevision(e.target.value)} /></Field>
+            <details className="hh-disc"><summary><span>Technical details</span></summary>
+              <div className="hh-disc-body">
+                <p>Advisor fills these in for you when you load, create or change a household. You don't need to type them.</p>
+                <Field label="Household update number" hint="Advisor fills this in when you load or change the household." id="household-revision"><TextInput type="number" step={1} min={0} value={houseRevision} onChange={(e) => setHouseRevision(e.target.value)} /></Field>
+                <Field label="Sharing update number (0 if you haven't shared yet)" hint="Advisor fills this in each time you save sharing." id="grant-revision"><TextInput type="number" step={1} min={0} value={grantRevision} onChange={(e) => setGrantRevision(e.target.value)} /></Field>
+              </div>
+            </details>
           </div>
         </Card>
 

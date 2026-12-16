@@ -11,7 +11,8 @@ type Vals = Record<string, string | number | boolean | null>;
 type Line = { category: string; amount: number | null };
 const CATEGORIES = ["groceries", "housing", "utilities", "transport", "food", "health", "education", "entertainment", "shopping", "other"];
 
-export function failure(r: { status: number; error: string | null }) {
+export function failure(r: { status: number; error: string | null }, kind?: Kind) {
+  if (kind === "goals" && r.status === 404) return <Banner kind="bad">We could not save this goal because the account you chose was not found. Pick an account from the list, or leave the account blank. Your other entries are kept.</Banner>;
   if ([404, 503].includes(r.status)) return <Banner kind="info">This feature is not available yet, or the resource is missing or not shared with you.</Banner>;
   return <Banner kind="bad">{r.status === 409 ? "Conflict: your input is preserved. Reload this screen to review the latest version before retrying. " + (r.error ?? "") : r.error}</Banner>;
 }
@@ -61,6 +62,9 @@ export function RecordForm({ kind, row, lists, onSaved, lead }: { kind: Kind; ro
         if (t === "") { if (d.ctl === "optint") next[d.key] = null; else if (d.fallback !== undefined) next[d.key] = d.fallback; else errors[id] = "Enter a whole number."; }
         else if (!/^\d+$/.test(t)) errors[id] = "Use whole numbers only.";
         else next[d.key] = Number(t);
+      } else if (d.ctl === "account") {
+        const t = String(v ?? "").trim();
+        next[d.key] = t || null;
       } else {
         const t = String(v).trim();
         if (!t) errors[id] = d.ctl === "date" || d.ctl === "month" ? "Choose a date." : "This is required.";
@@ -98,7 +102,7 @@ export function RecordForm({ kind, row, lists, onSaved, lead }: { kind: Kind; ro
     if (r.ok) {
       if (!row) { setVals(blank()); setLines(blankLines()); setReason(""); pending.current = null; }
       onSaved(r.data);
-    } else setMsg(failure(r));
+    } else setMsg(failure(r, kind));
   }
 
   const lookup = (d: Def) => (d.list === "accounts" ? lists.accounts : d.list === "obligations" ? lists.obligations : null);
@@ -110,7 +114,8 @@ export function RecordForm({ kind, row, lists, onSaved, lead }: { kind: Kind; ro
           const id = prefix + d.key, opts = lookup(d);
           return (
             <Field key={d.key} label={d.label} id={id} hint={d.hint} error={errs[id]}>
-              {d.ctl === "money" ? <MoneyInput decimals value={vals[d.key] as number | null} onChange={(v) => set(d.key, v)} />
+              {d.ctl === "account" ? <Select options={[{ value: "", label: lists.accounts.length ? "No account (optional)" : "No statement accounts yet (optional)" }, ...(vals[d.key] && !lists.accounts.some((a) => a.id === vals[d.key]) ? [{ value: String(vals[d.key]), label: "Account no longer available" }] : []), ...lists.accounts.map((a) => ({ value: a.id, label: a.label }))]} value={String(vals[d.key] ?? "")} onChange={(e) => set(d.key, e.target.value)} />
+                : d.ctl === "money" ? <MoneyInput decimals value={vals[d.key] as number | null} onChange={(v) => set(d.key, v)} />
                 : d.ctl === "select" ? <Select options={d.options} value={String(vals[d.key])} onChange={(e) => set(d.key, e.target.value)} />
                 : <TextInput type={d.ctl === "month" ? "month" : d.ctl === "date" ? "date" : "text"}
                     inputMode={d.ctl === "int" || d.ctl === "optint" ? "numeric" : undefined} list={opts ? id + "-dl" : undefined} autoComplete="off"

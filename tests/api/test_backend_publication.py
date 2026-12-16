@@ -86,13 +86,12 @@ def test_incomplete_profile_retains_known_flow_and_unknown_balances(client):
         snap = current_snapshot(db, owner)
         assert snap is not None
         assert snap.surplus_paise == 1000000
-        assert snap.savings_paise is None and snap.investments_paise is None and snap.debt_balance_paise is None
-        assert snap.emergency_gap_paise is None and snap.reserve_funding_paise is None
-        assert snap.available_contribution_paise is None
+        # Blank optional balances run as an explicit, disclosed 0 (assumed_zero_inputs); the stored row stays blank.
+        assert snap.savings_paise == 0 and snap.investments_paise == 0 and snap.debt_balance_paise == 0
         row = db.query(FinancialProfile).filter_by(user_id=owner).one()
         assert row.existing_savings_paise is None
     body = client.get("/analysis/state", headers=headers).json()
-    assert body["snapshot"]["available_contribution_paise"] is None
+    assert body["snapshot"]["savings_paise"] == 0
 
 
 def test_interrupted_stream_emits_no_unvalidated_partial_text(client, monkeypatch):

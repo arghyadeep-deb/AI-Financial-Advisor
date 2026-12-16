@@ -38,3 +38,15 @@ def test_no_capacity_flow_preserves_golden_totals_and_private_trace(db_engine, c
         assert planning.current(db, owner.id + 1) == []
     assert marker not in repr(list(telemetry.events)) + caplog.text
     assert all(set(span) <= set(telemetry.ALLOWED_META_KEYS) for span in telemetry.events)
+
+
+def test_goal_without_account_saves_and_unknown_account_is_friendly(db_engine, synthetic_config):
+    from fastapi import HTTPException
+    with Session(db_engine) as db:
+        owner, _account = setup(db)
+        base = {'label': 'Trip', 'target_paise': 100000, 'target_date': ist_today().replace(year=ist_today().year+1)}
+        row = planning.write(db, owner.id, 'goal', write(p.GoalWrite, dict(base)))
+        assert row['data'].get('funding_account_id') is None
+        with pytest.raises(HTTPException) as err:
+            planning.write(db, owner.id, 'goal', write(p.GoalWrite, {**base, 'label': 'Trip 2', 'funding_account_id': 'My Savings'}))
+        assert err.value.status_code == 404 and 'leave the account blank' in err.value.detail

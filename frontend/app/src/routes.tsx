@@ -4,6 +4,7 @@ import { Landing } from "./views/Landing";
 import { Auth } from "./views/Auth";
 import { ForgotPassword, ResetPassword } from "./views/PasswordReset";
 import { Demo } from "./views/Demo";
+import { Privacy, Terms } from "./views/Legal";
 import { Dashboard } from "./views/Dashboard";
 import { Monthly } from "./views/Monthly";
 import { Statements } from "./views/Statements";
@@ -43,6 +44,8 @@ export const ROUTES: Record<string, Route> = {
   demo: { view: Demo, title: "Sample", public: true },
   login: { view: () => <Auth mode="login" />, title: "Log in", public: true },
   signup: { view: () => <Auth mode="signup" />, title: "Create account", public: true },
+  privacy: { view: Privacy, title: "Privacy Policy", public: true },
+  terms: { view: Terms, title: "Terms of Service", public: true },
   forgot: { view: ForgotPassword, title: "Forgot password", public: true },
   reset: { view: ResetPassword, title: "Choose a new password", public: true },
   dashboard: { view: Dashboard, title: "Dashboard", nav: { label: "Dashboard", icon: "home", group: "Money" }, tab: "home" },

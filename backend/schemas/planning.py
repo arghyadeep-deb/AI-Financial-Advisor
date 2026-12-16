@@ -53,7 +53,7 @@ class Goal(Contract):
     inflation_bps: StrictInt = Field(default=0, ge=0, le=3000)
     annual_return_bps: Literal[0] = 0
     priority: StrictInt = Field(default=1, ge=1, le=100)
-    funding_account_id: str
+    funding_account_id: str | None = None
     archived: StrictBool = False
     reminder_opt_in: StrictBool = False
 

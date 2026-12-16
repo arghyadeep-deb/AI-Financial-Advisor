@@ -89,7 +89,19 @@ function Entries({ report }: { report: any }) {
   );
 }
 
-const METRIC_LABEL: Record<string, string> = { income_paise: "Money in", spending_paise: "Money out", recognized_surplus_paise: "Left over" };
+const METRIC_LABEL: Record<string, string> = { income_paise: "Money in", spending_paise: "Spending", debt_payment_paise: "Debt payments (EMIs)", cash_remaining_paise: "Cash remaining", recognized_surplus_paise: "Left over before debt payments" };
+
+/** EMIs and loan repayments paid this month. Older reports did not store the total, so derive it from the saved parts. */
+export function debtPayments(m: any): number {
+  if (typeof m?.debt_payment_paise === "number") return m.debt_payment_paise;
+  return (Number(m?.principal_paise) || 0) + (Number(m?.unsplit_debt_paise) || 0);
+}
+
+/** Money in − spending − debt payments. EMIs are real cash out, so they always count against what was left. */
+export function cashRemaining(m: any): number {
+  if (typeof m?.cash_remaining_paise === "number") return m.cash_remaining_paise;
+  return (Number(m?.income_paise) || 0) - (Number(m?.spending_paise) || 0) - debtPayments(m);
+}
 
 /** The entries behind one total, fetched page by page from the saved report. Signed amounts are shown as recorded. */
 function MetricEvidence({ report }: { report: any }) {
@@ -175,19 +187,24 @@ function BudgetVsActual({ snap }: { snap: any }) {
 
 function ReportBody({ report }: { report: any }) {
   const snap = report.snapshot, m = snap.metrics;
-  const surplus = m.recognized_surplus_paise;
+  const debt = debtPayments(m);
+  const left = cashRemaining(m);
   return (
     <>
       <Section id="mr-totals" title={"Report for " + report.month} hint="Money in and out from confirmed entries.">
         <Coverage report={report} />
         <Ledger caption={"Totals for " + report.month} rows={[
           { label: "Money in", op: "+", value: whole(m.income_paise) },
-          { label: "Money out", op: "−", value: whole(m.spending_paise) },
-          { label: "Left over", op: "=", kind: "total", value: <span className={surplus < 0 ? "mn-neg" : undefined}>{whole(surplus)}</span> },
+          { label: "Spending", op: "−", value: whole(m.spending_paise) },
+          { label: "Debt payments (EMIs)", op: "−", value: whole(debt) },
+          { label: "Cash remaining", op: "=", kind: "total", value: <span className={left < 0 ? "mn-neg" : undefined}>{whole(left)}</span> },
         ]} />
+        <p className="mn-note-2">Total money out: {whole(m.spending_paise + debt)} (spending {whole(m.spending_paise)} plus debt payments {whole(debt)}).</p>
         {m.shortfall_paise
           ? <Banner kind="warn" lead="Spending was higher than money in.">The gap is {whole(m.shortfall_paise)}. Nothing is suggested for investing until this is closed.</Banner>
-          : <Banner kind="info" lead="How much can you invest? We can't say yet.">Observed activity alone does not show future bills or how quickly you could reach your money, so no amount is suggested.</Banner>}
+          : left < 0
+            ? <Banner kind="warn" lead="Spending and debt payments were higher than money in.">The gap is {whole(-left)}. Nothing is suggested for investing until this is closed.</Banner>
+            : <Banner kind="info" lead="How much can you invest? We can't say yet.">Observed activity alone does not show future bills or how quickly you could reach your money, so no amount is suggested.</Banner>}
         {snap.comparison && snap.comparison.status === "available"
           ? <p className="mn-note-2">Compared with last month: money in {whole(snap.comparison.changes_paise.income_paise)}, money out {whole(snap.comparison.changes_paise.spending_paise)}.</p>
           : <p className="mn-note">No month-on-month comparison: it needs checked reports for both months.</p>}

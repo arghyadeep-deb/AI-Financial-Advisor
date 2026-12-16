@@ -1,6 +1,7 @@
 from typing import List, Optional
 from decimal import Decimal, ROUND_FLOOR
 from engines.advice import contribution_eligibility, unsupported_allocation_assets
+from engines.product_limits import SECTION_80C_LIMIT, cap_monthly
 from rag.kb_loader import (
     get_portfolio_allocation_by_age,
     get_risk_profile_allocation,
@@ -33,6 +34,87 @@ def _to_float(value) -> Optional[float]:
         except ValueError:
             return None
     return None
+
+
+# ── Horizon, risk and tax-regime rules for the rules-based split ──────────
+# Money needed within 3 years ("short") cannot ride out an equity fall, and
+# lock-in products (ELSS 3 years, PPF 15 years, SGB 8 years) do not fit it.
+SHORT_HORIZON_EQUITY_CAP = 10.0     # percent of the monthly amount
+LOW_RISK_EQUITY_CAP = 20.0
+LOW_RISK_GOLD_CAP = 10.0
+SHORT_HORIZON_GOLD_CAP = 0.0
+
+
+def _is_low(profile: dict) -> bool:
+    # The declared choice wins when it is more cautious than the blended score.
+    return "low" in {str(profile.get("risk_tolerance") or "").lower(),
+                     str(profile.get("chosen_risk_tolerance") or "").lower()}
+
+
+def plan_rules(profile: dict) -> dict:
+    """Which products and caps the split may use for this profile.
+
+    ``tax_regime`` is the lower regime from the saved Tax estimate ("new",
+    "old", "same") or None when no estimate is saved.
+    """
+    horizon = str(profile.get("investment_horizon") or "long").lower().strip()
+    short = horizon == "short"
+    low = _is_low(profile)
+    new_regime = str(profile.get("tax_regime") or "").lower() == "new"
+    equity_cap = 100.0
+    gold_cap = 100.0
+    if low:
+        equity_cap, gold_cap = min(equity_cap, LOW_RISK_EQUITY_CAP), min(gold_cap, LOW_RISK_GOLD_CAP)
+    if short:
+        equity_cap, gold_cap = min(equity_cap, SHORT_HORIZON_EQUITY_CAP), min(gold_cap, SHORT_HORIZON_GOLD_CAP)
+    return {
+        "short_horizon": short,
+        "low_risk": low,
+        "new_regime": new_regime,
+        "equity_cap": equity_cap,
+        "gold_cap": gold_cap,
+        # Mid/small caps only with a long horizon and more than low risk.
+        "midcap_allowed": horizon == "long" and not low,
+        # ELSS: 3-year lock-in, often holds mid/small caps, and its only edge is
+        # the old-regime 80C deduction.
+        "elss_allowed": not short and not low and not new_regime,
+        # PPF: 15-year lock-in.
+        "ppf_allowed": not short,
+    }
+
+
+def plan_notes(profile: dict) -> list:
+    """Plain sentences that explain the caps above; shown with the split."""
+    rules = plan_rules(profile)
+    notes = []
+    if rules["short_horizon"]:
+        notes.append(f"Your time horizon is under 3 years, so equity is capped at {SHORT_HORIZON_EQUITY_CAP:g}% "
+                     "(large-cap index only) and the rest goes to liquid or short-term debt funds. "
+                     "No mid-cap, small-cap, gold bonds or lock-in products such as ELSS or PPF.")
+    elif rules["low_risk"]:
+        notes.append(f"You chose low risk, so equity is capped at {LOW_RISK_EQUITY_CAP:g}% "
+                     "(large-cap index only, no mid-cap or small-cap).")
+    if rules["new_regime"]:
+        saving = profile.get("tax_regime_saving_rupees")
+        lower = f" by about Rs {int(saving):,} a year" if isinstance(saving, (int, float)) and saving > 0 else ""
+        notes.append(f"Your saved tax estimate says the new regime is lower{lower}. The new regime gives no 80C "
+                     "or 80CCD(1B) deduction, so this plan does not use ELSS, PPF or NPS to save tax.")
+    return notes
+
+
+def apply_plan_caps(allocation: dict, profile: dict) -> dict:
+    """Cap equity and gold for short horizons and low risk; the excess goes to debt."""
+    rules = plan_rules(profile)
+    out = dict(allocation)
+    moved = 0.0
+    for key, cap in (("equity", rules["equity_cap"]), ("gold", rules["gold_cap"])):
+        value = _to_float(out.get(key))
+        if value is not None and value > cap:
+            moved += value - cap
+            out[key] = round(cap, 1)
+    if moved:
+        out["debt"] = round((_to_float(out.get("debt")) or 0.0) + moved, 1)
+    return out
 
 
 class InvestmentEngine:
@@ -84,7 +166,8 @@ class InvestmentEngine:
             diff = 100 - total
             blended["equity"] = round(blended.get("equity", 0) + diff, 1)
 
-        return blended
+        # Horizon and risk caps apply after the blend (short horizon / low risk).
+        return apply_plan_caps(blended, profile)
 
     # ─── SIP Calculator ───────────────────────────────────────────────────
 
@@ -241,29 +324,36 @@ class InvestmentEngine:
         tax_bracket = Decimal("0.30") if monthly_income > 100000 else Decimal("0.20") if monthly_income > 50000 else Decimal("0.05")
         running_80c = 0
 
+        rules = plan_rules(profile)
+
         # ── Equity SIP ────────────────────────────────────────────────────
         if equity_sip > 0:
-            elss_amt, nifty_amt, midcap_amt = apportion_rupees(equity_sip, [35, 40, 25])
-            overflow = max(0, elss_amt - 12500)
+            weights = [35 if rules["elss_allowed"] else 0, 40, 25 if rules["midcap_allowed"] else 0]
+            elss_amt, nifty_amt, midcap_amt = apportion_rupees(equity_sip, weights)
+            # ELSS has no deposit cap; the 80C deduction share is kept to the PPF-equivalent monthly amount.
+            overflow = max(0, elss_amt - SECTION_80C_LIMIT // 12)
             elss_amt -= overflow
-            extra_nifty, extra_midcap = apportion_rupees(overflow, [40, 25])
+            extra_nifty, extra_midcap = apportion_rupees(overflow, weights[1:])
             nifty_amt += extra_nifty
             midcap_amt += extra_midcap
 
-            sip_plan.append({
-                "instrument":      "ELSS Fund (Direct plan)",
-                "category":        "Equity — Tax Saving",
-                "monthly_amount":  elss_amt,
-                "rationale":       "80C tax saving with equity returns. 3 year lock-in.",
-                "expected_return": "10-12% per annum"
-            })
-            running_80c += elss_amt * 12
+            if elss_amt > 0:
+                sip_plan.append({
+                    "instrument":      "ELSS Fund (Direct plan)",
+                    "category":        "Equity — Tax Saving",
+                    "monthly_amount":  elss_amt,
+                    "rationale":       "80C deduction under the old tax regime only, with equity returns. 3 year lock-in.",
+                    "expected_return": "10-12% per annum"
+                })
+                running_80c += elss_amt * 12
 
             sip_plan.append({
                 "instrument":      "Nifty 50 Index Fund (Direct plan)",
                 "category":        "Equity — Large Cap Index",
                 "monthly_amount":  nifty_amt,
-                "rationale":       "Core equity holding. Low cost. Market returns.",
+                "rationale":       ("Small large-cap share only: money needed within 3 years should not depend on the market."
+                                    if rules["short_horizon"] else
+                                    "Core equity holding. Low cost. Market returns."),
                 "expected_return": "11-13% per annum"
             })
 
@@ -278,26 +368,32 @@ class InvestmentEngine:
 
         # ── Debt SIP ──────────────────────────────────────────────────────
         if debt_sip > 0:
-            ppf_amt, liquid_amt = apportion_rupees(debt_sip, [60, 40])
-            overflow = max(0, ppf_amt - 12500)
-            ppf_amt -= overflow
+            ppf_amt, liquid_amt = apportion_rupees(debt_sip, [60 if rules["ppf_allowed"] else 0, 40])
+            ppf_amt, overflow = cap_monthly("ppf", ppf_amt)   # PPF: Rs 1,50,000 a year (engines/product_limits.py)
             liquid_amt += overflow
 
-            sip_plan.append({
-                "instrument":      "PPF — Public Provident Fund",
-                "category":        "Fixed Income — Government",
-                "monthly_amount":  ppf_amt,
-                "rationale":       "EEE tax treatment. Government-backed; the government sets the rate each quarter (7.1% here).",
-                "expected_return": "7.1% tax free"
-            })
-            running_80c += ppf_amt * 12
+            if ppf_amt > 0:
+                sip_plan.append({
+                    "instrument":      "PPF — Public Provident Fund",
+                    "category":        "Fixed Income — Government",
+                    "monthly_amount":  ppf_amt,
+                    "rationale":       ("Government-backed long-term saving with tax-free interest; 15-year lock-in. "
+                                        "Under the new regime it gives no 80C deduction."
+                                        if rules["new_regime"] else
+                                        "EEE tax treatment (80C deduction only under the old regime). Government-backed; "
+                                        "the government sets the rate each quarter (7.1% here). 15-year lock-in."),
+                    "expected_return": "7.1% tax free"
+                })
+                if not rules["new_regime"]:
+                    running_80c += ppf_amt * 12
 
             if liquid_amt > 0:
                 sip_plan.append({
                     "instrument":      "Liquid Fund (Direct plan)",
                     "category":        "Fixed Income — Liquid",
                     "monthly_amount":  liquid_amt,
-                    "rationale":       "Better than FD for short term parking.",
+                    "rationale":       ("No lock-in and low volatility, for money you may need within 3 years."
+                                        if rules["short_horizon"] else "Better than FD for short term parking."),
                     "expected_return": "6.5-7% per annum"
                 })
 
@@ -312,14 +408,16 @@ class InvestmentEngine:
             })
 
         # ── Tax Plan ──────────────────────────────────────────────────────
-        running_80c  = min(running_80c, 150000)
-        tax_plan["section_80C"]["instrument"]      = "ELSS + PPF"
+        running_80c  = 0 if rules["new_regime"] else min(running_80c, SECTION_80C_LIMIT)
+        tax_plan["section_80C"]["instrument"]      = "" if rules["new_regime"] else "ELSS + PPF"
+        if rules["new_regime"]:
+            tax_plan["regime_note"] = "New regime: no 80C, 80CCD(1B) or 80D deduction."
         tax_plan["section_80C"]["amount"]          = round(running_80c)
-        tax_plan["section_80C"]["remaining_limit"] = max(0, 150000 - round(running_80c))
+        tax_plan["section_80C"]["remaining_limit"] = max(0, SECTION_80C_LIMIT - round(running_80c))
 
         tax_saved_80c   = round(running_80c * tax_bracket)
         tax_saved_nps   = tax_plan["section_80CCD_1B"]["tax_saved"]
-        tax_saved_80d   = round(25000 * tax_bracket)
+        tax_saved_80d   = 0 if rules["new_regime"] else round(25000 * tax_bracket)
 
         tax_plan["total_tax_saved_annually"] = tax_saved_80c + tax_saved_nps + tax_saved_80d
 
@@ -335,7 +433,8 @@ class InvestmentEngine:
             "total_sip":     None if eligibility.available_paise is None else total_sip,
             "tax_plan":      tax_plan,
             "emergency_gap": round(emergency_gap),
-            "investable":    None if eligibility.available_paise is None else investable
+            "investable":    None if eligibility.available_paise is None else investable,
+            "plan_notes":    plan_notes(profile),
         }
 
     # ─── Retirement Calculator ────────────────────────────────────────────

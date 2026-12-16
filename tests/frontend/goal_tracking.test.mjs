@@ -69,7 +69,7 @@ test('test_view_shows_every_state_in_its_own_words_with_indian_rupees', () => {
   assert.ok(html.includes('Gap ₹2,67,000 a month'));
   assert.ok(html.includes('₹0 a month needed') && html.includes('Target amount already set aside'));
   assert.ok(html.includes('₹40,000 still to set aside'));
-  assert.ok(html.includes('Safe to invest each month') && html.includes('₹25,000'));
+  assert.ok(html.includes('Estimated amount left each month') && html.includes('₹25,000'));
   assert.ok(html.includes('All goals together need each month') && html.includes('₹2,92,000'));
   assert.ok(html.includes('Combined gap each month'));
   assert.ok(html.includes('₹4,80,000 ÷ 24 = ₹20,000 a month'));

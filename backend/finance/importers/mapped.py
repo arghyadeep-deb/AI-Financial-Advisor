@@ -73,12 +73,55 @@ def _money(text, *, negate=False, allow_negative=True):
     return -value if negate else value
 
 
+ZERO = re.compile(r'^-?0+(\.0{1,2})?$')
+
+
+def _empty(text):
+    """Blank, or a plain zero such as 0 or 0.00, counts as empty in the unused debit/credit column."""
+    return not text or bool(ZERO.match(text))
+
+
 def balance_paise(text):
     """Exact optional statement balance from the user; raises MappingError('invalid_balance')."""
     try:
         return _money(str(text).strip())
     except MappingError as exc:
         raise MappingError('invalid_balance') from exc
+
+
+def _name(headers, mapping, attr, fallback):
+    index = getattr(mapping, attr)
+    if index is not None and index < len(headers) and headers[index].strip():
+        return headers[index].strip()[:40]
+    return fallback
+
+
+def _problem(line, code, detail, headers, mapping):
+    """An error entry that says the row, the column and what to change (code stays stable)."""
+    out = {'line': line, 'code': code}
+    if code == 'invalid_amount' and detail:
+        col = detail['column']
+        label = {'amount': _name(headers, mapping, 'amount_column', 'amount'), 'debit': _name(headers, mapping, 'debit_column', 'debit'),
+                 'credit': _name(headers, mapping, 'credit_column', 'credit')}.get(col, 'debit/credit')
+        out['column'] = label
+        out['message'] = f"Row {line}, column '{label}': {detail['hint']}"
+    elif code == 'invalid_date':
+        label = _name(headers, mapping, 'date_column', 'date')
+        out['column'] = label
+        out['message'] = f"Row {line}, column '{label}': the date does not match the format you chose. Change the date format or correct the date."
+    elif code == 'invalid_description':
+        label = _name(headers, mapping, 'description_column', 'description')
+        out['column'] = label
+        out['message'] = f"Row {line}, column '{label}': the description is empty or longer than 200 characters. Fill it in or shorten it."
+    elif code == 'future_date':
+        label = _name(headers, mapping, 'date_column', 'date')
+        out['column'] = label
+        out['message'] = f"Row {line}, column '{label}': the date is in the future. Correct the date."
+    elif code == 'duplicate_reference':
+        label = _name(headers, mapping, 'reference_column', 'reference')
+        out['column'] = label
+        out['message'] = f"Row {line}, column '{label}': this reference already appears on an earlier row. Make it unique or leave it empty."
+    return out
 
 
 def preview(content, mapping, *, max_rows, max_bytes, sample=20, opening_paise=None, closing_paise=None):
@@ -105,7 +148,8 @@ def preview(content, mapping, *, max_rows, max_bytes, sample=20, opening_paise=N
                           mapping.amount_column, mapping.debit_column, mapping.credit_column) if i is not None]
     for line, fields in body:
         if len(fields) <= max(needed):
-            errors.append({'line': line, 'code': 'missing_columns'})
+            errors.append({'line': line, 'code': 'missing_columns', 'message': f'Row {line} has {len(fields)} columns but the mapping needs at least {max(needed)+1}. '
+                           'Check the separator, or fix or remove this row.'})
             continue
         problems = []
         try:
@@ -120,26 +164,37 @@ def preview(content, mapping, *, max_rows, max_bytes, sample=20, opening_paise=N
         if not 1 <= len(description) <= 200:
             problems.append('invalid_description')
         amount = None
+        detail = None
         try:
             if mapping.amount_mode == 'signed':
                 amount = _money(_cell(fields, mapping.amount_column))
             else:
                 debit, credit = _cell(fields, mapping.debit_column), _cell(fields, mapping.credit_column)
-                if bool(debit) == bool(credit):
+                debit_empty, credit_empty = _empty(debit), _empty(credit)
+                if debit_empty and credit_empty:
+                    detail = {'column': 'debit/credit', 'hint': 'Both the debit and credit cells are empty or zero. Enter the amount in one of them.'}
                     raise MappingError('invalid_amount')
-                amount = (_money(debit, negate=True, allow_negative=False) if debit
+                if not debit_empty and not credit_empty:
+                    detail = {'column': 'debit/credit', 'hint': 'Both the debit and credit cells have an amount. Keep the amount in one and clear (or set to 0) the other.'}
+                    raise MappingError('invalid_amount')
+                amount = (_money(debit, negate=True, allow_negative=False) if credit_empty
                           else _money(credit, allow_negative=False))
             if amount == 0:
                 raise MappingError('invalid_amount')
         except MappingError:
             problems.append('invalid_amount')
+            if detail is None:
+                column = 'amount' if mapping.amount_mode == 'signed' else ('debit' if not _empty(_cell(fields, mapping.debit_column)) else 'credit')
+                detail = {'column': column, 'hint': f'The {column} value is not a valid amount. Use digits with at most 2 decimals and no currency symbol '
+                          '(for example 1,250.50), and no minus sign in a debit or credit column.' if mapping.amount_mode != 'signed'
+                          else 'The amount is empty, zero or not a valid number. Use digits with at most 2 decimals, negative for money out, and not zero.'}
         reference = (_cell(fields, mapping.reference_column) or '')[:80] or None
         if reference and reference in references:
             problems.append('duplicate_reference')
         if reference:
             references.add(reference)
         if problems:
-            errors.extend({'line': line, 'code': p} for p in problems)
+            errors.extend(_problem(line, p, detail, headers, mapping) for p in problems)
             continue
         key = (posted, amount, description)
         if key in seen:

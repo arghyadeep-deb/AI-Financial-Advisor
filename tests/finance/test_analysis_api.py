@@ -20,6 +20,12 @@ def user(client):
     return {"Authorization": f"Bearer {body['access_token']}"}, body["user_id"]
 
 
+def allow_model(client, h):
+    r = client.post("/privacy/consents", headers=h, json={"purpose": "model_inference", "granted": True,
+                                                          "notice_version": "synthetic-inr-v1"})
+    assert r.status_code < 300, r.text
+
+
 def save(client, h, **over):
     r = client.post("/profile", json={**BASE, **over}, headers=h)
     assert r.status_code == 200, r.text
@@ -72,7 +78,7 @@ def test_optimistic_concurrency_conflict_returns_409(client):
 
 
 @pytest.mark.parametrize("field,value", [
-    ("monthly_income", 0), ("monthly_income", -5), ("monthly_expenses", -1), ("monthly_income", 12.345),
+    ("monthly_income", -5), ("monthly_expenses", -1), ("monthly_income", 12.345),
     ("monthly_income", 1e30), ("existing_savings", "abc"), ("existing_debts", 10 ** 15),
     ("credit_score", 299), ("credit_score", 901), ("monthly_debt_payment", -1),
 ])
@@ -307,6 +313,7 @@ def test_model_cannot_publish_a_surplus_during_a_deficit(client, monkeypatch):
                   "key_numbers": {"monthly_surplus": 10000, "recommended_sip": 27500}}
     monkeypatch.setattr(sa, "call_llm", lambda **kw: json.dumps(fabricated))
     h, _ = user(client)
+    allow_model(client, h)
     save(client, h)
     out = run(client, h)
     s = out["results"]["summary"]
@@ -320,6 +327,7 @@ def test_model_cannot_publish_a_surplus_during_a_deficit(client, monkeypatch):
 def test_model_amount_not_traceable_to_deterministic_outputs_is_rejected(client, monkeypatch):
     import agents.summary_agent as sa
     h, _ = user(client)
+    allow_model(client, h)
     save(client, h, monthly_income=100000, monthly_expenses=40000, existing_savings=240000)
     bad = {"executive_summary": "You will have Rs 98,76,543 by next year.", "top_priorities": [], "quick_wins": [],
            "personalized_message": "ok", "key_numbers": {}}

@@ -215,7 +215,7 @@ export function ledgerRows(snap: any): LedgerRow[] {
     const avail = isNum(snap.available_contribution_paise) ? snap.available_contribution_paise - (snap.available_contribution_paise % 100) : null;
     if (isNum(avail) && flow > 0 && flow - avail > 0) rows.push({ op: "−", label: "Kept back as buffer", value: formatPaise(flow - avail) });
   }
-  if (isNum(snap.available_contribution_paise)) rows.push({ op: "=", label: "Safe to invest", value: formatPaise(snap.available_contribution_paise - (snap.available_contribution_paise % 100)), kind: "total" });
+  if (isNum(snap.available_contribution_paise)) rows.push({ op: "=", label: "Estimated amount left", value: formatPaise(snap.available_contribution_paise - (snap.available_contribution_paise % 100)), kind: "total" });
   return rows;
 }
 
@@ -524,6 +524,11 @@ export function InvestmentResults({ inv, snap, sim, start, headline, taxEstimate
   const tax = inv.tax_saving_plan || {};
   const lump: any[] = inv.lumpsum_suggestions || [];
   const gated = inv.allocation_status?.status === "gated" ? String(inv.allocation_status.reason || "") : "";
+  // Horizon, risk and tax-regime rules the split follows (from the server), shown so no advice reads as contradicting them.
+  const notes: string[] = Array.isArray(inv.plan_notes) ? inv.plan_notes.filter((n: unknown) => typeof n === "string" && n) : [];
+  // The saved Tax (preview) estimate says the new regime is lower: no 80C deduction applies, same wording as the Tax tab.
+  const newRegime = !!taxEstimate && taxEstimate.status === "estimate" && taxEstimate.lower_regime === "new";
+  const planUsesTaxProducts = (inv.monthly_sip_plan || []).some((r: any) => /elss|tax[- ]sav/i.test(`${r?.instrument || ""} ${r?.category || ""}`));
   return (
     <>
       {headline}
@@ -534,6 +539,7 @@ export function InvestmentResults({ inv, snap, sim, start, headline, taxEstimate
       ) : (
         <>
           {gated ? <Banner kind="info">{tidy(gated)}</Banner> : null}
+          {notes.length && !gated ? <Card title="Why the split looks like this"><TextList items={notes.map((n) => tidy(n))} /></Card> : null}
           {splitCard(inv, safe)}
           <SipTable inv={inv} safe={safe} />
           {lump.length ? <Card title="One-time suggestions"><TextList items={lump.map((l) => `${l.instrument}: ${formatINR(l.amount)}. ${l.rationale || ""}`)} /></Card> : null}
@@ -558,6 +564,7 @@ export function InvestmentResults({ inv, snap, sim, start, headline, taxEstimate
           : tax.total_tax_saved_annually === null || tax.total_tax_saved_annually === undefined
             ? <p className="an-muted">Not available. Tax figures need details we do not have yet.</p>
             : <p>Estimated annual tax saved: {formatINR(tax.total_tax_saved_annually)}</p>}
+        {newRegime ? <p>Your Tax tab estimate says the new regime is lower. The new regime gives no 80C or 80CCD(1B) deduction, so ELSS, PPF and NPS are not suggested here to save tax.{planUsesTaxProducts ? " This plan was made before that estimate; run it again to drop the tax-saving fund." : ""}</p> : null}
       </Card> : null}
       {!none && !withheld && !gated && inv.key_advice ? <Card title="Key advice"><p>{tidy(inv.key_advice)}</p></Card> : null}
       {!none && inv.disclaimer ? <p className="an-disclaimer">{/market risk/i.test(String(inv.disclaimer)) ? MARKET_RISK : tidy(inv.disclaimer)}</p> : null}

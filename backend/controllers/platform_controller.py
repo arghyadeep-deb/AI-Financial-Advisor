@@ -30,12 +30,25 @@ def download_export(request_id: str, ctx: AuthContext = Depends(get_auth_context
         headers={'Cache-Control': 'no-store', 'Content-Disposition': 'attachment; filename="account-export.json"',
                  'X-Content-Type-Options': 'nosniff'})
 
+def ai_providers():
+    """Outside model providers that may receive prompts if the user allows model_inference. Names and
+    countries only: no keys, key counts or model ids."""
+    from utils import llm_brain
+    found = []
+    if llm_brain.GROQ_KEYS:
+        found.append({"name": "Groq", "country": "United States"})
+    if llm_brain.GOOGLE_KEYS:
+        found.append({"name": "Google Gemini", "country": None})
+    return found
+
+
 @router.get("/privacy/consents")
 def consent_status(ctx: AuthContext = Depends(get_auth_context), db: Session = Depends(get_db)):
     from backend.services.consent_service import allowed, choice
     purposes = ("model_inference", "tracing")
     return {**{purpose: allowed(db, ctx.user.id, purpose) for purpose in purposes},
-            "choices": {purpose: choice(db, ctx.user.id, purpose) for purpose in purposes}}
+            "choices": {purpose: choice(db, ctx.user.id, purpose) for purpose in purposes},
+            "providers": ai_providers()}
 
 @router.post("/privacy/export")
 def export(payload: Reauthentication, response: Response, ctx: AuthContext = Depends(get_auth_context),

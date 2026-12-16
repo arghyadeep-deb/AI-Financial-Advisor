@@ -5,9 +5,25 @@ parse-or-fallback, and call-or-fallback. Each agent keeps its own field
 mapping (the ``on_parsed`` callback) and its own deterministic fallback.
 """
 import json
+from contextlib import contextmanager
+from contextvars import ContextVar
 from decimal import Decimal
 
 from backend.core.money import format_inr
+
+
+# Whether the current analysis run may send data to an outside model provider. Default is no:
+# only the caller that has checked the user's model_inference choice may turn it on.
+_MODEL_CONSENT: ContextVar[bool] = ContextVar("model_consent", default=False)
+
+
+@contextmanager
+def model_consent(granted: bool):
+    token = _MODEL_CONSENT.set(bool(granted))
+    try:
+        yield
+    finally:
+        _MODEL_CONSENT.reset(token)
 
 
 def strip_code_fences(raw: str) -> str:
@@ -39,6 +55,11 @@ def call_agent(llm, *, system_prompt: str, user_message: str, max_tokens: int,
 
     ``llm`` is the caller's own ``call_llm`` reference so per-agent patching keeps working.
     """
+    if not _MODEL_CONSENT.get():
+        result = fallback()
+        result["fallback_used"] = True
+        result["consent_off"] = True
+        return result
     try:
         raw = llm(
             system_prompt=system_prompt,

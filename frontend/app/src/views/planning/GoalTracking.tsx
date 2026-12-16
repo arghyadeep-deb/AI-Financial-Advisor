@@ -41,7 +41,7 @@ export function GoalTrackingView({ data }: { data: Tracking }) {
         <>
           {data.summary ? <p className="mn-note-2">{data.summary}</p> : null}
           <dl className="mn-facts">
-            <div><dt>Safe to invest each month</dt><dd>{room === null ? "Not checked yet" : money(room)}</dd></div>
+            <div><dt>Estimated amount left each month</dt><dd>{room === null ? "Not checked yet" : money(room)}</dd></div>
             <div><dt>All goals together need each month</dt><dd>{money(data.combined_required_monthly_paise)}</dd></div>
             {data.combined_gap_monthly_paise ? <div><dt>Combined gap each month</dt><dd>{money(data.combined_gap_monthly_paise)}</dd></div> : null}
           </dl>

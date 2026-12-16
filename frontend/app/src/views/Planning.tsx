@@ -252,9 +252,14 @@ export function Planning() {
       Debts listed here are for planning. They do not change the profile figure.
     </Banner>
   ) : null;
-  const goalNote = profile && (profile.financial_goals || []).length ? (
-    <p className="mn-note-2">Your profile also lists goals in words: {(profile.financial_goals as string[]).join(", ")}. Those guide the advice. The goals below track money set aside.</p>
-  ) : null;
+  const profileGoals = profile ? ((profile.financial_goals || []) as string[]) : [];
+  const goalNote = (
+    <div className="mn-stack-sm" data-testid="goal-sections">
+      <p className="mn-note-2"><strong>Tracked goals</strong> are the dated targets you add below, each with an amount and a date, so progress can be checked. <strong>Goals you listed in your profile</strong> are free text that guide the advice; they are not tracked here.</p>
+      {profileGoals.length ? <p className="mn-note-2"><strong>Goals you listed in your profile:</strong> {profileGoals.join(", ")}.</p> : null}
+      <h3 className="mn-note-2"><strong>Tracked goals</strong></h3>
+    </div>
+  );
   void DEFS;
 
   return (

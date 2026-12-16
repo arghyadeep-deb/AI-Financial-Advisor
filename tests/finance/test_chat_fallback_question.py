@@ -25,7 +25,8 @@ def test_before_reserves_question_gets_the_before_reserves_breakdown():
 def test_unrelated_question_keeps_the_investment_fallback():
     snap = build_snapshot(REVIEW_FIXTURE, owner_id=1)
     reply = deterministic_reply("Mira", snap, "What should I do this weekend?")
-    assert "available to invest" in reply
+    # Chat calls the monthly amount the "estimated amount left" (Dec 16), never "safe to invest".
+    assert "estimated amount left" in reply and "safe to invest" not in reply.lower()
     assert "40,000" not in reply
 
 

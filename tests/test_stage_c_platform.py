@@ -21,7 +21,8 @@ def test_lifecycle_api(client, tmp_path, monkeypatch):
     assert client.get('/privacy/consents', headers=a).json() == {
         'model_inference': False, 'tracing': False,
         'choices': {'model_inference': {'state': 'never_chosen', 'granted': None},
-                    'tracing': {'state': 'never_chosen', 'granted': None}}}
+                    'tracing': {'state': 'never_chosen', 'granted': None}},
+        'providers': []}
     assert client.post('/privacy/export', headers=a, json={'password': 'wrong'}).status_code == 401
     exported = client.post('/privacy/export', headers=a, json={'password': 'Fictional-safe-pass-987'})
     assert exported.status_code == 200 and exported.headers['cache-control'] == 'no-store'

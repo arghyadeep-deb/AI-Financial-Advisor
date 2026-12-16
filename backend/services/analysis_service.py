@@ -23,7 +23,8 @@ from agents.graph_executor import GraphExecutor
 from backend.core.money import paise_to_float
 from backend.models.models import Analysis, FinancialProfile, FinancialState
 from backend.services import output_guard
-from backend.services.profile_service import ProfileService, snapshot_for, to_agent_dict
+from backend.services.profile_service import (ProfileService, assumed_zero_inputs, input_notes,
+                                              snapshot_for, to_agent_dict)
 from engines.cashflow import RULE_VERSION
 from engines.advice import contribution_eligibility, saved_contribution_eligibility
 from engines.financial_health_engine import FinancialHealthEngine
@@ -91,6 +92,7 @@ class AnalysisService:
         agent_profile["monthly_shortfall"] = paise_to_float(snapshot.shortfall_paise)
         if "existing_investments" not in overrides:
             self._count_saved_funds(user_id, agent_profile)
+        self._attach_tax_regime(user_id, agent_profile)
 
         record = Analysis(
             id=str(uuid.uuid4()), user_id=user_id, kind=analysis_type, status="running",
@@ -103,12 +105,17 @@ class AnalysisService:
                  record.id, analysis_type, started_revision, is_scenario)
 
         try:
-            if analysis_type == "full":
-                output = self.executor.execute_full_analysis(agent_profile)
-            elif analysis_type == "quick":
-                output = self.executor.execute_quick_analysis(agent_profile)
-            else:
-                output = self.executor.execute_single(analysis_type, agent_profile)
+            # Model-written wording leaves the app only with the user's model_inference choice;
+            # otherwise every agent uses its rules-based fallback. The numbers are the same either way.
+            from agents._llm_json import model_consent
+            from backend.services.consent_service import allowed as consent_allowed
+            with model_consent(consent_allowed(self.db, user_id, "model_inference")):
+                if analysis_type == "full":
+                    output = self.executor.execute_full_analysis(agent_profile)
+                elif analysis_type == "quick":
+                    output = self.executor.execute_quick_analysis(agent_profile)
+                else:
+                    output = self.executor.execute_single(analysis_type, agent_profile)
             results = output.get("results", {})
             errors = output.get("errors", {})
             engine_health = FinancialHealthEngine().calculate(agent_profile) if "health" in results else None
@@ -158,6 +165,8 @@ class AnalysisService:
             "stale": stale,
             "section_status": section_status,
             "snapshot": snapshot.to_dict(),
+            # Blank optional balances counted as 0 for this run, and what each affects.
+            "assumed_zero_inputs": input_notes(assumed_zero_inputs(profile, overrides)),
         }
 
     # ── read ──────────────────────────────────────────────────────────────
@@ -217,7 +226,24 @@ class AnalysisService:
             "section_status": {**sect_status, "_meta": meta},
             "by_kind": by_kind,
             "snapshot": newest.snapshot or {},
+            "assumed_zero_inputs": input_notes(assumed_zero_inputs(profile)) if profile else [],
         }
+
+    def _attach_tax_regime(self, user_id: int, agent_profile: Dict[str, Any]) -> None:
+        """The lower regime from the saved Tax (preview) estimate, so the Portfolio plan
+        never pushes 80C products when the new regime (no 80C deduction) is lower."""
+        try:
+            from backend.services import tax_suggestions_service
+            est = tax_suggestions_service.saved_estimate(self.db, user_id)
+        except Exception:                                   # the plan never fails on the tax preview
+            log.warning("tax estimate unavailable for plan rules", exc_info=True)
+            return
+        if not est or est.get("status") != "estimate":
+            return
+        agent_profile["tax_regime"] = est.get("lower_regime")
+        diff = est.get("difference_old_minus_new_paise")
+        if isinstance(diff, int):
+            agent_profile["tax_regime_saving_rupees"] = abs(diff) // 100
 
     def _no_plan_goals(self, user_id: int) -> bool:
         """Goal tracking is on and no goal is saved in Plan, so the summary must not speak of goals as set up."""

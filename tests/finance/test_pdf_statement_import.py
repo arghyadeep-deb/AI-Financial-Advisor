@@ -285,7 +285,7 @@ def test_flag_on_formats_and_raw_upload_points_to_the_pdf_option(client, db_engi
     assert 'application/pdf' in formats['accepted_types'] and formats['ocr'] == 'disabled'
     r = client.post(f"/statement-accounts/{acct['id']}/uploads", headers={**a, 'Content-Type': 'application/pdf'},
                     content=statement('sbi'))
-    assert r.status_code == 415 and 'Upload a CSV or PDF from any bank' in r.json()['detail']
+    assert r.status_code == 415 and 'Upload a CSV or PDF (tested formats)' in r.json()['detail']
     # Sent as text to the sample-format box, a PDF is still quarantined by the text parser, with a pointer.
     r = client.post(f"/statement-accounts/{acct['id']}/uploads", headers={**a, 'Content-Type': 'text/plain'},
                     content=b'%PDF-1.7 made-up')
@@ -293,7 +293,7 @@ def test_flag_on_formats_and_raw_upload_points_to_the_pdf_option(client, db_engi
     _process_all(db_engine)
     job = client.get('/statement-imports/' + r.json()['id'], headers=a).json()
     assert (job['state'], job['error_code']) == ('quarantined', 'unsupported_pdf')
-    assert 'Upload a CSV or PDF from any bank' in job['error_message']
+    assert 'Upload a CSV or PDF (tested formats)' in job['error_message']
 
 
 @pytest.mark.parametrize('content,code,message', [

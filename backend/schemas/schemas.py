@@ -87,10 +87,11 @@ class FinancialProfileRequest(BaseModel):
 
     # Personal
     age:             int = Field(ge=18, le=80)
-    employment_type: str = Field(pattern="^(salaried|self_employed|business)$")
+    employment_type: str = Field(pattern="^(salaried|self_employed|business|student|retired|other)$")
 
     # Income
-    monthly_income:   MoneyIn = Field(gt=0)
+    # Zero is a valid declared income (e.g. a student or someone between jobs).
+    monthly_income:   MoneyIn = Field(ge=0)
     monthly_expenses: MoneyIn = Field(ge=0)
 
     # Existing wealth
@@ -165,6 +166,8 @@ class FinancialProfileResponse(BaseModel):
     monthly_credit_spend_paise: Optional[int] = None
     top_spend_categories: Optional[List[str]]
     needs_reentry:        List[str] = Field(default_factory=list)
+    # Optional balances left blank and counted as 0 for analysis, with what each affects.
+    assumed_zero_inputs:  List[Dict[str, Any]] = Field(default_factory=list)
     created_at:           datetime
     updated_at:           datetime
 
@@ -175,7 +178,7 @@ class ScenarioOverrides(BaseModel):
     """One-off what-if values.  Never persisted to the saved profile."""
     model_config = ConfigDict(extra="forbid")
 
-    monthly_income:       Optional[MoneyIn] = Field(default=None, gt=0)
+    monthly_income:       Optional[MoneyIn] = Field(default=None, ge=0)
     monthly_expenses:     Optional[MoneyIn] = Field(default=None, ge=0)
     existing_savings:     Optional[MoneyIn] = Field(default=None, ge=0)
     existing_investments: Optional[MoneyIn] = Field(default=None, ge=0)
@@ -186,7 +189,7 @@ class ScenarioOverrides(BaseModel):
     age:                  Optional[int]     = Field(default=None, ge=18, le=80)
     risk_tolerance:       Optional[str]     = Field(default=None, pattern="^(low|moderate|high|very_high)$")
     investment_horizon:   Optional[str]     = Field(default=None, pattern="^(short|medium|long)$")
-    employment_type:      Optional[str]     = Field(default=None, pattern="^(salaried|self_employed|business)$")
+    employment_type:      Optional[str]     = Field(default=None, pattern="^(salaried|self_employed|business|student|retired|other)$")
     financial_goals:      Optional[List[str]] = Field(default=None, max_length=20)
     top_spend_categories: Optional[List[str]] = Field(default=None, max_length=20)
 
@@ -219,6 +222,8 @@ class AnalysisResponse(BaseModel):
     stale:            bool = False
     section_status:   Dict[str, Any] = Field(default_factory=dict)
     snapshot:         Dict[str, Any] = Field(default_factory=dict)
+    # Optional inputs left blank and counted as 0 for this run, with what each affects.
+    assumed_zero_inputs: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 # ─── Chat ─────────────────────────────────────────────────────────────────────
@@ -313,6 +318,7 @@ class LastAnalysisResponse(BaseModel):
     section_status:   Dict[str, Any] = Field(default_factory=dict)
     by_kind:          Dict[str, Any] = Field(default_factory=dict)
     snapshot:         Dict[str, Any] = Field(default_factory=dict)
+    assumed_zero_inputs: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 # ─── Health Check ─────────────────────────────────────────────────────────────

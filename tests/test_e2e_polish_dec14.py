@@ -283,7 +283,8 @@ def test_mapped_import_row_dated_indias_today_is_not_in_the_future(early_morning
     content = b"date,description,amount\n2026-12-14,Tea,-120.00\n2026-12-15,Lunch,-250.00\n"
     result = preview(content, mapping, max_rows=10, max_bytes=10_000)
     assert [r["posting_date"] for r in result["all_rows"]] == ["2026-12-14"]
-    assert result["errors"] == [{"line": 3, "code": "future_date"}]
+    assert [(e["line"], e["code"]) for e in result["errors"]] == [(3, "future_date")]
+    assert result["errors"][0]["message"]
 
 
 def test_synthetic_statement_ending_indias_today_is_accepted(early_morning_in_india):

@@ -479,7 +479,7 @@ def test_mapped_csv_preview_problems_block_import_then_confirm_works(page, live_
     page.set_input_files("#mp_file", bad)
     page.get_by_role("button", name="Preview").click()
     expect(page.get_by_text("Fix these before importing")).to_be_visible()
-    expect(page.get_by_text("The amount is not a valid number")).to_be_visible()
+    expect(page.get_by_text("not a valid number")).to_be_visible()
     assert not page.get_by_role("button", name="Import").count()
     good = write_csv(synthetic, "good.csv", "Date,Narration,Amount\n01/10/2025,Salary,\"1,00,000.50\"\n02/10/2025,=HYPERLINK(1),-2500.25\n")
     page.set_input_files("#mp_file", good)

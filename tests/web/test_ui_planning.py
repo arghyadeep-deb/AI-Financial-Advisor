@@ -76,6 +76,7 @@ def test_budget_goal_debt_create_and_edit(page, live_url, tracker, synthetic):
         data={'label': 'Synthetic funding', 'token': 'SYNTH_GOAL', 'account_type': 'synthetic_debit'})
     assert response.status == 201
     account = response.json()
+    page.reload()  # accounts are read when the page opens
     cases = [
         ('budgets', 'budget', {'month': '2026-11', 'amount0': '100.01'}, '2026-11', 'month', '2026-12', '2026-12'),
         ('goals', 'goal', {'label': 'Synthetic goal', 'target_paise': '999.99', 'target_date': '2027-11-01',
@@ -87,7 +88,11 @@ def test_budget_goal_debt_create_and_edit(page, live_url, tracker, synthetic):
     for kind, singular, values, title, edit_key, edit_value, edited_title in cases:
         plan_add(page, singular)
         for key, value in values.items():
-            page.locator('#' + kind + '-new' + key).fill(value)
+            field = page.locator('#' + kind + '-new' + key)
+            if field.evaluate('el => el.tagName') == 'SELECT':
+                field.select_option(str(value))
+            else:
+                field.fill(value)
         if kind != 'budgets':  # Budget creation now records its reason automatically.
             page.locator('#' + kind + '-newreason').fill('Synthetic creation')
         page.get_by_role('button', name='Create ' + singular, exact=True).click()

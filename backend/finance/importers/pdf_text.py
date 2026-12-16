@@ -503,6 +503,8 @@ def preview(parsed, *, max_rows):
     unknown = {number for number, row in enumerate(parsed['rows'], 1)
                if row['debit'] is None and row['credit'] is None}
     for problem in result['errors'] + result['warnings']:
+        problem.pop('message', None)            # CSV wording names CSV columns; the PDF view words its own problems
+        problem.pop('column', None)
         if problem['line']:
             problem['line'] -= 1                # CSV line 2 is statement row 1
         if 'other_line' in problem:

@@ -64,6 +64,11 @@ export function Statements() {
     <>
       <PageHeader title="Statements" subtitle={SUB} />
       <div className="mn-gap"><Banner kind="info">{pdf ? "Nothing is added to your records until you confirm it. This is a limited preview: bank CSVs, text PDF statements and the sample format." : "Nothing is added to your records until you confirm it. This is a limited preview: sample format only, no PDF."}</Banner></div>
+      <ol className="mn-steps" aria-label="Import steps" data-testid="import-steps" style={{ listStyle: "none", display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", padding: 0, margin: "0 0 16px" }}>
+        {[["1", "Upload", "Choose your account and a CSV or text statement, and check the rows it shows."], ["2", "Review", "Look over each imported row, fix categories and see whether the balances add up."], ["3", "Confirm", "Confirm the import. Nothing counts toward your records until you do."]].map(([n, t, d]) => (
+          <li key={n}><p className="mn-strong">Step {n}: {t}</p><p className="mn-note">{d}</p></li>
+        ))}
+      </ol>
       <SectionCard>
         <Section id="st-before" title="Before you upload" hint="What is accepted and what happens to your file.">
           <ul className="mn-bullets">
@@ -72,6 +77,7 @@ export function Statements() {
             ) : (
               <li>Accepted: CSV or plain-text files. Not accepted yet: PDFs (including password-protected ones; no password is ever asked for or kept), photos and scanned pages (nothing is read by OCR).</li>
             )}
+            <li>Tested formats: CSV with Date, Description, Debit, Credit and Balance columns (or a single signed Amount column), and text-based statements. PDFs from some bank layouts may not read; a CSV export from your bank is the reliable route.</li>
             <li>Your file is stored encrypted and kept for {fmt.source_retention_days || "a limited number of"} days, then removed.</li>
             <li>File contents are never sent to an AI model or any outside service.</li>
             <li>You can export or delete your data any time from <a href="#/settings">Settings</a>.</li>
@@ -90,7 +96,7 @@ export function Statements() {
             <div className="mn-actions"><Button type="submit">Add account</Button></div>
           </form>
         </Section>
-        <Section id="st-upload" title="Upload a sample-format file" hint={pdf ? "This box is only for Advisor's own sample file layout. For your bank's statement, use \"Upload a CSV or PDF from any bank\" just below." : "This box is only for Advisor's own sample file layout. For your bank's statement, use \"Upload a CSV from any bank\" just below."}>
+        <Section id="st-upload" title="Upload a sample-format file" hint={pdf ? "This box is only for Advisor's own sample file layout. For your bank's statement, use \"Upload a CSV or PDF (tested formats)\" just below." : "This box is only for Advisor's own sample file layout. For your bank's statement, use \"Upload a CSV (tested format)\" just below."}>
           {!rows.length ? <p className="mn-note-2">Add an account first.</p> : (
             <form className="mn-form" onSubmit={upload} noValidate aria-label="Upload a statement">
               <div className="mn-grid">
@@ -106,7 +112,7 @@ export function Statements() {
             </form>
           )}
         </Section>
-        {rows.length ? <Section id="st-csv" title={pdf ? "Upload a CSV or PDF from any bank" : "Upload a CSV from any bank"} hint={pdf ? "Map a CSV's columns yourself, or choose a text PDF statement. You check every row first." : "Map the columns yourself. You check every row first."}><Mapped accounts={rows} onChange={refresh} pdf={pdf} /></Section> : null}
+        {rows.length ? <Section id="st-csv" title={pdf ? "Upload a CSV or PDF (tested formats)" : "Upload a CSV (tested format)"} hint={pdf ? "Map a CSV's columns yourself, or choose a text PDF statement. You check every row first." : "Map the columns yourself. You check every row first."}><Mapped accounts={rows} onChange={refresh} pdf={pdf} /></Section> : null}
         <Section id="st-imports" title="Your imports" hint="Each upload waits for your review before it counts." stack><Imports tick={tick} onChange={refresh} /></Section>
       </SectionCard>
     </>

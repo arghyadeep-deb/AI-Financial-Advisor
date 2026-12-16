@@ -3,6 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
+from backend.core.india_date import india_date_of
 from pydantic_core import PydanticCustomError
 from engines.credit_bands import GOOD_FROM, SCALE_MAX, SCALE_MIN, STALE_AFTER_DAYS, band_for
 
@@ -75,7 +76,7 @@ def describe(entry, *, today=None):
         'dispute_route': 'https://www.cibil.com/consumer-dispute-resolution' if
             (entry.bureau_label or '').strip().casefold() == 'cibil' else None,
         'dispute_next_action': 'Contact the issuing bureau through its official dispute process. No correction or score improvement is promised.',
-        'entered_on': entry.created_at.date().isoformat() if isinstance(entry.created_at, datetime) else None,
+        'entered_on': india_date_of(entry.created_at).isoformat() if isinstance(entry.created_at, datetime) else None,
         'trend': None, 'trend_status': 'unavailable_manual_observations_not_normalized',
         'loan_eligibility': None,
         'note': 'User-reported and unverified.' + (' Older than 90 days; please update it.' if age > STALE_AFTER_DAYS else '')}
@@ -139,6 +140,27 @@ def shown_score(profile_score, latest):
         out['other_entry'] = {'score': dated.get('score'), 'as_of': dated.get('as_of'),
                               'bureau_label': dated.get('bureau_label')}
     return out
+
+
+def newer_entry(db, user_id, entry):
+    """The owner's entry dated AFTER ``entry`` (newest first), or None when ``entry`` is the latest-dated one.
+
+    A backdated entry (an older score typed in later) belongs in history only: the current score,
+    the one on the profile that Health uses, follows the latest-dated entry. Ties on the date are
+    not backdated, since the newest entry on the same day is what ``credit_view`` shows as latest.
+    """
+    from backend.models.models import ManualCreditEntry
+    return db.query(ManualCreditEntry).filter(ManualCreditEntry.user_id == user_id,
+        ManualCreditEntry.id != entry.id, ManualCreditEntry.as_of > entry.as_of).order_by(
+        ManualCreditEntry.as_of.desc(), ManualCreditEntry.created_at.desc()).first()
+
+
+def saved_entry(db, user_id, entry):
+    """``describe()`` of a just-saved entry, plus whether it is backdated and should leave the current score alone."""
+    newer = newer_entry(db, user_id, entry)
+    return {**describe(entry), 'backdated': newer is not None,
+            'updates_current_score': newer is None,
+            'latest_dated': None if newer is None else {'score': newer.score, 'as_of': newer.as_of.date().isoformat()}}
 
 
 def credit_view(db, user_id):

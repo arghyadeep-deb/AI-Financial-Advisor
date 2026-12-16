@@ -100,6 +100,9 @@ export function parseINR(text: unknown): number | null {
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** formatDate("2026-11-08") or a Date or an ISO timestamp -> "8 Nov 2026". Unreadable input is returned as given, or "—" when empty. */
+/** The one timezone for user-facing dates. Matches backend/core/india_date.py. */
+export const IST = "Asia/Kolkata";
+
 export function formatDate(input: unknown): string {
   if (input === null || input === undefined || input === "") return "—";
   let y: number, m: number, d: number;
@@ -108,7 +111,9 @@ export function formatDate(input: unknown): string {
   } else {
     const dt = input instanceof Date ? input : new Date(input as string | number);
     if (Number.isNaN(dt.getTime())) return String(input);
-    y = dt.getFullYear(); m = dt.getMonth(); d = dt.getDate();
+    // Every user-facing date is India's calendar date (Asia/Kolkata), never the browser's or UTC's.
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: IST, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(dt);
+    y = Number(parts.find((p) => p.type === "year")?.value); m = Number(parts.find((p) => p.type === "month")?.value) - 1; d = Number(parts.find((p) => p.type === "day")?.value);
   }
   return `${d} ${MONTHS[m]} ${y}`;
 }

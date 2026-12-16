@@ -159,6 +159,8 @@ export function Landing() {
           <nav aria-label="Pilot information">
             <a href="#main" onClick={e=>{e.preventDefault();jump('l3-data-notice');}}>Pilot data notice</a>
             <a href="#main" onClick={e=>{e.preventDefault();jump('l3-control');}}>Pilot help & limits</a>
+            <a href="#/privacy">Privacy Policy</a>
+            <a href="#/terms">Terms of Service</a>
             <a href="#/login">Log in<Arrow/></a>
           </nav>
         </div>
