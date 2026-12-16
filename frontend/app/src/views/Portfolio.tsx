@@ -368,6 +368,7 @@ function FundCodeForm({ row, revision, onSaved }: { row: any; revision: number; 
 function CurrentValues() {
   const [v, setV] = useState<any>(null);
   const [state, setState] = useState<"loading" | "hidden" | "error" | "ready">("loading");
+  const [canEdit, setCanEdit] = useState(false);  // adding/removing a holding is an owner-only preview
   const [tick, setTick] = useState(0);
   const changed = useHoldingsTick();
 
@@ -378,6 +379,7 @@ function CurrentValues() {
       const cap = await api("/capabilities/current-values");
       if (!live) return;
       if (!cap.ok || cap.data?.state !== "enabled") { setState("hidden"); return; }
+      setCanEdit(cap.data?.holdings_edit !== false);
       const r = await api("/portfolio/current-values");
       if (!live) return;
       // 404: the pilot preview went off in between. Show nothing, so the page is exactly as before.
@@ -393,7 +395,7 @@ function CurrentValues() {
   const rows: any[] = v?.holdings || [];
   const revision = typeof v?.holdings_revision === "number" ? v.holdings_revision : 0;
   if (v?.status === "no_holdings" || !rows.length) {
-    return <Card title="Add a holding"><AddHoldingForm revision={revision} /></Card>;
+    return canEdit ? <Card title="Add a holding"><AddHoldingForm revision={revision} /></Card> : null;
   }
   const complete = typeof v.total_value_paise === "number";
   return (
@@ -432,7 +434,7 @@ function CurrentValues() {
                     <summary>{r.fund_code ? "Change fund code" : "Match to an AMFI fund"}</summary>
                     <FundCodeForm row={r} revision={v.holdings_revision} onSaved={holdingsChanged} />
                   </details>
-                  <RemoveHolding row={r} revision={v.holdings_revision} />
+                  {canEdit ? <RemoveHolding row={r} revision={v.holdings_revision} /> : null}
                 </td>
                 <td className={"ui-right" + gainClass(r.gain_paise)}>{gainText(r.gain_paise, r.gain_bps)}</td>
               </tr>
@@ -443,10 +445,10 @@ function CurrentValues() {
       <p className="pf-obs-note">{sourceLine(v.nav_source)} Funds are matched by ISIN, then AMFI scheme code, then exact scheme name.</p>
       <p className="pf-obs-note">Stock prices: we have no free live source we may use, so stocks show the dated price you entered.</p>
       <p className="pf-obs-note">{v.notice}</p>
-      <details className="pf-add">
+      {canEdit ? <details className="pf-add">
         <summary>Add a holding</summary>
         <AddHoldingForm revision={revision} />
-      </details>
+      </details> : null}
     </Card>
   );
 }

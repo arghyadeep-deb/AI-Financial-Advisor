@@ -43,13 +43,20 @@ _cache: AmfiNavCache | None = None
 def capability():
     """disabled | enabled, answered with 200 so a page can check before it asks for values
     (the values route itself answers 404 while the pilot preview is off)."""
-    if not config.pilot_preview_active:
+    if not config.current_values_active:
         return {'feature': 'current_values', 'state': 'disabled',
                 'notice': 'Current values are not available in this build.'}
-    return {'feature': 'current_values', 'state': 'enabled'}
+    # Adding and removing holdings is still the owner-only preview; the page hides those controls without it.
+    return {'feature': 'current_values', 'state': 'enabled', 'holdings_edit': bool(config.pilot_preview_active)}
 
 
 def enabled():
+    if not config.current_values_active:
+        raise HTTPException(404, 'Resource not found.')
+
+
+def edit_enabled():
+    """Add or remove a holding: owner-only preview (invite-only sign-up with an invite list)."""
     if not config.pilot_preview_active:
         raise HTTPException(404, 'Resource not found.')
 
@@ -57,7 +64,7 @@ def enabled():
 def check_fund_codes_allowed(payload: HoldingsWrite):
     """Fund codes are part of the pilot preview. With it off, a book that sets one is refused exactly
     like any other unknown field was before (422), so the stored shape stays as it was."""
-    if config.pilot_preview_active:
+    if config.current_values_active:
         return
     if any(o.fund_code is not None for o in payload.data.observations):
         raise HTTPException(422, 'Fund codes are not available in this build.')
@@ -236,7 +243,7 @@ def _write_book(db, owner, payload, observations, inventory_complete):
 
 def add_holding(db, owner, payload: HoldingAdd):
     """Add one holding. The rest of the list is kept as it is and confirmed again as of today."""
-    enabled()
+    edit_enabled()
     account = payload.account_ref.strip()
     name = payload.instrument_id.strip()
     if not account or not name:
@@ -268,7 +275,7 @@ def add_holding(db, owner, payload: HoldingAdd):
 
 def remove_holding(db, owner, payload: HoldingRemove):
     """Take one holding out of the list. The rest is kept as it is and confirmed again as of today."""
-    enabled()
+    edit_enabled()
     _, data = _latest_book(db, owner)
     if data is None:
         raise HTTPException(404, 'Portfolio resource not found.')

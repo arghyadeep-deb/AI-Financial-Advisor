@@ -260,6 +260,12 @@ class Config:
         return bool(self.AMFI_NAV_ENABLED and self.PILOT_PREVIEW_FEATURES)
 
     @property
+    def current_values_active(self) -> bool:
+        """Current values and fund NAV matching: on while PILOT_PREVIEW_FEATURES is on, with open sign-up too.
+        Adding and removing holdings stays an owner-only preview (pilot_preview_active)."""
+        return bool(self.PILOT_PREVIEW_FEATURES)
+
+    @property
     def goal_tracking_active(self) -> bool:
         """Goal tracking: GOAL_TRACKING_ENABLED if set, else PILOT_PREVIEW_FEATURES. Independent of sign-up mode."""
         return bool(self.PILOT_PREVIEW_FEATURES if self.GOAL_TRACKING_ENABLED is None else self.GOAL_TRACKING_ENABLED)
