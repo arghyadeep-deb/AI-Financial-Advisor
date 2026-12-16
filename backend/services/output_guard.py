@@ -511,7 +511,79 @@ def _guard_investment(inv: Dict[str, Any], snap: FinanceSnapshot, profile: Dict[
         cleaned, changed, investing = clean_tip_text(inv.get(key), snap, allowed)
         if changed:
             inv[key] = cleaned or (invest_line(snap) if investing and key == "key_advice" else "")
-    return constrain_investment_output(inv, profile, snapshot=snap)
+    return apply_plan_rules(constrain_investment_output(inv, profile, snapshot=snap), profile)
+
+
+_NEW_REGIME_TAX_PUSH = re.compile(
+    r"\b(80c|80ccd\w*|80d|deductions?|elss|ppf|nps|tax[- ]sav\w*|tax[- ]saver)\b", re.I)
+_RISKY_EQUITY = re.compile(r"\b(mid[- ]?caps?|small[- ]?caps?|flexi[- ]?caps?|direct stocks?|single stocks?)\b", re.I)
+_LOCKIN_PRODUCTS = re.compile(r"\b(elss|ppf|nps|sovereign gold|sgbs?|mid[- ]?caps?|small[- ]?caps?)\b", re.I)
+_LONG_ONLY = re.compile(r"\b(elss|ppf|nps|lock[- ]?in|sovereign gold|sgbs?|long[- ]term|10\+? years|7\+? years)\b", re.I)
+
+
+def _plan_rule_patterns(profile: Dict[str, Any]) -> List["re.Pattern[str]"]:
+    from engines.investment_engine import plan_rules
+    rules = plan_rules(profile or {})
+    pats = []
+    if rules["new_regime"]:
+        pats.append(_NEW_REGIME_TAX_PUSH)
+    if rules["short_horizon"] or rules["low_risk"]:
+        pats.append(_RISKY_EQUITY)
+    if rules["short_horizon"]:
+        pats.append(_LONG_ONLY)
+    return pats
+
+
+def _drop_conflicting_sentences(text: Any, pats) -> Any:
+    if not isinstance(text, str) or not pats:
+        return text
+    parts = re.split(r"(?<=[.!?])\s+", text.strip())
+    kept = [p for p in parts if not any(rx.search(p) for rx in pats)]
+    return " ".join(kept).strip()
+
+
+def _summary_plan_rules(s: Dict[str, Any], profile: Dict[str, Any]) -> None:
+    """The summary may not contradict the plan's horizon, risk or tax-regime rules either."""
+    # "Long-term" alone is too broad for the summary; only the product pushes are dropped there.
+    pats = [_LOCKIN_PRODUCTS if rx is _LONG_ONLY else rx for rx in _plan_rule_patterns(profile)]
+    if not pats or not isinstance(s, dict):
+        return
+    for key in ("executive_summary", "personalized_message"):
+        if isinstance(s.get(key), str):
+            s[key] = _drop_conflicting_sentences(s[key], pats)
+    for key in ("top_priorities", "quick_wins"):
+        items = s.get(key)
+        if isinstance(items, list):
+            s[key] = [x for x in items if not any(
+                rx.search(x.get("action", "") if isinstance(x, dict) else str(x)) for rx in pats)]
+
+
+def apply_plan_rules(inv: Dict[str, Any], profile: Dict[str, Any]) -> Dict[str, Any]:
+    """No wording may contradict the horizon, risk or tax-regime rules the split follows.
+
+    Short horizon (<3 years): no mid/small caps, lock-ins or long-term pitches.
+    Low risk: no mid/small caps or single stocks.  New regime lower (saved Tax
+    estimate): no ELSS/PPF/NPS/80C deduction pitches.  The deterministic
+    ``plan_notes`` say why.
+    """
+    if not isinstance(inv, dict):
+        return inv
+    from engines.investment_engine import plan_notes
+    pats = _plan_rule_patterns(profile)
+    if pats:
+        for key in ("key_advice", "stock_strategy_note"):
+            if key in inv:
+                inv[key] = _drop_conflicting_sentences(inv.get(key), pats)
+        inv["lumpsum_suggestions"] = [
+            x for x in (inv.get("lumpsum_suggestions") or [])
+            if isinstance(x, dict) and not any(rx.search(f"{x.get('instrument', '')} {x.get('rationale', '')}")
+                                               for rx in pats)]
+        inv["stock_recommendations"] = [
+            x for x in (inv.get("stock_recommendations") or [])
+            if isinstance(x, dict) and not any(rx.search(f"{x.get('company', '')} {x.get('sector', '')}")
+                                               for rx in pats)]
+    inv["plan_notes"] = plan_notes(profile or {})
+    return inv
 
 
 _HEALTH_RESTRICTED = re.compile(
@@ -1878,6 +1950,7 @@ def enforce(results: Dict[str, Any], errors: Dict[str, Any], snapshot: FinanceSn
         allowed = allowed_amounts(snapshot, det_parts, agent_profile)
         notes: Dict[str, Any] = {}
         results["summary"] = _guard_summary(results["summary"], snapshot, results, allowed, notes)
+        _summary_plan_rules(results["summary"], agent_profile)
         results["summary"]["projection"] = projection_availability(agent_profile)
         if notes:
             section_status["summary"]["narrative"] = notes

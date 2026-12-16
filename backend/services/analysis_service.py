@@ -92,6 +92,7 @@ class AnalysisService:
         agent_profile["monthly_shortfall"] = paise_to_float(snapshot.shortfall_paise)
         if "existing_investments" not in overrides:
             self._count_saved_funds(user_id, agent_profile)
+        self._attach_tax_regime(user_id, agent_profile)
 
         record = Analysis(
             id=str(uuid.uuid4()), user_id=user_id, kind=analysis_type, status="running",
@@ -227,6 +228,22 @@ class AnalysisService:
             "snapshot": newest.snapshot or {},
             "assumed_zero_inputs": input_notes(assumed_zero_inputs(profile)) if profile else [],
         }
+
+    def _attach_tax_regime(self, user_id: int, agent_profile: Dict[str, Any]) -> None:
+        """The lower regime from the saved Tax (preview) estimate, so the Portfolio plan
+        never pushes 80C products when the new regime (no 80C deduction) is lower."""
+        try:
+            from backend.services import tax_suggestions_service
+            est = tax_suggestions_service.saved_estimate(self.db, user_id)
+        except Exception:                                   # the plan never fails on the tax preview
+            log.warning("tax estimate unavailable for plan rules", exc_info=True)
+            return
+        if not est or est.get("status") != "estimate":
+            return
+        agent_profile["tax_regime"] = est.get("lower_regime")
+        diff = est.get("difference_old_minus_new_paise")
+        if isinstance(diff, int):
+            agent_profile["tax_regime_saving_rupees"] = abs(diff) // 100
 
     def _no_plan_goals(self, user_id: int) -> bool:
         """Goal tracking is on and no goal is saved in Plan, so the summary must not speak of goals as set up."""

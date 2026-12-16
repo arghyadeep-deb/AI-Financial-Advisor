@@ -6,7 +6,7 @@ from utils.llm_brain import call_llm
 from agents._llm_json import call_agent, parse_json_reply, money
 from intelligence.system_prompts import INVESTMENT_AGENT_PROMPT
 from rag.rag_pipeline import build_investment_context, build_stock_context
-from engines.investment_engine import InvestmentEngine
+from engines.investment_engine import InvestmentEngine, plan_notes, plan_rules
 from engines.risk_engine import RiskEngine
 from engines.advice import constrain_investment_output, projection_availability
 
@@ -83,11 +83,12 @@ def _determine_stock_strategy(age: int, risk_category: str, horizon: str) -> dic
 
     base = strategies[age_group].copy()
 
-    if risk in {"low"} and age_group in {"early_career", "growth_phase"}:
-        base["index_allocation"] = min(80, base["index_allocation"] + 20)
-        base["midcap_allocation"] = max(0, base["midcap_allocation"] - 20)
+    if risk in {"low"}:
+        # Low risk: large-cap index only, at every age (no mid-cap or small-cap).
+        base["index_allocation"] = min(100, base["index_allocation"] + base["midcap_allocation"])
+        base["midcap_allocation"] = 0
         base["smallcap_allowed"] = False
-        base["approach"] += " Reduced risk exposure due to low risk tolerance."
+        base["approach"] = "Low risk: a broad large-cap index only, no growth tilt."
 
     if risk in {"high", "very_high"} and age_group in {"mid_career", "pre_retirement"}:
         base["midcap_allocation"] = min(20, base["midcap_allocation"] + 10)
@@ -98,7 +99,7 @@ def _determine_stock_strategy(age: int, risk_category: str, horizon: str) -> dic
         base["midcap_allocation"] = 0
         base["index_allocation"] = min(90, base["index_allocation"] + 20)
         base["holding_period"] = "1-3 years"
-        base["approach"] += " Short horizon prioritizes index-heavy allocation."
+        base["approach"] = "Money is needed within 3 years, so any equity stays small and in a broad large-cap index."
     elif hz == "medium":
         base["smallcap_allowed"] = False
         base["holding_period"] = "3-5 years"
@@ -108,8 +109,11 @@ def _determine_stock_strategy(age: int, risk_category: str, horizon: str) -> dic
     base["horizon"] = hz
     base["strategy_note"] = (
         f"Age {age} ({age_group.replace('_', ' ')}), risk {risk}, horizon {hz}: "
-        f"{base['index_allocation']}% core index, {base['midcap_allocation']}% midcap, "
-        f"rest in selected stocks. {base['approach']}"
+        + (f"{base['index_allocation']}% core index, {base['midcap_allocation']}% midcap, rest in selected stocks. "
+           if base['midcap_allocation'] else
+           "broad large-cap index only. " if risk == "low" or hz == "short" else
+           f"{base['index_allocation']}% core index, rest in selected large-cap stocks. ")
+        + base['approach']
     )
     return base
 
@@ -119,6 +123,22 @@ def _fallback_stocks(risk_tolerance: str, age: int, allocation: dict, horizon: s
     risk = _normalize_risk(risk_tolerance)
     hz   = str(horizon or "long").lower().strip()
     strategy = _determine_stock_strategy(age=age, risk_category=risk, horizon=hz)
+
+    if risk == "low" or hz == "short":
+        # Low risk or money needed within 3 years: a broad large-cap index only.
+        return [
+            {
+                "company": "Nifty 50 Index Fund",
+                "symbol": "NIFTY50_INDEX",
+                "sector": "Diversified Index",
+                "allocation_percent": 100,
+                "investment_style": "Index, Core",
+                "why_now": ("Money needed within 3 years: keep any equity small and in a broad large-cap index."
+                            if hz == "short" else
+                            "Low risk: broad large-cap index only, no mid-cap, small-cap or single stocks."),
+                "ideal_holding_period": strategy["holding_period"]
+            }
+        ]
 
     if age >= 55:
         return [
@@ -386,8 +406,13 @@ USER PROFILE:
 - Horizon: {horizon} | Goals: {goals}
 - Monthly Income: {rs(monthly_income)} | Surplus: {rs(monthly_surplus)}
 
+PLAN RULES (must not be contradicted):
+{json.dumps(plan_notes(enriched_profile)) or "[]"}
+
 INSTRUCTIONS:
 1. Use the EXACT SIP plan and allocation from engine; explain contribution constraints
+   - Never suggest products the PLAN RULES exclude (e.g. ELSS/PPF/NPS for tax when the new regime is lower,
+     mid-cap/small-cap or lock-in products for a short horizon or low risk)
 2. Add rationale for each SIP instrument based on user profile
 3. Stock section: 4-6 stocks from universe above
    - Always include Nifty 50 Index Fund as core
@@ -467,6 +492,7 @@ def _parse_response(
             horizon        = horizon
         )
         result["stock_strategy_note"] = strategy["strategy_note"]
+        result["plan_notes"] = sip_data.get("plan_notes", [])
         if "tax_saving_plan" not in result:
             result["tax_saving_plan"] = sip_data["tax_plan"]
 
@@ -504,7 +530,16 @@ def _fallback_response(
     surplus_savings  = max(0, existing_savings - emergency_needed)
     lumpsum          = []
 
-    if surplus_savings > 10000:
+    rules = plan_rules(profile)
+    if surplus_savings > 10000 and (rules["short_horizon"] or rules["low_risk"] or rules["new_regime"]):
+        equity_share = Decimal(str(rules["equity_cap"])) / 100 if not rules["short_horizon"] else Decimal("0")
+        lumpsum = [{"instrument": "Liquid Fund (Direct plan)",
+                    "amount": round(surplus_savings * (1 - equity_share)),
+                    "rationale": "Savings above the emergency fund, kept liquid and low-volatility."}]
+        if equity_share > 0:
+            lumpsum.insert(0, {"instrument": "Nifty 50 Index Fund", "amount": round(surplus_savings * equity_share),
+                               "rationale": "Small large-cap index share, within the equity cap for your risk choice."})
+    elif surplus_savings > 10000:
         lumpsum = [
             {"instrument": "Nifty 50 Index Fund", "amount": round(surplus_savings * Decimal("0.50")),
              "rationale": "Deploy surplus into equity for long term growth."},
@@ -535,6 +570,7 @@ def _fallback_response(
         "projected_corpus_10yr":    None,
         "projected_corpus_20yr":    None,
         "stock_strategy_note":      strategy["strategy_note"],
+        "plan_notes":               sip_data.get("plan_notes", []),
         "key_advice":               "Review confirmed cash-flow capacity and missing assumptions before making an investment plan.",
         "disclaimer":               "Mutual fund and stock investments are subject to market risks. Read all scheme-related documents carefully before investing.",
         "parse_error":              True

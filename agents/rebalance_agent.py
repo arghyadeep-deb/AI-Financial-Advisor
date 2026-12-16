@@ -5,6 +5,7 @@ from utils.llm_brain import call_llm
 from agents._llm_json import call_agent, parse_json_reply
 from intelligence.system_prompts import REBALANCE_AGENT_PROMPT
 from rag.retriever import get_portfolio_allocation
+from engines.investment_engine import apply_plan_caps, plan_rules
 
 
 @traceable(
@@ -34,7 +35,9 @@ def run_rebalance_agent(
     current_alloc   = investment_result.get("portfolio_allocation", {})
     total_sip       = investment_result.get("total_monthly_investment", 0)
     sip_plan        = investment_result.get("monthly_sip_plan", [])
-    target_alloc    = get_portfolio_allocation(profile)
+    # Same horizon/risk caps as the plan, so the target never asks for more equity than the split allows.
+    target_alloc    = apply_plan_caps(get_portfolio_allocation(profile), profile)
+    short_horizon   = plan_rules(profile)["short_horizon"]
 
     drift_analysis    = _calculate_drift(current_alloc, target_alloc, existing_invest)
     needs_rebalancing = any(abs(d["drift_numeric"]) >= 5 for d in drift_analysis)
@@ -81,7 +84,7 @@ Respond in valid JSON only. No extra text. No markdown.
 
     fallback_args = (
         drift_analysis, needs_rebalancing, method,
-        current_alloc, target_alloc, existing_invest, total_sip, sip_plan
+        current_alloc, target_alloc, existing_invest, total_sip, sip_plan, short_horizon
     )
     return call_agent(
         call_llm,
@@ -115,16 +118,16 @@ def _calculate_drift(current_alloc, target_alloc, portfolio_value):
 
 def _parse_response(raw, drift_analysis, needs_rebalancing,
                     method, current_alloc, target_alloc,
-                    portfolio_value, total_sip, sip_plan):
+                    portfolio_value, total_sip, sip_plan, short_horizon=False):
     return parse_json_reply(raw, lambda data: data, lambda: _fallback_response(
         drift_analysis, needs_rebalancing, method,
-        current_alloc, target_alloc, portfolio_value, total_sip, sip_plan
+        current_alloc, target_alloc, portfolio_value, total_sip, sip_plan, short_horizon
     ))
 
 
 def _fallback_response(drift_analysis, needs_rebalancing, method,
                        current_alloc, target_alloc, portfolio_value,
-                       total_sip, sip_plan):
+                       total_sip, sip_plan, short_horizon=False):
     if not needs_rebalancing:
         return {
             "needs_rebalancing":   False,
@@ -143,7 +146,8 @@ def _fallback_response(drift_analysis, needs_rebalancing, method,
 
     for asset in underweight:
         to_instrument = {
-            "debt": "A liquid fund or PPF",
+            # PPF locks money for 15 years: not for money needed within 3 years.
+            "debt": "A liquid fund" if short_horizon else "A liquid fund or PPF",
             "gold": "Sovereign Gold Bonds or Gold ETF"
         }.get(asset["asset_class"], "Nifty 50 Index Fund")
 
