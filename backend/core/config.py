@@ -61,6 +61,11 @@ class Config:
     # in production. It only takes effect while sign-up is invite-only with a non-empty invite list, so
     # opening sign-up to the public switches these features off again. See docs/pilot/before-public-launch.md.
     PILOT_PREVIEW_FEATURES = os.getenv('PILOT_PREVIEW_FEATURES', 'false').strip().lower() == 'true'
+    # Goal tracking, text-PDF statement import and AMFI fund values are NOT part of the invite-only preview:
+    # they follow PILOT_PREVIEW_FEATURES but stay on with open sign-up. Each can be set on its own
+    # (GOAL_TRACKING_ENABLED / STATEMENT_PDF_ENABLED = true|false); unset means "same as PILOT_PREVIEW_FEATURES".
+    GOAL_TRACKING_ENABLED = (os.getenv('GOAL_TRACKING_ENABLED', '').strip().lower() == 'true') if os.getenv('GOAL_TRACKING_ENABLED', '').strip() else None
+    STATEMENT_PDF_ENABLED = (os.getenv('STATEMENT_PDF_ENABLED', '').strip().lower() == 'true') if os.getenv('STATEMENT_PDF_ENABLED', '').strip() else None
     # Mutual fund NAVs from AMFI's free public file (NAVAll.txt), downloaded server-side and cached in
     # memory. Only ever used while the pilot preview is active (see amfi_nav_active); on by default
     # there, and AMFI_NAV_ENABLED=false turns the download off while keeping the rest of the preview.
@@ -250,8 +255,19 @@ class Config:
 
     @property
     def amfi_nav_active(self) -> bool:
-        """Live AMFI NAV download: AMFI_NAV_ENABLED (default on), and only while the invite-only pilot preview is on."""
-        return bool(self.AMFI_NAV_ENABLED and self.pilot_preview_active)
+        """Live AMFI NAV download: AMFI_NAV_ENABLED (default on) while PILOT_PREVIEW_FEATURES is on.
+        Works with open sign-up too; it is not tied to the invite list."""
+        return bool(self.AMFI_NAV_ENABLED and self.PILOT_PREVIEW_FEATURES)
+
+    @property
+    def goal_tracking_active(self) -> bool:
+        """Goal tracking: GOAL_TRACKING_ENABLED if set, else PILOT_PREVIEW_FEATURES. Independent of sign-up mode."""
+        return bool(self.PILOT_PREVIEW_FEATURES if self.GOAL_TRACKING_ENABLED is None else self.GOAL_TRACKING_ENABLED)
+
+    @property
+    def pdf_statements_active(self) -> bool:
+        """Text-PDF statement import: STATEMENT_PDF_ENABLED if set, else PILOT_PREVIEW_FEATURES. Independent of sign-up mode."""
+        return bool(self.PILOT_PREVIEW_FEATURES if self.STATEMENT_PDF_ENABLED is None else self.STATEMENT_PDF_ENABLED)
 
     @property
     def households_active(self) -> bool:

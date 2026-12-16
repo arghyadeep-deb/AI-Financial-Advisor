@@ -16,7 +16,7 @@ def test_blueprint_is_free_tier_external_database_and_never_auto_deploys():
     assert service["type"] == "web" and service["plan"] == "free" and service["autoDeployTrigger"] == "off"
     assert "databases" not in blueprint and "disk" not in service      # no Render Postgres, no paid disk
     env = {entry["key"]: entry for entry in service["envVars"]}
-    assert env["SIGNUP_INVITE_ONLY"]["value"] == "true"
+    assert env["SIGNUP_INVITE_ONLY"]["value"] == "false"   # sign-up is open; the owner-only preview also needs it true plus an invite list
     for secret in ("DATABASE_URL", "SIGNUP_ALLOWED_EMAILS"):
         assert env[secret] == {"key": secret, "sync": False}
     assert env["STORAGE_KEY_SEED"].get("generateValue") is True and "STORAGE_KEYS_JSON" not in env

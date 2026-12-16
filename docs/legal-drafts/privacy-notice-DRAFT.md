@@ -30,7 +30,7 @@ Complaints: Arghyadeep Deb, at arghyadeepdeb020703@gmail.com. `[UNRESOLVED: lawy
 
 ## 2. What this is
 
-Advisor is a free, invite-only test pilot for personal money planning in India, until March 2027.
+Advisor is a free test pilot for personal money planning in India, until March 2027.
 It is an educational tool, not financial advice.
 For now it is for fictional figures only. Please do not enter real financial or
 identity information. `[UNRESOLVED: change this line when real-data use is approved]`

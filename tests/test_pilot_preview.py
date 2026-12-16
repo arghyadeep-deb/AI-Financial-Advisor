@@ -54,3 +54,31 @@ def test_household_capability_follows_preview(monkeypatch, db_engine, synthetic_
         _pilot(monkeypatch)
         assert household_service.capability(db, user.id)['state'] == 'empty'
         assert household_service.capability(db, user.id, 'protection')['state'] == 'empty'
+
+
+@pytest.mark.parametrize('invite_only,emails', [(False, frozenset()), (False, frozenset({'owner@example.com'})), (True, frozenset({'owner@example.com'}))])
+def test_goal_tracking_pdf_statements_and_amfi_ignore_sign_up_mode(production, monkeypatch, invite_only, emails):
+    """These three are not part of the owner-only preview: open sign-up must not switch them off."""
+    _pilot(monkeypatch, invite_only=invite_only, emails=emails)
+    monkeypatch.setattr(config, 'AMFI_NAV_ENABLED', True)
+    assert config.goal_tracking_active and config.pdf_statements_active and config.amfi_nav_active
+
+
+def test_open_sign_up_keeps_the_six_owner_preview_features_off_but_the_three_on(production, monkeypatch):
+    _pilot(monkeypatch, invite_only=False, emails=frozenset())
+    assert not config.pilot_preview_active and not config.households_active and not named_products_enabled()
+    assert config.goal_tracking_active and config.pdf_statements_active
+
+
+def test_the_three_follow_the_preview_switch_and_their_own_overrides(production, monkeypatch):
+    _pilot(monkeypatch, preview=False, invite_only=False, emails=frozenset())
+    monkeypatch.setattr(config, 'AMFI_NAV_ENABLED', True)
+    monkeypatch.setattr(config, 'GOAL_TRACKING_ENABLED', None)
+    monkeypatch.setattr(config, 'STATEMENT_PDF_ENABLED', None)
+    assert not (config.goal_tracking_active or config.pdf_statements_active or config.amfi_nav_active)
+    monkeypatch.setattr(config, 'GOAL_TRACKING_ENABLED', True)
+    monkeypatch.setattr(config, 'STATEMENT_PDF_ENABLED', True)
+    assert config.goal_tracking_active and config.pdf_statements_active
+    _pilot(monkeypatch, preview=True, invite_only=False, emails=frozenset())
+    monkeypatch.setattr(config, 'GOAL_TRACKING_ENABLED', False)
+    assert not config.goal_tracking_active and config.pdf_statements_active

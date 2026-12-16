@@ -29,7 +29,7 @@ Contact: [SUPPORT EMAIL]
 
 ## 2. The pilot
 
-Advisor is a free, invite-only test pilot until March 2027. It is an educational tool, not advice.
+Advisor is a free test pilot until March 2027. It is an educational tool, not advice.
 It may change, stop, or be reset at any time.
 `[UNRESOLVED: whether data is kept after the pilot, notice period]`
 Use fictional figures only. Do not enter real financial or identity information.

@@ -18,7 +18,7 @@ const PRIVACY: Section[] = [
     <p>Contact and support: arghyadeepdeb020703@gmail.com. We aim to reply within 1 to 2 days.</p>
     <p>Complaints: Arghyadeep Deb, at the same address.<Pending>whether a postal address and fixed complaint timelines are required</Pending></p></> },
   { title: "2. What this is", body: <>
-    <p>Advisor is a free, invite-only test pilot for personal money planning in India, until March 2027. It is an educational tool, not financial advice.</p>
+    <p>Advisor is a free test pilot for personal money planning in India, until March 2027. It is an educational tool, not financial advice.</p>
     <p>For now it is for fictional figures only. Please do not enter real financial or identity information.<Pending>this line changes when real-data use is approved</Pending></p></> },
   { title: "3. What we collect and why", body: <>
     <ul>
@@ -92,7 +92,7 @@ const TERMS: Section[] = [
     <p>Operator: Arghyadeep Deb, an individual, India.<Pending>city</Pending></p>
     <p>Contact:<Pending>support email (the Privacy Policy lists the one used for pilot support)</Pending> "You" means the person who creates an account.</p></> },
   { title: "2. The pilot", body: <>
-    <p>Advisor is a free, invite-only test pilot until March 2027. It is an educational tool, not advice. It may change, stop, or be reset at any time.<Pending>whether data is kept after the pilot, notice period</Pending></p>
+    <p>Advisor is a free test pilot until March 2027. It is an educational tool, not advice. It may change, stop, or be reset at any time.<Pending>whether data is kept after the pilot, notice period</Pending></p>
     <p>Use fictional figures only. Do not enter real financial or identity information.<Pending>replace this when real-data use is approved</Pending></p></> },
   { title: "3. What the service does", body: <ul>
     <li>Lets you enter profile figures and see surplus, a health score and a plan.</li>
