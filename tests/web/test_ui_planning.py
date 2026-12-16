@@ -87,7 +87,11 @@ def test_budget_goal_debt_create_and_edit(page, live_url, tracker, synthetic):
     for kind, singular, values, title, edit_key, edit_value, edited_title in cases:
         plan_add(page, singular)
         for key, value in values.items():
-            page.locator('#' + kind + '-new' + key).fill(value)
+            field = page.locator('#' + kind + '-new' + key)
+            if field.evaluate('el => el.tagName') == 'SELECT':
+                field.select_option(value)
+            else:
+                field.fill(value)
         if kind != 'budgets':  # Budget creation now records its reason automatically.
             page.locator('#' + kind + '-newreason').fill('Synthetic creation')
         page.get_by_role('button', name='Create ' + singular, exact=True).click()

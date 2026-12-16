@@ -44,7 +44,7 @@ def test_notifications_invalid_quiet_hours_network_and_conflict_preserve_input(p
     page.get_by_label('Quiet hours end', exact=False).select_option('6')
     page.route('**/preferences', lambda route: route.fulfill(status=409, json={'detail': 'Changed'}) if route.request.method == 'PUT' else route.continue_())
     page.get_by_role('button', name='Save reminder preferences').click()
-    expect(page.get_by_role('alert')).to_contain_text('your input is preserved')
+    expect(page.get_by_role('alert')).to_contain_text('your typing is kept')
     expect(page.get_by_label('Quiet hours start', exact=False)).to_have_value('22')
     page.unroute('**/preferences')
     page.route('**/preferences', lambda route: route.abort())

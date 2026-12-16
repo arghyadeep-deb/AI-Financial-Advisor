@@ -72,7 +72,7 @@ function Sidebar({ route, features, rulesOnly }: { route: string; features: Feat
         <nav aria-label="Main">
           <div className="ui-nav-group">
             <div className="ui-nav-label">Main</div>
-            <a href="#/chat" className="ui-nav-item ui-nav-ask" aria-label="Ask the advisor" aria-current={route === "chat" ? "page" : undefined}>
+            <a href="#/chat" className="ui-nav-item ui-nav-ask" aria-label="Ask a question" aria-current={route === "chat" ? "page" : undefined}>
               <Icon name="chat" />
               <span>Ask</span>
             </a>

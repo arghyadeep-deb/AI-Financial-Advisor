@@ -67,7 +67,7 @@ def test_dashboard_headline_and_steps_keep_big_amounts_on_one_line(page, live_ur
     signup(page, live_url)
     save_profile(page, income='9999999999.99', expenses='40000')
     run_analysis(page)
-    expect(page.get_by_text('Safe to invest each month')).to_be_visible()
+    expect(page.get_by_text('Estimated amount left each month')).to_be_visible()
     assert page.evaluate(SPLIT_MONEY) == []
     assert page.evaluate(NO_SCROLL) <= 1
 
