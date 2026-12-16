@@ -44,7 +44,7 @@ identity information. `[UNRESOLVED: change this line when real-data use is appro
 | Monthly income, expenses, debt payments, card spend, savings, investments, debts | To work out surplus and your health score |
 | Credit score, date and source that you type in | To show a dated score. We do not check it with a credit bureau. |
 | Goals and spending categories you type in | To guide the plan |
-| Statement files (CSV or text) and the rows you confirm | To build monthly reports |
+| Statement files (CSV or text-based PDF) and the rows you confirm | To build monthly reports |
 | Budgets, bills, goals, debts | To plan and compare with what you spent |
 | Chat messages | To answer questions about your own figures |
 | Your consent choices, with date and notice version | To respect your choices |
@@ -57,6 +57,11 @@ identity information. `[UNRESOLVED: change this line when real-data use is appro
 If you leave a number out, we show it as unknown. We do not guess.
 We do not collect identity documents. We do not link to your bank. We do not read
 scanned pages or photos.
+
+Advisor can read text-based PDF statements you upload. CSV is the most reliable format.
+Scanned or password-protected PDFs are not supported, and some layouts may not read. The
+uploaded file is processed to extract the rows you review and confirm. The original file
+is kept for up to 30 days (see section 7).
 
 ## 4. Where your data is kept
 
@@ -133,7 +138,7 @@ A legal hold can delay deletion. `[UNRESOLVED: lawyer to confirm wording]`
 - It does not move money, buy, sell or trade.
 - It does not give named investment recommendations. Allocation scenarios are not
   shown publicly. Card matches are held back.
-- It does not read scanned pages, photos or PDF statements.
+- It does not read scanned pages or photos.
 - It does not train any model on your data. (No such use is authorised.)
 - It gives educational estimates. It is not licensed investment, tax or credit advice.
 

@@ -82,3 +82,23 @@ def test_the_three_follow_the_preview_switch_and_their_own_overrides(production,
     _pilot(monkeypatch, preview=True, invite_only=False, emails=frozenset())
     monkeypatch.setattr(config, 'GOAL_TRACKING_ENABLED', False)
     assert not config.goal_tracking_active and config.pdf_statements_active
+
+
+def test_current_values_follow_preview_switch_but_holding_edits_stay_owner_only(production, monkeypatch):
+    """Open sign-up: fund values come back; adding/removing a holding stays an owner-only preview."""
+    from fastapi import HTTPException
+    from backend.services import current_values_service as cv
+    _pilot(monkeypatch, invite_only=False, emails=frozenset())
+    monkeypatch.setattr(config, 'AMFI_NAV_ENABLED', True)
+    assert config.current_values_active and config.amfi_nav_active and not config.pilot_preview_active
+    cv.enabled()                                    # values and fund matching are on
+    cap = cv.capability()
+    assert cap['state'] == 'enabled' and cap['holdings_edit'] is False
+    with pytest.raises(HTTPException) as exc:
+        cv.edit_enabled()                           # add / remove a holding is not
+    assert exc.value.status_code == 404
+    _pilot(monkeypatch)                             # invite-only with an invite list: everything on
+    assert cv.capability()['holdings_edit'] is True
+    cv.edit_enabled()
+    _pilot(monkeypatch, preview=False, invite_only=False, emails=frozenset())
+    assert cv.capability()['state'] == 'disabled'
